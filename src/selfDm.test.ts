@@ -123,7 +123,7 @@ describe("instructions from the user's own DM", () => {
     expect(asked).toEqual({ ts: "1", emoji: "question", text: "Which project do you mean?" });
     expect(failed).toEqual({ ts: "2", emoji: "question", text: "Couldn't merge them: Unknown project" });
     expect(unclear.emoji).toBe("question");
-    expect(unclear.text).toMatch(/couldn't tell/);
+    expect(unclear.text).toMatch(/did not understand/);
   });
 
   it("asks for one read after the cursor and nothing but tagged messages", () => {

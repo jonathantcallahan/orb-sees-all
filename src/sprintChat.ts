@@ -1,6 +1,7 @@
 import type { StoredEpicChildren, StoredSprintEpics } from "./db";
 import { epicPoints, OVERLOAD_POINTS, pointsOf, sizeOf } from "./sizes";
-import { burndown, listStoreKey, orderEpics, personEpic, personKey, sprintIssues, sprintKey, sprintPeople, UNAFFILIATED, type SprintEpic } from "./sprintEpics";
+import { SPRINT_CHOICES, type SprintChoice } from "./schema";
+import { burndown, listStoreKey, orderEpics, personEpic, personKey, SPRINT_WORD, sprintIssues, sprintKey, sprintPeople, UNAFFILIATED, type SprintEpic } from "./sprintEpics";
 
 /**
  * The Epics area's chats: the area's own, about the Jira project's sprints as a whole; one about an
@@ -40,8 +41,12 @@ export function sprintChatSubject(
   return { kind: "person", project: rest.slice(0, at), name: rest.slice(at + 1) || null };
 }
 
-const WHICH = ["current", "upcoming"] as const;
-const SPRINT_WORD = { current: "current sprint", upcoming: "upcoming sprint" };
+/** What the area's chat is told when a project has no such sprint. */
+const NO_SPRINT: Record<SprintChoice, string> = {
+  current: "No sprint is under way.",
+  upcoming: "No upcoming sprint is planned yet.",
+  refinement: "There's no Ready for refinement sprint.",
+};
 
 /** An issue as a line: its key, status, title and who has it, from its details when they've been read. */
 function issueLine(i: SprintEpic["issues"][number], read: StoredEpicChildren | undefined): string {
@@ -59,21 +64,21 @@ function isoDay(t: number): string {
 }
 
 /**
- * The Jira project's sprints as the Epics area shows them, for its own chat: for the current sprint
- * and the upcoming one (each that's been read), its dates, how many of its issues are done and in
+ * The Jira project's sprints as the Epics area shows them, for its own chat: for the current sprint,
+ * the upcoming one and Ready for refinement (each that's been read), its dates, how many of its issues are done and in
  * progress, where our pace leads, its epics (the most open work first) with their status, due date and
- * counts and their issues in it, those in no epic, and who has them. Null when neither has been read.
+ * counts and their issues in it, those in no epic, and who has them. Null when none has been read.
  */
 export function sprintsChatText(project: string, sprints: Record<string, StoredSprintEpics>, children: Record<string, StoredEpicChildren>, now = Date.now()): string | null {
   const out: string[] = [`This chat is about the Jira project ${project}'s sprints, as my planner's Epics area shows them now.`];
   let any = false;
-  for (const which of WHICH) {
+  for (const which of SPRINT_CHOICES) {
     const sprint = sprints[sprintKey(project, which)];
     if (!sprint) continue;
     any = true;
     out.push("");
     if (!sprint.sprint) {
-      out.push(which === "current" ? "No sprint is under way." : "No upcoming sprint is planned yet.");
+      out.push(NO_SPRINT[which]);
       continue;
     }
     const s = sprint.sprint;
@@ -136,9 +141,9 @@ export function epicChatText(epicKey: string, sprints: Record<string, StoredSpri
 }
 
 /**
- * A person's work in the Jira project's sprints, for their chat: for the current sprint and the
- * upcoming one (each that's been read), their issues there and how many are done. Null when neither
- * sprint has any of theirs.
+ * A person's work in the Jira project's sprints, for their chat: for the current sprint, the upcoming
+ * one and Ready for refinement (each that's been read), their issues there and how many are done. Null
+ * when no sprint has any of theirs.
  */
 export function personChatText(
   project: string,
@@ -149,7 +154,7 @@ export function personChatText(
   const who = name ?? "no one (the unassigned issues)";
   const out: string[] = [`This chat is about ${name ?? "the unassigned issues"} in the Jira project ${project}'s sprints. As my planner's Epics area shows it now:`];
   let any = false;
-  for (const which of WHICH) {
+  for (const which of SPRINT_CHOICES) {
     const sprint = sprints[sprintKey(project, which)];
     const mine = personEpic(sprint, personKey(name));
     if (!sprint?.sprint || !mine) continue;

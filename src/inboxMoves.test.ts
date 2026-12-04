@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inboxItemFromUpdate, withMovedUpdates } from "./inboxMoves";
+import { inboxItemFromUpdate, isMovedUpdate, newsKey, withMovedUpdates } from "./inboxMoves";
 import type { QuickReply } from "./schema";
 
 describe("an update moved to the inbox", () => {
@@ -32,5 +32,13 @@ describe("an update moved to the inbox", () => {
     const reply = (id: string): QuickReply => ({ id, source: "slack", from: "Sam", summary: id });
     const merged = withMovedUpdates([reply("a"), reply("update:b")], [reply("update:b"), reply("update:c")]);
     expect(merged.map((r) => r.id)).toEqual(["a", "update:b", "update:c"]);
+  });
+});
+
+describe("isMovedUpdate", () => {
+  it("tells an update moved to the inbox from a message the refresh found", () => {
+    expect(isMovedUpdate(newsKey({ id: "n1" }))).toBe(true);
+    expect(isMovedUpdate("https://x.slack.com/archives/C1/p1")).toBe(false);
+    expect(isMovedUpdate("gmail:abc")).toBe(false);
   });
 });

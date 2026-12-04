@@ -13,7 +13,8 @@ import { AskRow } from "./AskRow";
 import { chatPieces } from "../chatLinks";
 import { formatWhen, localDate } from "../scheduler";
 import { TaskChangeCards } from "./ActionRow";
-import { CloseIcon, ComposeModal, ExternalLink, HoverTip, RefreshButton, Reveal, ScrambleText, Spinner, SPINNER_FRAMES, StepCircle, UnreadDot, useScrambled } from "./common";
+import { CloseIcon, ComposeModal, ExternalLink, HoverTip, Kbd, RefreshButton, Reveal, ScrambleText, Spinner, SPINNER_FRAMES, StepCircle, UnreadDot, useScrambled } from "./common";
+import { describeDocEdit, googleDocId, parseDocEdit } from "../docEdits";
 import { chatView, connectableSessions, connectSession, disconnectSession, humanKey, rankSessions, readableReply, saveDraftEdit, sendDestination, sendProblem, withEdit, linkSession, markStepDone, planFinished, stepState, stepsNeedRecheck, unsentMessages, useSessionProgress, type ChatMessage, type ChatTurn, type PendingSend, type RecentSession, type SessionLink, type SessionProgress, type StepProgress } from "../sessions";
 import { LinkChips } from "./LinkChips";
 import { useTaskDrag } from "./taskDrag";
@@ -848,8 +849,12 @@ function HandoffRow({ taskId, send, onChange }: { taskId: string; send: PendingS
   const doc = send.kind === "doc";
   const event = send.kind === "event";
   const ticket = send.kind === "ticket";
+  // Edits to suggest in a doc that's already there.
+  const suggests = send.kind === "edit";
+  const edits = suggests ? parseDocEdit(text) : null;
   // Something to create (a doc, an event or a ticket) rather than a message to send.
   const creates = doc || event || ticket;
+  const other = creates || suggests;
   const where = sendDestination(send);
   // Where it goes isn't clear (see sendProblem): it can't be sent, only handed back to the chat to fix.
   const problem = sendProblem(send);
@@ -859,7 +864,9 @@ function HandoffRow({ taskId, send, onChange }: { taskId: string; send: PendingS
     await db.updateSessionLink(taskId, { dismissedKeys: [...(link?.dismissedKeys ?? []), send.key] });
     continueTaskSession(
       taskId,
-      `The message you handed over${send.step ? ` for step ${send.step}` : ""} wasn't sent. ${problem} Hand it over again with a send line that names exactly where it goes: #channel-name for a channel, @person for a DM (their Slack user ID, like @U0123ABCD, when you know it), each person in a group DM the same way, comma-separated (@U0123ABCD, @U0456EFGH), or the permalink of the thread to reply in.`,
+      suggests
+        ? `The edits you handed over${send.step ? ` for step ${send.step}` : ""} weren't suggested. ${problem} Hand them over again: a line \`doc: <the doc's link>\`, then each change as \`Replace:\` and \`With:\` lines, \`Insert after:\` and \`Text:\` lines (words added in the same paragraph), \`New paragraph after:\` and \`Text:\` lines, or a \`Delete:\` line, quoting the doc's text exactly as it is.`
+        : `The message you handed over${send.step ? ` for step ${send.step}` : ""} wasn't sent. ${problem} Hand it over again with a send line that names exactly where it goes: #channel-name for a channel, @person for a DM (their Slack user ID, like @U0123ABCD, when you know it), each person in a group DM the same way, comma-separated (@U0123ABCD, @U0456EFGH), or the permalink of the thread to reply in.`,
       true,
     ).then(onChange, onChange);
     onChange();
@@ -884,8 +891,22 @@ function HandoffRow({ taskId, send, onChange }: { taskId: string; send: PendingS
       setError((e as Error).message);
     }
   };
-  const eyebrow = problem ? "Can't send this yet" : doc ? "Ready to create a Google Doc" : event ? "Ready to create an event" : ticket ? "Ready to file a Jira ticket" : send.to.startsWith("http") ? "Ready to reply" : "Ready to send";
-  const title = creates ? send.to : `${where.charAt(0).toUpperCase()}${where.slice(1)}`;
+  const eyebrow = problem
+    ? suggests
+      ? "Can't suggest these yet"
+      : "Can't send this yet"
+    : doc
+      ? "Ready to create a Google Doc"
+      : event
+        ? "Ready to create an event"
+        : ticket
+          ? "Ready to file a Jira ticket"
+          : suggests
+            ? "Ready to suggest edits"
+            : send.to.startsWith("http")
+              ? "Ready to reply"
+              : "Ready to send";
+  const title = creates || suggests ? send.to : `${where.charAt(0).toUpperCase()}${where.slice(1)}`;
   return (
     <div className="handoff small">
       <span className="handoff-eyebrow">{eyebrow}</span>
@@ -895,14 +916,14 @@ function HandoffRow({ taskId, send, onChange }: { taskId: string; send: PendingS
       {problem ? (
         <div className="handoff-preview error">{problem}</div>
       ) : (
-        <div className="muted handoff-preview">{when ?? ticketWhere ?? text.split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "")}</div>
+        <div className="muted handoff-preview">{edits ? describeDocEdit(edits) : (when ?? ticketWhere ?? text.split("\n").find((l) => l.trim())?.replace(/^#+\s*/, ""))}</div>
       )}
       {/* Its buttons in a row of their own, under a line across the card. */}
       <div className="handoff-actions action-buttons">
         {!sending && (
           <button
             className="cta-ghost"
-            title={creates ? "Don't create this one" : "Don't send this one"}
+            title={suggests ? "Don't suggest these" : creates ? "Don't create this one" : "Don't send this one"}
             onClick={async () => {
               await db.updateSessionLink(taskId, (link) => ({ dismissedKeys: [...(link.dismissedKeys ?? []), send.key], edits: withEdit(link.edits, send.key, null, send.text) }));
               onChange();
@@ -917,15 +938,17 @@ function HandoffRow({ taskId, send, onChange }: { taskId: string; send: PendingS
           </button>
         ) : (
           <button className="cta-primary" disabled={!!sending} onClick={() => setOpen(true)}>
-            {sending ? (creates ? "Creating…" : drafting ? "Saving draft…" : "Sending…") : creates ? "Review & create" : "Review & send"}
+            {sending ? (suggests ? "Suggesting…" : creates ? "Creating…" : drafting ? "Saving draft…" : "Sending…") : suggests ? "Review & suggest" : creates ? "Review & create" : "Review & send"}
           </button>
         )}
       </div>
       {open && !problem && (
         <ComposeModal
-          heading={creates ? `Create "${send.to}"` : send.to.startsWith("http") ? `Reply in ${where}` : `Send to ${where}`}
+          heading={suggests ? `Suggest edits in "${send.to}"` : creates ? `Create "${send.to}"` : send.to.startsWith("http") ? `Reply in ${where}` : `Send to ${where}`}
           note={
-            doc
+            suggests
+              ? "Adds these changes to the doc as suggestions in your name. Its text doesn't change until you or its owner accepts them."
+              : doc
               ? "Creates a Google Doc in your Drive, only visible to you until you share it."
               : ticket
                 ? "Files the ticket in Jira as you, in the project and epic its lines name."
@@ -933,10 +956,10 @@ function HandoffRow({ taskId, send, onChange }: { taskId: string; send: PendingS
                 ? `Creates the event on your calendar${invites ? " and sends invites to everyone on the who line" : ""}. If the time is no longer free for everyone, it moves to the next time that is.`
                 : `Posts in ${where} as you.`
           }
-          sendLabel={doc ? "Create doc" : ticket ? "File ticket" : event ? (invites ? "Create & invite" : "Create event") : "Send"}
-          tall={doc}
+          sendLabel={suggests ? "Suggest edits" : doc ? "Create doc" : ticket ? "File ticket" : event ? (invites ? "Create & invite" : "Create event") : "Send"}
+          tall={doc || suggests}
           text={text}
-          status={sending ? `${sending}…` : error ? `Couldn't ${creates ? "create it" : drafting ? "save the draft" : "send"}: ${error}` : null}
+          status={sending ? `${sending}…` : error ? `Couldn't ${suggests ? "suggest them" : creates ? "create it" : drafting ? "save the draft" : "send"}: ${error}` : null}
           failed={!!error && !sending}
           busy={!!sending}
           onChange={edit}
@@ -947,9 +970,13 @@ function HandoffRow({ taskId, send, onChange }: { taskId: string; send: PendingS
           }}
           onSend={() => go(false)}
           // A Slack message can wait in your Slack drafts instead, in the same conversation.
-          secondary={creates ? undefined : { label: "Create as draft", title: "Saves it in your Slack drafts, in that conversation, for you to send from Slack", onClick: () => go(true) }}
+          secondary={creates || suggests ? undefined : { label: "Create as draft", title: "Saves it in your Slack drafts, in that conversation, for you to send from Slack", onClick: () => go(true) }}
           actions={
-            send.to.startsWith("http") ? (
+            edits?.doc && googleDocId(edits.doc) ? (
+              <ExternalLink href={edits.doc} className="link-button small more-link">
+                Open doc
+              </ExternalLink>
+            ) : !other && send.to.startsWith("http") ? (
               <ExternalLink href={send.to} className="link-button small more-link">
                 Open thread
               </ExternalLink>
@@ -1133,12 +1160,14 @@ const HINT_MS = 4500;
  * Where you write back to the session: grows with what you type; Enter sends, Shift+Enter starts a
  * new line (and text being composed with an input method is never sent early). Given several
  * placeholders, it cycles through them, each scrambling into the next, while the box is empty.
+ * Given `complete`, the empty box suggests it instead, and Tab sends it.
  */
 function Composer({
   onSend,
   autoFocus = false,
   disabled = false,
   placeholder = "Reply to Claude…",
+  complete,
   status,
   onStop,
 }: {
@@ -1146,13 +1175,16 @@ function Composer({
   autoFocus?: boolean;
   disabled?: boolean;
   placeholder?: string | string[];
+  /** A message to suggest in the empty box, which Tab sends. */
+  complete?: string;
   /** While it's disabled: what Claude is doing, shown in the box where the placeholder goes, on one line. */
   status?: string;
   /** While it's disabled: the send button becomes Stop, which calls this. */
   onStop?: () => void;
 }) {
   const [text, setText] = useState("");
-  const hints = typeof placeholder === "string" ? [placeholder] : placeholder;
+  const hints = complete ? [complete] : typeof placeholder === "string" ? [placeholder] : placeholder;
+  const suggesting = !!complete && !text && !disabled;
   const [hint, setHint] = useState(0);
   useEffect(() => {
     if (hints.length < 2 || text) return;
@@ -1208,8 +1240,8 @@ function Composer({
             disabled={disabled}
             value={text}
             // The textarea's own placeholder, scrambling from one example to the next, so it sits exactly
-            // where typed text does.
-            placeholder={showStatus ? "" : scrambledHint}
+            // where typed text does. A suggestion is drawn over the box instead, with its Tab after it.
+            placeholder={showStatus || suggesting ? "" : scrambledHint}
             aria-label={cycling ? "Message" : shownHint.replace(/…$/, "")}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -1217,8 +1249,18 @@ function Composer({
                 e.preventDefault();
                 send();
               }
+              if (suggesting && e.key === "Tab" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+                e.preventDefault();
+                onSend(complete);
+              }
             }}
           />
+          {suggesting && (
+            <span className="composer-suggest" aria-hidden>
+              <span>{complete}</span>
+              <Kbd keys="Tab" outlined />
+            </span>
+          )}
         </div>
         {stopping ? (
           // As in Claude: while it works, the send button is Stop. It ends the turn and everything it started.
@@ -1328,12 +1370,14 @@ export function SessionChat({
   toSend,
   canReply,
   plain = false,
+  bare = false,
   hideSteps = false,
   headAction,
   subtitle,
   extra,
   empty,
   placeholder,
+  complete,
   top,
   className,
   onSend,
@@ -1347,6 +1391,8 @@ export function SessionChat({
    * no waiting marker, and the title is a quiet label.
    */
   plain?: boolean;
+  /** No header: no title, close or line on top (the inbox's chat, under its message). */
+  bare?: boolean;
   /** Leave the plan's steps out (the Detail view's Tasks area, where the task's card sits beside the chat). */
   hideSteps?: boolean;
   ask: SessionAsk | null;
@@ -1364,20 +1410,30 @@ export function SessionChat({
   empty?: ReactNode;
   /** The reply box's placeholder; several cycle through as examples. */
   placeholder?: string | string[];
+  /** A first message to suggest in the empty reply box, which Tab sends. */
+  complete?: string;
   /** Between the title and the conversation, taking its share of the height (a TDD draft's doc). */
   top?: ReactNode;
   /** More classes for the chat's box. */
   className?: string;
   /** Sends your message another way than continuing the session (the global chat's first message starts it). */
   onSend?: (message: string) => void;
-  onClose: () => void;
+  /** Closes the chat (its × and Esc); without it the chat has neither, as the inbox's, which stays with its message. */
+  onClose?: () => void;
   onChange: () => void;
 }) {
+  const inDock = useInDock();
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    if (!onClose) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // A chat in a column leaves Esc to a dialog over it (Settings, a task's chat).
+      if (inDock && document.querySelector(".modal:not(.docked)")) return;
+      onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, inDock]);
   // The turn under way, if any (see chatView): from your send, or from Orb setting the session to
   // work itself. Everything before where it began stays put while it runs.
   const [turn, setTurn] = useState<ChatTurn | null>(null);
@@ -1442,9 +1498,11 @@ export function SessionChat({
       </span>
       <span className="chat-modal-head-actions">
         {headAction}
-        <button className="icon-button" onClick={onClose} title="Close" aria-label="Close">
-          <CloseIcon />
-        </button>
+        {onClose && (
+          <button className="icon-button" onClick={onClose} title="Close" aria-label="Close">
+            <CloseIcon />
+          </button>
+        )}
       </span>
     </header>
   );
@@ -1500,6 +1558,7 @@ export function SessionChat({
             autoFocus
             disabled={busy}
             placeholder={placeholder}
+            complete={complete}
             status={asks.length ? "Waiting for your OK…" : working ? `${working[0].toUpperCase()}${working.slice(1)}…` : "Thinking…"}
             // Ends this turn, and everything it started; Carry on picks it up again.
             onStop={() => stopTaskSession(taskId)}
@@ -1546,10 +1605,12 @@ export function SessionChat({
           </>
         ) : (
           <>
-            <div className="chat-modal-top">
-              {head}
-              {askBox}
-            </div>
+            {!(bare && !askBox) && (
+              <div className="chat-modal-top">
+                {!bare && head}
+                {askBox}
+              </div>
+            )}
             {top}
             {/* Under something on top, the conversation and its reply box share one box, so CSS can size them together. */}
             {top ? <div className="chat-body">{conversation}</div> : conversation}

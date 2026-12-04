@@ -5,7 +5,7 @@ vi.mock("./db", () => ({}));
 vi.mock("./jobs", () => ({}));
 vi.mock("./claude", () => ({}));
 
-const { areaOn, areasOn, CONNECTORS_RECHECK_MS, epicsGate, setJiraDirect, projectConnectors, projectConnectorsReady, projectConnectorsRecent, projectsGate, saveProjectConnectors, setAreaOn } = await import("./features");
+const { areaOn, areasOn, CONNECTORS_RECHECK_MS, epicsGate, keepAreasAsTheyWere, setJiraDirect, startWithBasicAreas, projectConnectors, projectConnectorsReady, projectConnectorsRecent, projectsGate, saveProjectConnectors, setAreaOn } = await import("./features");
 const { globalActionDocs, globalTaskRules, GLOBAL_TASK_RULES, PROJECT_ACTIONS, TASK_ACTIONS } = await import("./openInClaude");
 const { adhocPrompt, selfDmActionsPrompt } = await import("./prompts");
 const { applyAction } = await import("./globalActions");
@@ -21,18 +21,18 @@ const adhoc = (o: { projects?: boolean; updates?: boolean } = {}) =>
   adhocPrompt({ userId: "U1", previous: [], previousReplies: [], projectChannels: ["tmp-refunds"], lastRefreshedAt: null, now: new Date(2026, 10, 4), ...o });
 
 describe("the areas, each of which can be turned off", () => {
-  it("has Updates, Tasks and Projects on and Watched topics off until chosen", () => {
-    expect(areasOn()).toEqual(["updates", "tasks", "projects"]);
+  it("has Updates and Tasks on, and the Danger zone off until turned on", () => {
+    expect(areasOn()).toEqual(["updates", "tasks"]);
     setAreaOn("watched", true);
+    setAreaOn("backlog", true);
     setAreaOn("updates", false);
-    expect(areasOn()).toEqual(["tasks", "projects", "watched"]);
+    expect(areasOn()).toEqual(["tasks", "backlog", "watched"]);
     setAreaOn("updates", true);
     expect(areaOn("updates")).toBe(true);
   });
 
   it("keeps the last area on", () => {
     setAreaOn("updates", false);
-    setAreaOn("projects", false);
     setAreaOn("tasks", false);
     expect(areasOn()).toEqual(["tasks"]);
     // Storage that somehow has them all off still shows one.
@@ -41,14 +41,54 @@ describe("the areas, each of which can be turned off", () => {
   });
 });
 
+describe("someone set up before the Danger zone", () => {
+  const before = (keys: Record<string, string>) => {
+    for (const [k, v] of Object.entries(keys)) localStorage.setItem(k, v);
+  };
+
+  it("keeps the areas they had, once", () => {
+    before({ "feature:backlog-off": "1", "dashboard:set-up": "1", "jira:direct": "1" });
+
+    keepAreasAsTheyWere();
+
+    expect(areasOn()).toEqual(["updates", "tasks", "projects", "epics", "insights", "dashboard"]);
+    expect(localStorage.getItem("feature:backlog-off")).toBeNull();
+    // Kept as turned on: Jira going away no longer turns Epics off.
+    setJiraDirect(false);
+    expect(areaOn("epics")).toBe(true);
+    setAreaOn("projects", false);
+    keepAreasAsTheyWere();
+    expect(areaOn("projects")).toBe(false);
+  });
+
+  it("keeps an area they turned on or off as it was", () => {
+    before({ "feature:epics": "0", "feature:dashboard": "1", "feature:watched-topics": "1" });
+
+    keepAreasAsTheyWere();
+
+    expect([areaOn("epics"), areaOn("dashboard"), areaOn("watched")]).toEqual([false, true, true]);
+  });
+
+  it("keeps them before the first frame when their setup checks show they're set up", () => {
+    before({ "setup:project-connectors": JSON.stringify({ jira: true, github: true, at: new Date().toISOString() }) });
+
+    expect(areasOn()).toEqual(["updates", "tasks", "projects", "epics", "backlog", "insights"]);
+  });
+
+  it("isn't taken for a first run's setup checks", () => {
+    startWithBasicAreas();
+    saveProjectConnectors({ jira: true, github: true });
+
+    expect(areasOn()).toEqual(["updates", "tasks"]);
+  });
+});
+
 describe("Epics needs Jira", () => {
-  it("is on wherever Jira is set up until it's turned on or off", () => {
-    expect(areaOn("epics")).toBe(false);
+  it("stays off with Jira set up until it's turned on", () => {
+    startWithBasicAreas();
     saveProjectConnectors({ jira: true, github: false });
-    expect(areasOn()).toEqual(["updates", "tasks", "projects", "epics"]);
-    setAreaOn("epics", false);
+    setJiraDirect(true);
     expect(areaOn("epics")).toBe(false);
-    saveProjectConnectors({ jira: false, github: false });
     setAreaOn("epics", true);
     expect(areaOn("epics")).toBe(true);
   });
@@ -63,15 +103,6 @@ describe("Epics needs Jira", () => {
     expect(gate({ connectors: null })).toEqual({ blocked: true, why: "Couldn't check it just now." });
     // Demian's own connection to Jira is enough.
     expect(gate({ direct: true })).toEqual({ blocked: false, why: null });
-  });
-
-  it("is on wherever Demian reads Jira itself until it's turned on or off", () => {
-    saveProjectConnectors({ jira: false, github: false });
-    expect(areaOn("epics")).toBe(false);
-    setJiraDirect(true);
-    expect(areaOn("epics")).toBe(true);
-    setJiraDirect(false);
-    expect(areaOn("epics")).toBe(false);
   });
 });
 
@@ -161,6 +192,7 @@ describe("Projects off", () => {
 
   it("doesn't point a #demian message at the project changes", () => {
     const ask = () => selfDmActionsPrompt([{ ts: "1793000000.000100", text: "Refunds is paused until Q3 #demian" }], "What my planner shows right now: …");
+    setAreaOn("projects", true);
     expect(ask()).toContain("uses the project changes");
     setAreaOn("projects", false);
     expect(ask()).not.toContain("uses the project changes");

@@ -48,11 +48,31 @@ export function ExternalLink({
 }
 
 /** A keyboard shortcut as a small hint, e.g. ⌘D ("Ctrl" and the letter on Windows). */
-export function Kbd({ keys }: { keys: string }) {
+export function Kbd({ keys, outlined }: { keys: string; outlined?: boolean }) {
   return (
-    <kbd className="kbd" aria-hidden>
+    <kbd className={`kbd${outlined ? " outlined" : ""}${keys === "␣" ? " space" : ""}`} aria-hidden>
       {keys}
     </kbd>
+  );
+}
+
+/** A T-shirt, for a T-shirt size: drawn to fill its box as a Jira issue type's mark does, at the same size. */
+export function TshirtIcon() {
+  return (
+    <svg className="tshirt-icon" width="12" height="12" viewBox="0 0 14 14" aria-hidden>
+      <path d="M4.65 1.25 1 3.21l1.17 2.74 1.7-.66v7.44h6.26V5.29l1.69.66L13 3.21 9.35 1.25c-.39 1.04-1.3 1.7-2.35 1.7s-1.96-.66-2.35-1.7Z" />
+    </svg>
+  );
+}
+
+/** A warning: a triangle with "!", drawn in light gray lines, its words (if any) on hover and for screen readers. */
+export function WarningIcon({ label }: { label?: string }) {
+  return (
+    <svg className="warning-icon" width="13" height="13" viewBox="0 0 13 13" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+      {label && <title>{label}</title>}
+      <path d="M5.6 2.1a1 1 0 0 1 1.8 0l4.3 7.9a1 1 0 0 1-.9 1.5H2.2a1 1 0 0 1-.9-1.5z" />
+      <path d="M6.5 5.2v2.6M6.5 9.4v.05" />
+    </svg>
   );
 }
 
@@ -268,6 +288,32 @@ export function UnreadDot() {
   return <span className="unread-dot" role="img" aria-label="Updated" />;
 }
 
+/** Playback marks, drawn small in the text's color: the player's controls and the pomodoro timer's. */
+const MEDIA_ICONS: Record<"previous" | "play" | "pause" | "next" | "stop" | "restart" | "fullscreen", ReactNode> = {
+  previous: <path d="M2.2 2.2h1.7v7.6H2.2zM10.2 2.3v7.4L4.6 6z" />,
+  play: <path d="M3.4 1.9v8.2L10.2 6z" />,
+  pause: <path d="M2.9 2.2h2.2v7.6H2.9zM6.9 2.2h2.2v7.6H6.9z" />,
+  next: <path d="M9.8 2.2H8.1v7.6h1.7zM1.8 2.3v7.4L7.4 6z" />,
+  stop: <rect x="2.6" y="2.6" width="6.8" height="6.8" rx="1.3" />,
+  // An arrow going back round, its head at the top pointing the way it turns.
+  restart: (
+    <>
+      <path d="M5.3 2.6A3.9 3.9 0 1 1 2.6 4.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      <path d="M5 .9 5.6 4.3 3.4 2.9z" />
+    </>
+  ),
+  // Four corners, drawn in the restart arrow's stroke.
+  fullscreen: <path d="M2 4.7V2h2.7M7.3 2H10v2.7M10 7.3V10H7.3M4.7 10H2V7.3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />,
+};
+
+export function MediaIcon({ name }: { name: keyof typeof MEDIA_ICONS }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden>
+      {MEDIA_ICONS[name]}
+    </svg>
+  );
+}
+
 /** A close mark drawn as two strokes, so it centers exactly (the × character sits low in most fonts). */
 export function CloseIcon({ size = 10 }: { size?: number }) {
   return (
@@ -277,12 +323,12 @@ export function CloseIcon({ size = 10 }: { size?: number }) {
   );
 }
 
-/** A section's folding label: its name in gray, how many it holds, and an arrow that turns as it opens (a project's details' Channels, Also called…). */
-export function FoldLabel({ label, count, open, onToggle }: { label: string; count: number; open: boolean; onToggle: () => void }) {
+/** A section's folding label: its name in gray, how many it holds (when that's counted), and an arrow that turns as it opens (a project's details' Channels, Also called…). */
+export function FoldLabel({ label, count, open, onToggle }: { label: string; count?: number; open: boolean; onToggle: () => void }) {
   return (
     <button className="fold-label" aria-expanded={open} onClick={onToggle}>
       {label}
-      <span className="timestamp">{count}</span>
+      {count !== undefined && <span className="timestamp">{count}</span>}
       <svg className="fold-chevron" width="10" height="10" viewBox="0 0 10 10" aria-hidden>
         <path d="M3.5 2 6.5 5l-3 3" />
       </svg>
@@ -632,5 +678,96 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * Text that's changed where it is: shown as text, it becomes editable in place when clicked (or with
+ * Return, focused), in the same type, and is saved when it's left. Return saves it, and on several
+ * lines ⌘Return does; Escape puts it back as it was. With nothing in it, `placeholder` shows, faint.
+ */
+export function InlineText({
+  value,
+  onSave,
+  label,
+  placeholder,
+  multiline,
+  display,
+  className = "",
+}: {
+  value: string;
+  onSave: (text: string) => void;
+  label: string;
+  placeholder: string;
+  multiline?: boolean;
+  /** How it shows while it isn't being changed, when that's not just the text. */
+  display?: ReactNode;
+  className?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(value);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const fit = () => {
+    const b = box.current;
+    if (!b) return;
+    b.style.height = "0px";
+    b.style.height = `${b.scrollHeight}px`;
+  };
+  useLayoutEffect(() => {
+    if (!editing || !box.current) return;
+    fit();
+    box.current.focus();
+    box.current.setSelectionRange(box.current.value.length, box.current.value.length);
+  }, [editing]);
+  const start = () => {
+    setText(value);
+    setEditing(true);
+  };
+  const commit = () => {
+    setEditing(false);
+    const t = multiline ? text.trim() : text.replace(/\s+/g, " ").trim();
+    if (t !== value) onSave(t);
+  };
+  if (editing)
+    return (
+      <textarea
+        ref={box}
+        className={`inline-text editing ${className}`}
+        value={text}
+        rows={1}
+        aria-label={label}
+        placeholder={placeholder}
+        onChange={(e) => {
+          setText(e.target.value);
+          fit();
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            setText(value);
+            setEditing(false);
+          } else if (e.key === "Enter" && (!multiline || e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    );
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      aria-label={`${label}: ${value || "none"}. Click to change it`}
+      className={`inline-text${value ? "" : " empty"} ${className}`}
+      onClick={start}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        start();
+      }}
+    >
+      {value ? (display ?? value) : placeholder}
+    </span>
   );
 }

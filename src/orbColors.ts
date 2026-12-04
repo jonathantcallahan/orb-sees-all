@@ -54,6 +54,19 @@ const PALETTES: Record<OrbLook, MoodPalette> = {
       [1.0, 0.7, 0.92],
     ],
   },
+  // Gaia's mist is her ocean and sky when calm, through a stormy violet to the amber of her warmed air.
+  earth: {
+    deep: [
+      [0.16, 0.46, 0.94],
+      [0.48, 0.36, 0.82],
+      [0.96, 0.52, 0.2],
+    ],
+    wisp: [
+      [0.86, 0.94, 1.0],
+      [0.92, 0.9, 1.0],
+      [1.0, 0.9, 0.82],
+    ],
+  },
   // Oren's mist is blue: clear sea blue, deepening toward indigo.
   film: {
     deep: [

@@ -62,6 +62,42 @@ const KIND_NAME: Record<LinkKind, string> = {
   web: "Link",
 };
 
+/** What each product is called, for a link to it named by its site. */
+const PRODUCT_NAME: Record<Exclude<LinkKind, "web">, string> = {
+  slack: "Slack",
+  gmail: "Gmail",
+  docs: "Google Docs",
+  sheets: "Google Sheets",
+  slides: "Google Slides",
+  drive: "Google Drive",
+  calendar: "Google Calendar",
+  jira: "Jira",
+  confluence: "Confluence",
+  github: "GitHub",
+  figma: "Figma",
+};
+
+/**
+ * The name of the site a link is on: the product's for one Demian knows ("Jira"), else the site's own
+ * name from its address, capitalized ("Reddit" for www.reddit.com/r/…, "Qualtrics" for
+ * company.qualtrics.com). Null for something that isn't an address.
+ */
+export function siteName(url: string): string | null {
+  let host: string;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return null;
+  }
+  const kind = linkKind(url);
+  if (kind !== "web") return PRODUCT_NAME[kind];
+  const labels = host.replace(/^www\./, "").split(".");
+  // The name before the ending: "example" in example.com, and in example.co.uk.
+  const shortEnding = labels.length > 2 && labels[labels.length - 1].length === 2 && labels[labels.length - 2].length <= 3;
+  const name = labels[labels.length - (shortEnding ? 3 : 2)] ?? labels[0];
+  return name ? name[0].toUpperCase() + name.slice(1) : null;
+}
+
 /** A readable title for a link that came without one, e.g. "PAY-6931" for a Jira issue. */
 export function fallbackTitle(url: string, kind: LinkKind = linkKind(url)): string {
   try {

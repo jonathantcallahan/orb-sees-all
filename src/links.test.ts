@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectLinks, fallbackTitle, linkKind } from "./links";
+import { collectLinks, fallbackTitle, linkKind, siteName } from "./links";
 
 describe("links", () => {
   it("knows each product from its URL", () => {
@@ -64,5 +64,22 @@ describe("withoutChannels", () => {
     expect(withoutChannels("Kim's ask on #general")).toBe("Kim's ask");
     expect(withoutChannels("PAY-6931 export ticket")).toBe("PAY-6931 export ticket");
     expect(collectLinks([{ url: "https://example.slack.com/archives/C1/p1", title: "#tmp-shop-pricing" }])[0].title).toBe("Slack thread");
+  });
+});
+
+describe("the name of a link's site", () => {
+  it("is the product's for one Demian knows", () => {
+    expect(siteName("https://example.atlassian.net/browse/PAY-1")).toBe("Jira");
+    expect(siteName("https://docs.google.com/spreadsheets/d/abc/edit")).toBe("Google Sheets");
+  });
+
+  it("is the site's own name otherwise, capitalized", () => {
+    expect(siteName("https://www.reddit.com/r/gamedev/comments/1")).toBe("Reddit");
+    expect(siteName("https://company.eu1.qualtrics.com/app/surveys/SV_1")).toBe("Qualtrics");
+    expect(siteName("https://shop.example.co.uk/x")).toBe("Example");
+  });
+
+  it("is null for something that isn't an address", () => {
+    expect(siteName("not a link")).toBeNull();
   });
 });

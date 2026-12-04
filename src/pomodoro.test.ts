@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { clampMinutes, focusDone, formatRemaining, pauseClock, pomodoroAt, restartBlockClock, resumeClock, startClock } from "./pomodoro";
+import { clampMinutes, focusDone, formatRemaining, fromEarlierDay, pauseClock, pomodoroAt, restartBlockClock, resumeClock, startClock, switchPhaseClock } from "./pomodoro";
 
 const settings = { on: true, focusMin: 25, breakMin: 5 };
 const MIN = 60_000;
@@ -67,6 +67,28 @@ describe("the pomodoro timer", () => {
     expect(pomodoroAt(restartBlockClock(paused, settings, now), settings, now)).toMatchObject({ index: 1, phase: "break", remainingMs: 5 * MIN, paused: false });
   });
 
+  it("switches to the next break, or the next focus session, from its full length", () => {
+    // 10 minutes into the second focus session.
+    const now = T0 + 40 * MIN;
+    const toBreak = switchPhaseClock(startClock(T0), settings, "break", now);
+    expect(pomodoroAt(toBreak, settings, now)).toMatchObject({ index: 3, session: 1, phase: "break", remainingMs: 5 * MIN, start: now });
+    const toFocus = switchPhaseClock(toBreak, settings, "focus", now + MIN);
+    expect(pomodoroAt(toFocus, settings, now + MIN)).toMatchObject({ index: 4, session: 2, phase: "focus", remainingMs: 25 * MIN, paused: false });
+  });
+
+  it("leaves the clock as it is when switched to the kind of block it's in", () => {
+    const clock = pauseClock(startClock(T0), T0 + 10 * MIN);
+
+    expect(switchPhaseClock(clock, settings, "focus", T0 + 20 * MIN)).toBe(clock);
+  });
+
+  it("starts the series over when switched to focus from its last break", () => {
+    // Two minutes into the last break: four sessions and three breaks in.
+    const now = T0 + (4 * 25 + 3 * 5 + 2) * MIN;
+
+    expect(pomodoroAt(switchPhaseClock(startClock(T0), settings, "focus", now), settings, now)).toMatchObject({ index: 0, session: 0, phase: "focus" });
+  });
+
   it("knows the focus sessions it has run, finished or (asked) the part done of the current one", () => {
     const clock = startClock(T0);
     // 10 minutes into the second session.
@@ -121,6 +143,7 @@ describe("restarting the timer", () => {
       vi.resetModules();
       const p = await import("./pomodoro");
       p.setPomodoroSettings({ on: true, focusMin: 25, breakMin: 5 });
+      p.restartPomodoro();
       // Ten minutes into the first focus session: starting the series over leaves nothing of it.
       vi.setSystemTime(noon + 10 * MIN);
       p.restartPomodoro();
@@ -155,6 +178,7 @@ describe("stopping the timer", () => {
       vi.resetModules();
       const p = await import("./pomodoro");
       p.setPomodoroSettings({ on: true, focusMin: 25, breakMin: 5 });
+      p.restartPomodoro();
       vi.setSystemTime(noon + 20_000);
       p.stopPomodoro();
       expect(JSON.parse(store.get("pomodoro-done")!)).toEqual([]);
@@ -162,6 +186,132 @@ describe("stopping the timer", () => {
       vi.setSystemTime(noon + 20_000 + 10 * MIN);
       p.stopPomodoro();
       expect(JSON.parse(store.get("pomodoro-done")!)).toEqual([[noon + 20_000, noon + 20_000 + 10 * MIN]]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("switching the timer", () => {
+  it("keeps the part of the focus session it leaves for a break, and starts a stopped one", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    vi.useFakeTimers();
+    try {
+      const noon = new Date(2026, 10, 10, 12).getTime();
+      vi.setSystemTime(noon);
+      vi.resetModules();
+      const p = await import("./pomodoro");
+      p.setPomodoroSettings({ on: true, focusMin: 25, breakMin: 5 });
+      p.restartPomodoro();
+      vi.setSystemTime(noon + 10 * MIN);
+      p.setPomodoroPhase("break");
+      expect(JSON.parse(store.get("pomodoro-done")!)).toEqual([[noon, noon + 10 * MIN]]);
+      expect(pomodoroAt(JSON.parse(store.get("pomodoro-clock-2")!), settings, noon + 10 * MIN)).toMatchObject({ phase: "break", remainingMs: 5 * MIN });
+      p.stopPomodoro();
+      p.setPomodoroPhase("break");
+      expect(pomodoroAt(JSON.parse(store.get("pomodoro-clock-2")!), settings, noon + 10 * MIN)).toMatchObject({ phase: "break", remainingMs: 5 * MIN });
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("starting the timer each day", () => {
+  const stubStore = (store: Map<string, string>) =>
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+  const noon = new Date(2026, 10, 10, 12).getTime();
+  const on = JSON.stringify({ on: true, focusMin: 25, breakMin: 5 });
+
+  it("counts a series as from an earlier day by when it really began", () => {
+    const midnight = new Date(2026, 10, 10).getTime();
+
+    const verdicts = [startClock(midnight - MIN), startClock(midnight + MIN), { ...startClock(midnight - 90 * MIN), since: midnight + MIN }].map((c) => fromEarlierDay(c, midnight));
+
+    expect(verdicts).toEqual([true, false, false]);
+  });
+
+  it("is stopped when turned on in Settings", async () => {
+    stubStore(new Map());
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(noon);
+      vi.resetModules();
+      const p = await import("./pomodoro");
+
+      p.setPomodoroSettings({ on: true });
+
+      expect(localStorage.getItem("pomodoro-clock-2")).toBeNull();
+      expect(localStorage.getItem("pomodoro-stopped")).toBe("1");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("stops a series from yesterday when it loads, as of midnight, so nothing of it lands on today", async () => {
+    const lateLastNight = new Date(2026, 10, 9, 23, 50).getTime();
+    const store = new Map([
+      ["pomodoro", on],
+      ["pomodoro-clock-2", JSON.stringify(startClock(lateLastNight))],
+      ["pomodoro-task", "manual:a"],
+    ]);
+    stubStore(store);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 10, 10, 9).getTime());
+      vi.resetModules();
+      const p = await import("./pomodoro");
+
+      p.setPomodoroTask("manual:b");
+
+      expect(store.get("pomodoro-clock-2")).toBeUndefined();
+      expect(store.get("pomodoro-stopped")).toBe("1");
+      expect(JSON.parse(store.get("pomodoro-done")!)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("carries on with a series from earlier today when it loads", async () => {
+    const clock = JSON.stringify(startClock(noon - 30 * MIN));
+    const store = new Map([
+      ["pomodoro", on],
+      ["pomodoro-clock-2", clock],
+    ]);
+    stubStore(store);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(noon);
+      vi.resetModules();
+      const p = await import("./pomodoro");
+
+      p.setPomodoroTask("manual:a");
+
+      expect(store.get("pomodoro-clock-2")).toBe(clock);
+      expect(store.has("pomodoro-stopped")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("stays stopped when it loads on with no series", async () => {
+    const store = new Map([["pomodoro", on]]);
+    stubStore(store);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(noon);
+      vi.resetModules();
+      const p = await import("./pomodoro");
+
+      p.setPomodoroTask("manual:a");
+
+      expect(store.has("pomodoro-clock-2")).toBe(false);
+      expect(store.get("pomodoro-stopped")).toBe("1");
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();

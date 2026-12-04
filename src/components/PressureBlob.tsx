@@ -16,6 +16,7 @@ import { buildAuraOrb } from "./auraOrb";
 import { buildFrostOrb } from "./frostOrb";
 import { buildPrismOrb } from "./prismOrb";
 import { buildKittenOrb } from "./kittenOrb";
+import { buildEarthOrb } from "./earthOrb";
 import { listenToMusic, MusicResponse } from "../orbMusic";
 
 /** Rotation speed in radians per second at stress 0 and 1. */
@@ -24,8 +25,8 @@ const SPIN = { calm: 0.05, stressed: 1.1 };
 /** How far the orb turns toward the cursor, in radians (about 35 degrees). */
 const FACE_ANGLE = 0.6;
 
-/** The orb looks a user can pick in Settings: Demian (crystal), Roth (glass), Ophelia (porcelain), Oren (film), Penelope (resin), Edith (opal), Ephedra (aura), Artemis (frost, the listening orb), Moss (prism) and Kitten (a gem with a star in it). */
-export type OrbLook = "crystal" | "glass" | "porcelain" | "film" | "resin" | "opal" | "aura" | "frost" | "prism" | "kitten";
+/** The orb looks a user can pick in Settings: Demian (crystal), Roth (glass), Ophelia (porcelain), Oren (film), Penelope (resin), Edith (opal), Ephedra (aura), Artemis (frost, the listening orb), Moss (prism), Kitten (a gem with a star in it) and Gaia (earth). */
+export type OrbLook = "crystal" | "glass" | "porcelain" | "film" | "resin" | "opal" | "aura" | "frost" | "prism" | "kitten" | "earth";
 
 /** Mote colors for each look while Orb works: bright on a dark page, deeper on a light one. */
 /** How far above its surroundings a point must stand to count as a wave tip, per look (their waves differ in depth). */
@@ -41,6 +42,8 @@ const TIP: Record<OrbLook, [number, number]> = {
   prism: [0.006, 0.03],
   // Kitten's motes come off its cross (see kittenOrb's MOTES), whose points and ridges stand out less.
   kitten: [0.002, 0.02],
+  // Gaia's motes rise off her clouds instead (see earthOrb), so this goes unused.
+  earth: [0.006, 0.03],
 };
 
 // The light ones are deep enough to read as small dots on a light page (they used to be about 40%
@@ -57,6 +60,8 @@ const MOTE_COLORS: Record<OrbLook, { dark: [number, number, number]; light: [num
   prism: { dark: [0.6, 0.9, 0.95], light: [0.04, 0.3, 0.37] },
   // Kitten's motes are inside its glass, against it rather than the page, so only `dark` is used.
   kitten: { dark: [0.9, 0.75, 1.0], light: [0.3, 0.18, 0.62] },
+  // Gaia's are vapor off her clouds: white with a touch of sky, or a deep ocean blue on a light page.
+  earth: { dark: [0.88, 0.94, 1.0], light: [0.07, 0.2, 0.5] },
 };
 
 /**
@@ -101,7 +106,7 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
       uWorking: { value: 0 },
     };
     const orb =
-      look === "kitten" ? buildKittenOrb(uniforms) : look === "prism" ? buildPrismOrb(uniforms) : look === "frost" ? buildFrostOrb(uniforms, renderer) : look === "aura" ? buildAuraOrb(uniforms) : look === "opal" ? buildOpalOrb(uniforms, renderer) : look === "resin" ? buildResinOrb(uniforms) : look === "film" ? buildOrenOrb(uniforms, renderer) : look === "porcelain" ? buildPorcelainOrb(uniforms, renderer) : look === "glass" ? buildGlassOrb(uniforms, renderer) : buildGlassOrb(uniforms, renderer, "clear");
+      look === "earth" ? buildEarthOrb(uniforms, renderer) : look === "kitten" ? buildKittenOrb(uniforms) : look === "prism" ? buildPrismOrb(uniforms) : look === "frost" ? buildFrostOrb(uniforms, renderer) : look === "aura" ? buildAuraOrb(uniforms) : look === "opal" ? buildOpalOrb(uniforms, renderer) : look === "resin" ? buildResinOrb(uniforms) : look === "film" ? buildOrenOrb(uniforms, renderer) : look === "porcelain" ? buildPorcelainOrb(uniforms, renderer) : look === "glass" ? buildGlassOrb(uniforms, renderer) : buildGlassOrb(uniforms, renderer, "clear");
     if ("environment" in orb) scene.environment = orb.environment as THREE.Texture;
     const blob = orb.group;
     // Motes off the wave tips while Orb works; they ride along as the orb turns.
@@ -200,11 +205,12 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
     // Edith, a stone, barely turns: about a tenth of their pace.
     // Artemis turns slowly too, about a sixth of their pace, so the music, not the spin, moves her.
     // Moss, a standing crystal, turns at about a fifth of their pace.
-    // Demian and Oren turn at half the molten pace, so they drift rather than spin.
+    // Demian turns at half the molten pace, so he drifts rather than spins; Oren, a bubble, at a quarter.
     // Kitten, a gem, turns at a little over half the molten pace: about once every six minutes when calm.
+    // Gaia turns at about a fifth of that pace, about once every 28 minutes when calm.
     const spinScale =
-      look === "kitten" ? 0.35 : look === "resin" ? 0.2 : look === "opal" ? 0.06 : look === "frost" ? 0.1 : look === "prism" ? 0.12 : look === "crystal" || look === "film" ? 0.3 : 0.6;
-    const upright = look === "opal" || look === "prism" || look === "kitten";
+      look === "kitten" ? 0.35 : look === "earth" ? 0.075 : look === "resin" ? 0.2 : look === "opal" ? 0.06 : look === "frost" ? 0.1 : look === "prism" ? 0.12 : look === "film" ? 0.15 : look === "crystal" ? 0.3 : 0.6;
+    const upright = look === "opal" || look === "prism" || look === "kitten" || look === "earth";
     // Upright looks turn about their long axis first, so their spin stays in rotation.y however they
     // tip, and standing back up is taking rotation.x and .z back to 0.
     if (upright) blob.rotation.order = "YXZ";
@@ -264,7 +270,7 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
       held += (attention - held) * Math.min(dt * 3, 1);
       const spin = ((SPIN.calm + (SPIN.stressed - SPIN.calm) * stress * stress) * (1 - held) + burst) * motion * spinScale;
       blob.rotation.y += dt * spin;
-      // Edith, Moss and Kitten stand upright: they turn only about their long axis (and lean toward
+      // Edith, Moss, Kitten and Gaia stand upright: they turn only about their long axis (and lean toward
       // the cursor with the facing group, coming back upright when it leaves); the others also tumble.
       // Kitten tips over to point at the cursor while it follows it, and stands back up after.
       const pointing = pointsTip && motion === 1 ? held : 0;
@@ -383,6 +389,13 @@ function glowColors(look: OrbLook, level: number): string[] {
       [[70, 60, 235], [150, 60, 230]],
       [[210, 80, 230], [250, 70, 150]],
       [[90, 230, 200], [240, 140, 200]],
+    ],
+    // Gaia: her ocean blue, sky and green land when calm, warming to amber, rose and a stormy
+    // violet under stress, as her air does.
+    earth: [
+      [[40, 110, 235], [255, 150, 60]],
+      [[120, 190, 255], [235, 90, 90]],
+      [[80, 190, 120], [150, 90, 200]],
     ],
     // Oren: sea blue and aqua when calm, deepening to indigo under stress.
     film: [

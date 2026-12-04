@@ -1,8 +1,10 @@
+mod capture;
 mod jira;
 mod listen;
 mod media;
 mod runs;
 mod sessions;
+mod web;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -994,6 +996,7 @@ pub fn run() {
             checkout_root,
             sessions::find_session,
             sessions::read_session_progress,
+            sessions::read_tool_result,
             sessions::list_sessions,
             listen::start_listening,
             listen::stop_listening,
@@ -1009,7 +1012,9 @@ pub fn run() {
             jira::jira_request,
             jira::jira_save_token,
             jira::jira_forget_token,
-            jira::jira_has_token
+            jira::jira_has_token,
+            web::fetch_page,
+            capture::start_capture
         ])
         .manage(listen::Listening::default())
         .manage(runs::Runs::default())

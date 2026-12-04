@@ -1,9 +1,13 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * The areas beside the calendar, each of which can be turned off in Settings. Kept in localStorage,
- * like the pomodoro timer, so they show from the first frame. What an area holds is kept while it's
- * off, and comes back when it's on again.
+ * The areas beside the calendar, each of which can be turned on or off in Settings. Kept in
+ * localStorage, like the pomodoro timer, so they show from the first frame. What an area holds is kept
+ * while it's off, and comes back when it's on again.
+ *
+ * Updates and Tasks are on until turned off. Every other area is in Settings' Danger zone: set up for
+ * one person's work and untested for anyone else's, so it's off until turned on (see DANGER_ZONE and
+ * keepAreasAsTheyWere).
  *
  * - Updates: the daily briefing, news and the inbox. Off, there's no briefing or news to write, and a
  *   message waiting on a quick reply goes on the task list instead of the inbox.
@@ -12,24 +16,38 @@ import { useSyncExternalStore } from "react";
  * - Projects: needs Jira and GitHub (see projectConnectorsReady), so it can be turned on only once
  *   both are set up. Off, projects aren't found or refreshed, the chats leave out their changes, and
  *   refreshes find tasks in every channel, project channels too.
- * - Epics: a Jira project's current or upcoming sprint, by epic (see EpicsArea). Needs Jira, so until
- *   it's turned on or off it's on wherever Jira is set up. Off, its sprints aren't read.
- * - Watched topics: off until turned on. Off, its line in the Refresh menu, its checks in a refresh,
- *   and the chats' "watch a topic" change are left out.
+ * - Epics: a Jira project's current or upcoming sprint, or Ready for refinement, by epic (see
+ *   EpicsArea). Needs Jira. Off, its sprints aren't read.
+ * - Backlog: the opportunities that aren't in Jira yet, kept in Demian (see BacklogArea). Nothing is
+ *   read for it, so off only hides it.
+ * - Insights: what users said and what the numbers show, the evidence for the Backlog's opportunities,
+ *   kept in Demian too (see InsightsArea). Off, it's hidden and Demian doesn't listen for its browser
+ *   extension.
+ * - Watched topics: off, its line in the Refresh menu, its checks in a refresh, and the chats' "watch
+ *   a topic" change are left out.
+ * - Dashboard: daily or weekly numbers from Amplitude, Sentry and BigQuery, as the user set it up (see
+ *   dashboard.ts). Off, its numbers aren't read.
  *
  * At least one area stays on: Settings won't turn off the last.
  */
-export type Area = "updates" | "tasks" | "projects" | "epics" | "watched";
+export type Area = "updates" | "tasks" | "projects" | "epics" | "backlog" | "insights" | "watched" | "dashboard";
 
 /** In the rail's order. */
-export const AREAS: Area[] = ["updates", "tasks", "projects", "epics", "watched"];
+export const AREAS: Area[] = ["updates", "tasks", "projects", "epics", "backlog", "insights", "watched", "dashboard"];
 
-/** Updates, Tasks and Projects are on until turned off; Watched topics is off until turned on. */
-const KEYS: Record<Exclude<Area, "epics">, { key: string; onByDefault: boolean }> = {
-  updates: { key: "feature:updates-off", onByDefault: true },
-  tasks: { key: "feature:tasks-off", onByDefault: true },
-  projects: { key: "feature:projects-off", onByDefault: true },
-  watched: { key: "feature:watched-topics", onByDefault: false },
+/** Settings' Danger zone, in the rail's order: off until turned on. */
+export const DANGER_ZONE: Area[] = ["projects", "epics", "backlog", "insights", "watched", "dashboard"];
+
+/** Where each area's switch is kept: Updates' and Tasks' once turned off, the others' ("1") once turned on. */
+const KEYS: Record<Area, string> = {
+  updates: "feature:updates-off",
+  tasks: "feature:tasks-off",
+  projects: "feature:projects",
+  epics: "feature:epics",
+  backlog: "feature:backlog",
+  insights: "feature:insights",
+  watched: "feature:watched-topics",
+  dashboard: "feature:dashboard",
 };
 
 const listeners = new Set<() => void>();
@@ -54,19 +72,6 @@ function store(key: string, set: boolean) {
   }
 }
 
-/** Epics: "1" or "0" once turned on or off; until then it follows Jira (see projectConnectors and jiraDirect). */
-const EPICS_KEY = "feature:epics";
-
-function epicsChosen(): boolean {
-  let v: string | null = null;
-  try {
-    v = localStorage.getItem(EPICS_KEY);
-  } catch {
-    // Storage refused: as if never set.
-  }
-  return v === null ? projectConnectors()?.jira === true || jiraDirect() : v === "1";
-}
-
 /**
  * Whether Demian has its own connection to Jira (a site, email and token in Settings › Jira; see
  * jira.ts), as last found: Epics needs no other. Kept, so it's known from the first frame.
@@ -80,11 +85,82 @@ export function setJiraDirect(on: boolean) {
   notify();
 }
 
+/** Whether a dashboard is set up, as last found (see setDashboardSetUp). Kept, so keepAreasAsTheyWere knows it before the first frame. */
+const DASHBOARD_SET_UP_KEY = "dashboard:set-up";
+export const dashboardSetUp = () => stored(DASHBOARD_SET_UP_KEY);
+
+export function setDashboardSetUp(on: boolean) {
+  if (on === dashboardSetUp()) return;
+  store(DASHBOARD_SET_UP_KEY, on);
+  notify();
+}
+
+const onByDefault = (area: Area) => !DANGER_ZONE.includes(area);
+
 const chosen = (area: Area): boolean => {
-  if (area === "epics") return epicsChosen();
-  const { key, onByDefault } = KEYS[area];
-  return onByDefault ? !stored(key) : stored(key);
+  upgradeOnceSetUp();
+  return onByDefault(area) ? !stored(KEYS[area]) : stored(KEYS[area]);
 };
+
+/** Set once the areas follow the Danger zone's rule: kept as they were, or a first run's. */
+const UPGRADED_KEY = "upgrade:danger-zone";
+
+/**
+ * Before the Danger zone, Projects, Backlog and Insights were on until turned off, Epics on wherever
+ * Jira was set up and Dashboard once one was, until turned on or off. Someone already set up keeps the
+ * areas they had, once: each is kept as turned on or off. A first run starts with Updates and Tasks
+ * (see startWithBasicAreas). Run before the first frame where the setup can tell (see
+ * upgradeOnceSetUp), or by the app once it knows (see App).
+ */
+export function keepAreasAsTheyWere() {
+  if (stored(UPGRADED_KEY)) return;
+  keep();
+  notify();
+}
+
+function keep() {
+  for (const area of ["projects", "backlog", "insights"] as const) {
+    const off = `feature:${area}-off`;
+    store(KEYS[area], !stored(off));
+    store(off, false);
+  }
+  const was: [Area, boolean][] = [
+    ["epics", projectConnectors()?.jira === true || jiraDirect()],
+    ["dashboard", dashboardSetUp()],
+  ];
+  for (const [area, on] of was) {
+    let v: string | null = null;
+    try {
+      v = localStorage.getItem(KEYS[area]);
+    } catch {
+      // Storage refused: as if never set.
+    }
+    store(KEYS[area], v === null ? on : v === "1");
+  }
+  store(UPGRADED_KEY, true);
+}
+
+/** A first run: only Updates and Tasks are on until something else is turned on. */
+export function startWithBasicAreas() {
+  store(UPGRADED_KEY, true);
+}
+
+/**
+ * Keeps the areas as they were before the first frame for someone set up, as their setup checks show
+ * (see projectsUpgrade and saveProjectConnectors; a first run writes these only after
+ * startWithBasicAreas). Without them, the app keeps them once it knows (see keepAreasAsTheyWere).
+ */
+function upgradeOnceSetUp() {
+  if (stored(UPGRADED_KEY)) return;
+  let setUp = false;
+  try {
+    setUp = localStorage.getItem("upgrade:projects-connectors") !== null || localStorage.getItem(CONNECTORS_KEY) !== null;
+  } catch {
+    // Storage refused: the app keeps them once it knows.
+  }
+  // In a render: nothing shown changes, so there's no one to tell.
+  if (setUp) keep();
+}
 
 /** Whether an area is on. If storage somehow has them all off, Tasks shows, so there's always one. */
 export function areaOn(area: Area): boolean {
@@ -95,17 +171,7 @@ export function areaOn(area: Area): boolean {
 export function setAreaOn(area: Area, on: boolean) {
   // The last area on stays on.
   if (!on && AREAS.every((a) => a === area || !areaOn(a))) return;
-  if (area === "epics") {
-    try {
-      localStorage.setItem(EPICS_KEY, on ? "1" : "0");
-    } catch {
-      // Storage refused: it stays as it was.
-    }
-    notify();
-    return;
-  }
-  const { key, onByDefault } = KEYS[area];
-  store(key, onByDefault ? !on : on);
+  store(KEYS[area], onByDefault(area) ? !on : on);
   notify();
 }
 
@@ -134,6 +200,7 @@ export const tasksOn = () => areaOn("tasks");
 export const projectsOn = () => areaOn("projects");
 export const epicsOn = () => areaOn("epics");
 export const watchedTopicsOn = () => areaOn("watched");
+export const dashboardOn = () => areaOn("dashboard");
 
 export const useUpdatesOn = () => useAreaOn("updates");
 export const useProjectsOn = () => useAreaOn("projects");

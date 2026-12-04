@@ -11,7 +11,7 @@ import { discoverProjects } from "../jobs";
 import { ORB_LOOK_NAMES, ORB_LOOKS } from "../orbLook";
 import { useListeningStatus, type ListeningState } from "../orbMusic";
 import { activeChannels, activeEpics, channelLabel, projectName } from "../projects";
-import { areaOn, epicsGate, jiraDirect, useJiraDirect, projectConnectors, projectConnectorsReady, projectConnectorsRecent, projectsGate, saveProjectConnectors, setAreaOn, useAreasOn, useProjectConnectors, type Area } from "../features";
+import { areaOn, DANGER_ZONE, epicsGate, jiraDirect, useJiraDirect, projectConnectors, projectConnectorsReady, projectConnectorsRecent, projectsGate, saveProjectConnectors, setAreaOn, useAreasOn, useProjectConnectors, type Area } from "../features";
 import { checkProjectConnectors } from "../setup";
 import { clampMinutes, POMODORO_MAX_MIN, setPomodoroSettings, usePomodoroSettings } from "../pomodoro";
 import { ago } from "../tasks";
@@ -43,12 +43,27 @@ const AREA_ROWS: { area: Area; label: string; hint: string }[] = [
   {
     area: "epics",
     label: "Epics",
-    hint: "A Jira project's current or upcoming sprint, by epic: the epics with work in it, and each one's issues and who they're assigned to. Turned off, its sprints aren't read.",
+    hint: "A Jira project's current or upcoming sprint, or Ready for refinement, by epic: the epics with work in it, and each one's issues and who they're assigned to. Turned off, its sprints aren't read.",
+  },
+  {
+    area: "backlog",
+    label: "Backlog",
+    hint: "Opportunities that aren't in Jira yet, to sort, search and score, each with the insights that support it. They're kept in Demian, on this computer. Turning it off hides them; they're kept.",
+  },
+  {
+    area: "insights",
+    label: "Insights",
+    hint: "What users said and what the numbers show: quotes and datapoints, each supporting opportunities in the Backlog. Kept in Demian, on this computer. Turning it off hides them; they're kept.",
   },
   {
     area: "watched",
     label: "Watched topics",
     hint: "Things to keep an eye on, with what to do if something happens or doesn't by a date. Demian checks them every refresh. Turning it off hides them and stops the checks; the topics are kept.",
+  },
+  {
+    area: "dashboard",
+    label: "Dashboard",
+    hint: "Your numbers, day by day or week by week, read from Amplitude, Sentry and BigQuery as your dashboard is set up. A refresh reads them once a day or week is complete. Turning it off stops reading them; what was read is kept.",
   },
 ];
 
@@ -229,6 +244,42 @@ function listeningHint(listening: ListeningState): ReactNode {
       Artemis moves with whatever is playing on your Mac. macOS asks once to let Demian hear it; it only measures the sound as it plays, and nothing is recorded or
       sent anywhere. If she stays still while music plays, allow Demian under System Settings › Privacy &amp; Security › System Audio Recording.
     </>
+  );
+}
+
+/**
+ * The key that pairs Demian's Firefox extension with this Mac (see src-tauri/src/capture.rs), to paste
+ * in the extension's settings, with a button that copies it.
+ */
+function CaptureKeyRow() {
+  const [key, setKey] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    db.getCaptureKey().then(setKey, () => {});
+  }, []);
+  return (
+    <SettingRow
+      label="Firefox extension"
+      hint="Send to Demian adds text you highlight in Firefox to Insights, with the page's link, and suggests its topic, area and opportunities. Paste this key in the extension's settings to pair it with Demian. Demian only takes what carries it, sent from this Mac."
+      note={key ? <code className="capture-key">{key}</code> : null}
+    >
+      <button
+        className="cta-ghost"
+        disabled={!key}
+        onClick={() => {
+          if (!key) return;
+          navigator.clipboard.writeText(key).then(
+            () => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            },
+            () => {},
+          );
+        }}
+      >
+        {copied ? "Copied" : "Copy key"}
+      </button>
+    </SettingRow>
   );
 }
 
@@ -602,6 +653,35 @@ export function Settings({
       live = false;
     };
   }, [projectsShown, epicsShown]);
+  /** Settings' switch for an area (see AREA_ROWS). */
+  const areaRow = ({ area, label, hint }: (typeof AREA_ROWS)[number]) => {
+    const on = areas.includes(area);
+    // Projects needs Jira and GitHub, and Epics Jira: neither can be turned on until they're set up.
+    const check = { on, connectors, checking: checkingConnectors, checkFailed: connectorCheckFailed, direct };
+    const gate = area === "projects" ? projectsGate(check) : area === "epics" ? epicsGate(check) : null;
+    const blocked = !!gate?.blocked;
+    const note =
+      area !== "projects" && area !== "epics" ? undefined : (
+        <>
+          {area === "projects" ? "Requires connection to Jira and GitHub." : "Requires connection to Jira: Atlassian Rovo, or Jira below."}
+          {gate?.why && ` ${gate.why}`}
+          {blocked && !checkingConnectors && (
+            <>
+              {" "}
+              <button className="link-button small" onClick={onOpenSetup}>
+                Check setup
+              </button>
+            </>
+          )}
+        </>
+      );
+    return (
+      <SettingRow key={area} label={label} hint={hint} note={note}>
+        {/* The last area on stays on. */}
+        <Switch label={label} checked={on} disabled={blocked || (on && areas.length === 1)} onChange={(v) => setAreaOn(area, v)} />
+      </SettingRow>
+    );
+  };
   const [time, setTime] = useState("07:30");
   const [weekdaysOnly, setWeekdaysOnly] = useState(true);
   const [whyLevel, setWhyLevel] = useState<WhyLevel>(loadWhyLevel);
@@ -711,36 +791,15 @@ export function Settings({
 
           <section className="settings-section">
             <h4>Features</h4>
-            <div className="settings-group">
-              {AREA_ROWS.map(({ area, label, hint }) => {
-                const on = areas.includes(area);
-                // Projects needs Jira and GitHub, and Epics Jira: neither can be turned on until they're set up.
-                const check = { on, connectors, checking: checkingConnectors, checkFailed: connectorCheckFailed, direct };
-                const gate = area === "projects" ? projectsGate(check) : area === "epics" ? epicsGate(check) : null;
-                const blocked = !!gate?.blocked;
-                const note =
-                  area !== "projects" && area !== "epics" ? undefined : (
-                    <>
-                      {area === "projects" ? "Requires connection to Jira and GitHub." : "Requires connection to Jira: Atlassian Rovo, or Jira below."}
-                      {gate?.why && ` ${gate.why}`}
-                      {blocked && !checkingConnectors && (
-                        <>
-                          {" "}
-                          <button className="link-button small" onClick={onOpenSetup}>
-                            Check setup
-                          </button>
-                        </>
-                      )}
-                    </>
-                  );
-                return (
-                  <SettingRow key={area} label={label} hint={hint} note={note}>
-                    {/* The last area on stays on. */}
-                    <Switch label={label} checked={on} disabled={blocked || (on && areas.length === 1)} onChange={(v) => setAreaOn(area, v)} />
-                  </SettingRow>
-                );
-              })}
+            <div className="settings-group">{AREA_ROWS.filter(({ area }) => !DANGER_ZONE.includes(area)).map(areaRow)}</div>
+            <div className="danger-zone-head">
+              <h5>Danger zone</h5>
+              <p>
+                These were configured in a highly personalized way. They aren't tested for other users and may require forking and customizing the repo. I'm not even sure what will happen if
+                you activate them.
+              </p>
             </div>
+            <div className="settings-group danger-zone">{AREA_ROWS.filter(({ area }) => DANGER_ZONE.includes(area)).map(areaRow)}</div>
           </section>
 
           <JiraConnection />
@@ -748,7 +807,7 @@ export function Settings({
           <section className="settings-section">
             <h4>Pomodoro</h4>
             <div className="settings-group">
-              <SettingRow label="Pomodoro timer" hint="A focus timer above the calendar: a focus session, then a break, over and over. The block you're in shows on the calendar.">
+              <SettingRow label="Pomodoro timer" hint="A focus timer above the calendar: a focus session, then a break, over and over. Start it from the timer each day. The block you're in shows on the calendar.">
                 <Switch label="Pomodoro timer" checked={pomodoro.on} onChange={(on) => setPomodoroSettings({ on })} />
               </SettingRow>
               <SettingRow label="Focus session" hint="How long each focus session lasts. Changing it starts the series over.">
@@ -857,6 +916,7 @@ export function Settings({
                   </Reveal>
                 </div>
               )}
+              {areas.includes("insights") && <CaptureKeyRow />}
               <SettingRow label="Setup" hint="Check Claude Code and your connectors to Slack, Gmail, Calendar and Jira.">
                 <button className="cta-ghost" onClick={onOpenSetup}>
                   Check setup

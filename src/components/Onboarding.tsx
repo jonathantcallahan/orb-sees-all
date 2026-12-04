@@ -3,7 +3,7 @@ import * as db from "../db";
 import { learnRole } from "../jobs";
 import { spinOrb } from "../orbEvents";
 import { runCli } from "../cli";
-import { projectConnectors, projectConnectorsReady, saveProjectConnectors, setAreaOn } from "../features";
+import { saveProjectConnectors } from "../features";
 import { markProjectsUpgradeDone } from "../projectsUpgrade";
 import { CONNECTORS, projectConnectorsOf, runSetupChecks, type ConnectorCheck, type SetupReport } from "../setup";
 import { OnboardingGuide, StepStack, type GuideKind } from "./OnboardingGuide";
@@ -49,8 +49,8 @@ const TOOLS_LIMIT_MS = 120_000;
  * one that needs you. Checking the tools takes a few seconds, so that has its line. Where a step needs
  * you to do something outside the app (sign in, connect a tool), it says so. Claude works out your
  * role itself, so there's nothing to fill in. Then a greeting and a single Start, which opens the app
- * and begins loading everything. Projects needs Jira and GitHub, so on a first run without both it
- * starts off (it can be turned on in Settings once they're set up); a replay leaves it as it is.
+ * and begins loading everything with Updates and Tasks on; the other areas are in Settings' Danger
+ * zone, off until turned on (see features).
  */
 /** How long the closing greeting takes to unscramble; Start appears once it has. */
 const GREETING_MS = 2800;
@@ -115,7 +115,7 @@ export function Onboarding({
 }: {
   onDone: () => void;
   simulate?: boolean;
-  /** The first run, not a replay: only then does Start set whether Projects starts on. */
+  /** The first run, not a replay: only then does Start settle the Projects upgrade check. */
   firstRun?: boolean;
 }) {
   const [line, setLine] = useState("Demian");
@@ -322,13 +322,8 @@ export function Onboarding({
           <button
             className="cta-primary onboarding-start"
             onClick={() => {
-              // On a first run without Jira and GitHub, Projects starts off. A replay or a simulation changes nothing.
-              const connectors = projectConnectors();
-              if (firstRun && !simulate && connectors) {
-                if (!projectConnectorsReady(connectors)) setAreaOn("projects", false);
-                // Settled here, so the upgrade check (see projectsUpgrade) doesn't run again.
-                markProjectsUpgradeDone();
-              }
+              // A first run starts with Projects off, so the upgrade check (see projectsUpgrade) has nothing to do.
+              if (firstRun && !simulate) markProjectsUpgradeDone();
               onDone();
             }}
             autoFocus

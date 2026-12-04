@@ -1,7 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notesPrompt, setStandingNotes } from "./claude";
 import { actionDocsVersion, globalActionDocs, globalChatPrompt, hasOldActionDocs, updatedActionDocs } from "./openInClaude";
 import { changedParts, currentSends, parseActions, readableMessages, readableReply, rememberedLessons, sentHashes, turnNote, unsentMessages, withoutOrbNotes } from "./sessions";
+
+// Projects is in the Danger zone: off until turned on.
+beforeEach(() => {
+  const stored = new Map<string, string>([["upgrade:danger-zone", "1"], ["feature:projects", "1"]]);
+  vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v), removeItem: (k: string) => stored.delete(k) });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 const block = (body: string) => ({ header: "[orb] action", body });
 

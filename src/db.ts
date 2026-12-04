@@ -8,6 +8,9 @@ import { avatarIndex, foldProfile, newProjectId, projectName, recordedPeople, wi
 import type { ProjectTracking } from "./jobs/tracking";
 import { stateOf, type TaskState, type TaskStatus } from "./tasks";
 import { announceTaskDone } from "./orbEvents";
+import { parseChoices, parseScoring, withCurrentAnswers, withNoteList, withSummary, type BacklogItem, type BacklogScoring, type Choice } from "./backlog";
+import { withoutKind, type Insight } from "./insights";
+import { parseConfig, type DashboardConfig, type MetricData } from "./dashboard";
 
 let conn: Promise<Database> | null = null;
 const db = () => (conn ??= Database.load("sqlite:dayplanner.db"));
@@ -626,6 +629,16 @@ export async function getSetting(key: string): Promise<string | null> {
   return rows[0]?.value ?? null;
 }
 
+/** The key Demian's Firefox extension pairs with (see src-tauri/src/capture.rs): made once, then kept. */
+export const CAPTURE_KEY_SETTING = "capture_key";
+export async function getCaptureKey(): Promise<string> {
+  const key = await getSetting(CAPTURE_KEY_SETTING);
+  if (key) return key;
+  const made = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await setSetting(CAPTURE_KEY_SETTING, made);
+  return made;
+}
+
 export async function deleteSetting(key: string) {
   await (await db()).execute("DELETE FROM settings WHERE key = $1", [key]);
 }
@@ -707,7 +720,11 @@ type Store =
   | "project_shared_channels"
   | "project_map"
   | "project_doc_draft"
-  | "people";
+  | "people"
+  | "backlog"
+  | "insights"
+  | "dashboard"
+  | "dashboard_data";
 
 async function getRows<T>(store: Store): Promise<Record<string, T>> {
   const rows = await (await db()).select<{ task_id: string; value: string }[]>("SELECT task_id, value FROM task_data WHERE store = $1", [store]);
@@ -816,6 +833,73 @@ export const saveSprintEpics = (key: string, sprint: SprintEpics) => putRow("spr
 export const patchSprintEpics = (key: string, sprint: StoredSprintEpics) => putRow("sprint_epics", key, sprint);
 export const patchEpicChildren = (key: string, children: StoredEpicChildren) => putRow("epic_children", key, children);
 export const saveProjectTracking = (projectId: string, tracking: ProjectTracking) => putRow("project_tracking", projectId, tracking);
+
+// ---- the Backlog area's opportunities, kept here and nowhere else (see backlog.ts)
+
+/**
+ * Every opportunity in the backlog, by id. One with an answer that's since been renamed is saved again
+ * with its new name, one with its notes in one text again with them as a list, and one from before
+ * summaries with one, from its notes.
+ */
+export async function getBacklog(): Promise<Record<string, BacklogItem>> {
+  const rows = await getRows<BacklogItem>("backlog");
+  for (const [id, item] of Object.entries(rows)) {
+    const sized = withCurrentAnswers(withSummary(withNoteList(item)));
+    if (sized === item) continue;
+    rows[id] = sized;
+    await putRow("backlog", id, sized);
+  }
+  return rows;
+}
+export const saveBacklogItem = (item: BacklogItem) => putRow("backlog", item.id, { ...item, updated_at: nowIso() });
+
+/** Every user insight, by id (see insights.ts). */
+export async function getInsights(): Promise<Record<string, Insight>> {
+  const rows = await getRows<Insight>("insights");
+  for (const [id, insight] of Object.entries(rows)) {
+    const kept = withoutKind(insight);
+    if (kept === insight) continue;
+    rows[id] = kept;
+    await putRow("insights", id, kept);
+  }
+  return rows;
+}
+export const saveInsight = (insight: Insight) => putRow("insights", insight.id, { ...insight, updated_at: nowIso() });
+export const deleteInsight = (id: string) => deleteRow("insights", id);
+
+/**
+ * The Dashboard's setup (see dashboard.ts): its sections, metrics and how each is read, as the user set
+ * it up, kept here and nowhere else. Null when there isn't one, or it can't be read.
+ */
+export async function getDashboardConfig(): Promise<DashboardConfig | null> {
+  const rows = await getRows<unknown>("dashboard");
+  return "config" in rows ? parseConfig(rows.config) : null;
+}
+
+/** What's been read of each Dashboard metric, by its id. */
+export const getDashboardData = () => getRows<MetricData>("dashboard_data");
+
+export async function saveDashboardData(data: Record<string, MetricData>) {
+  for (const [id, d] of Object.entries(data)) await putRow("dashboard_data", id, d);
+}
+
+/** The user's product areas, for opportunities and insights, and their insights' topics (see Choice). */
+export const BACKLOG_AREAS_SETTING = "backlog:areas";
+export const INSIGHT_TOPICS_SETTING = "insights:topics";
+export async function getBacklogLists(): Promise<{ areas: Choice[]; topics: Choice[] }> {
+  const [areas, topics] = await Promise.all([getSetting(BACKLOG_AREAS_SETTING), getSetting(INSIGHT_TOPICS_SETTING)]);
+  return { areas: parseChoices(areas), topics: parseChoices(topics) };
+}
+
+/** The user's answers to the backlog's scored questions and their points, or the default ones. */
+export const BACKLOG_SCORING_SETTING = "backlog:scoring";
+export async function getBacklogScoring(): Promise<BacklogScoring> {
+  const raw = await getSetting(BACKLOG_SCORING_SETTING);
+  const scoring = parseScoring(raw);
+  // Answers from before they were renamed: kept as the new ones from now on.
+  if (raw && raw !== JSON.stringify(scoring)) await setSetting(BACKLOG_SCORING_SETTING, JSON.stringify(scoring));
+  return scoring;
+}
 
 // ---- projects and workstreams, guiding docs and their requirements
 

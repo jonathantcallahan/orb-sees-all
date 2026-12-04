@@ -42,7 +42,7 @@ export function SprintChat({ chatKey, about, onClose }: { chatKey: string; about
   const names = actionNames(projects);
   const describe = (item: PendingAction) => (item.action ? describeAction(item.action, names.project, names.channel, names.item) : (item.error ?? "Couldn't read this change"));
   const started = !!link;
-  const subject = about.kind === "sprints" ? `${about.project} · current and upcoming sprints` : about.kind === "epic" ? `${about.epic} · ${about.title}` : (about.name ?? "Unassigned");
+  const subject = about.kind === "sprints" ? `${about.project} · sprints` : about.kind === "epic" ? `${about.epic} · ${about.title}` : (about.name ?? "Unassigned");
   const asking = about.kind === "sprints" ? "Ask about the sprints…" : about.kind === "epic" ? "Ask about this epic…" : `Ask about ${about.name ?? "these issues"}…`;
   return (
     <SessionChat

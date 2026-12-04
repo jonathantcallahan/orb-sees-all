@@ -151,7 +151,7 @@ export function selfDmReplies(outcomes: SelfDmOutcome[]): { ts: string; emoji: s
     return {
       ts: o.ts,
       emoji: applied ? "white_check_mark" : "question",
-      text: text || "I couldn't tell what to do with this one. Could you say it another way?",
+      text: text || "I did not understand this message. Write it again in a different way.",
     };
   });
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { EpicChildren, SprintEpics } from "./schema";
-import { burndown, childrenWithChange, dueText, epicBurndown, epicProgress, isStale, leftAt, oldRead, sprintPeople, orderEpics, projectKeyFrom, splitIssues, sprintDates, sprintKey, sprintNumber, STALE_MS, listStoreKey, personEpic, personKey, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "./sprintEpics";
+import { burndown, childrenWithChange, dueText, keepsLastRead, epicBurndown, epicProgress, isStale, leftAt, oldRead, sprintPeople, listedEpics, orderEpics, projectKeyFrom, splitIssues, sprintDates, sprintKey, sprintNumber, STALE_MS, listStoreKey, personEpic, personKey, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "./sprintEpics";
 import { ATLASSIAN_RULE } from "./baseLessons";
 import { changeJiraIssuePrompt, issuesByKeyPrompt, sprintEpicsPrompt } from "./prompts";
 import { sprintWithChange, type ChangedIssue } from "./sprintEpics";
-import { SIZES_READ } from "./sizes";
+import { OVERLOAD_POINTS, SIZES_READ } from "./sizes";
 
 const epic = (key: string, cats: ("done" | "in_progress" | "todo")[], category: SprintEpic["category"] = "in_progress"): SprintEpic => ({
   key,
@@ -50,6 +50,11 @@ describe("the sprint's epics", () => {
   it("puts the most open work first, done epics last", () => {
     const list = orderEpics([epic("PAY-10", ["todo"]), epic("PAY-2", ["done", "done", "done"]), epic("PAY-9", ["todo"]), epic("PAY-3", ["todo", "in_progress", "done"]), epic("PAY-1", ["todo", "todo"], "done")]);
     expect(list.map((e) => e.key)).toEqual(["PAY-3", "PAY-9", "PAY-10", "PAY-2", "PAY-1"]);
+  });
+
+  it("lists a closed epic only while some of its issues in the sprint are still open", () => {
+    const list = listedEpics([epic("PAY-1", ["done", "done"], "done"), epic("PAY-2", ["done", "in_progress"], "done"), epic("PAY-3", [], "done"), epic("PAY-4", ["done"])]);
+    expect(list.map((e) => e.key)).toEqual(["PAY-2", "PAY-4"]);
   });
 
   it("counts how much of the whole epic is done, not only its work in the sprint", () => {
@@ -270,6 +275,15 @@ describe("reading a sprint", () => {
     expect(upcoming).toContain("AND sprint not in (<every future sprint you've seen>)");
     expect(upcoming).toMatch(/backlog bucket/);
     expect(upcoming).toMatch(/earliest startDate/);
+  });
+
+  it("asks for the Ready for refinement sprint by its name, among the future ones", () => {
+    const p = sprintEpicsPrompt("PAY", "refinement", null);
+    expect(p).toContain("PAY's Ready for refinement sprint (a future sprint with no dates");
+    expect(p).toContain("sprint in futureSprints()");
+    expect(p).toContain('The sprint is the one named "Ready for refinement" (in any case)');
+    expect(p).not.toContain("never a bucket");
+    expect(p).toContain("If the project has no Ready for refinement sprint, set sprint to null");
   });
 });
 
@@ -526,6 +540,10 @@ describe("T-shirt sizes and points", () => {
     epics: [{ ...epic("PAY-1", []), issues: issues.map((i) => ({ assignee: null, avatar: null, ...i })) }],
     strays: strays.map((i) => ({ assignee: null, avatar: null, ...i })),
   });
+  it("warn about one person's sprint past 26 points", () => {
+    expect(OVERLOAD_POINTS).toBe(26);
+  });
+
   it("count Fibonacci points for each size, and issues without one", async () => {
     const { epicPoints, pointsOf, pointsTally, sizeFieldJql, sizeOf } = await import("./sizes");
     expect(["XS", "S", "M", "L", "XL", "XXL"].map(pointsOf)).toEqual([1, 2, 3, 5, 8, 13]);
@@ -587,3 +605,32 @@ describe("T-shirt sizes and points", () => {
   });
 });
 
+
+describe("a sprint read that finds no sprint", () => {
+  const now = Date.parse("2026-12-02T16:05:00Z");
+  const read = (start: string | null, end: string | null, error: string | null = null) => ({ sprint: { name: "Sprint 24", start, end }, error });
+
+  it("leaves the current sprint in place until it ends", () => {
+    const kept = [keepsLastRead("current", read("2026-11-22T13:00:00Z", "2026-12-07T01:00:00Z"), now), keepsLastRead("current", read("2026-11-08T17:00:00Z", "2026-11-22T17:00:00Z"), now)];
+
+    expect(kept).toEqual([true, false]);
+  });
+
+  it("leaves the upcoming sprint in place until it starts", () => {
+    const kept = [keepsLastRead("upcoming", read("2026-12-07T01:00:00Z", "2026-12-21T01:00:00Z"), now), keepsLastRead("upcoming", read("2026-11-22T13:00:00Z", "2026-12-07T01:00:00Z"), now)];
+
+    expect(kept).toEqual([true, false]);
+  });
+
+  it("takes it away when there was none, it failed, it has no dates, or it's Ready for refinement", () => {
+    const kept = [
+      keepsLastRead("current", undefined, now),
+      keepsLastRead("current", { sprint: null, error: null }, now),
+      keepsLastRead("current", read("2026-11-22T13:00:00Z", "2026-12-07T01:00:00Z", "Jira answered 500."), now),
+      keepsLastRead("current", read(null, null), now),
+      keepsLastRead("refinement", read(null, "2026-12-07T01:00:00Z"), now),
+    ];
+
+    expect(kept).toEqual([false, false, false, false, false]);
+  });
+});

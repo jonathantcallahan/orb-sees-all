@@ -304,6 +304,23 @@ pub async fn list_sessions(app: tauri::AppHandle, since_ms: u64, limit: usize, s
     tauri::async_runtime::spawn_blocking(move || recent_sessions(&root, &skip_folder, &skip, since_ms, limit, &resumable_from)).await.map_err(|e| e.to_string())
 }
 
+/// A tool's result that Claude Code saved to a file because it was too big to pass back inline
+/// (a long Google Doc, say): only from a tool-results folder under ~/.claude/projects.
+#[tauri::command]
+pub async fn read_tool_result(path: String) -> Result<String, String> {
+    let root = projects_dir()?.canonicalize().map_err(|e| e.to_string())?;
+    let file_path = PathBuf::from(&path).canonicalize().map_err(|e| e.to_string())?;
+    let in_results = file_path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some("tool-results");
+    let text_file = matches!(file_path.extension().and_then(|e| e.to_str()), Some("txt" | "json"));
+    if !file_path.starts_with(&root) || !in_results || !text_file {
+        return Err("Not a tool result Claude Code saved".into());
+    }
+    if file_path.metadata().map_err(|e| e.to_string())?.len() > 64 * 1024 * 1024 {
+        return Err("The saved result is too big to read".into());
+    }
+    std::fs::read_to_string(&file_path).map_err(|e| e.to_string())
+}
+
 /// The "[orb] …" progress lines Claude has written in a session so far.
 #[tauri::command]
 pub async fn read_session_progress(path: String) -> Result<SessionProgress, String> {
@@ -316,6 +333,9 @@ pub async fn read_session_progress(path: String) -> Result<SessionProgress, Stri
     let mut lines = Vec::new();
     let mut sends = Vec::new();
     let mut messages: Vec<ChatMessage> = Vec::new();
+    // Claude used a tool since it last wrote: what it writes next is its answer, and what it wrote
+    // before was working notes (see below).
+    let mut worked = false;
     let mut blocked: Vec<String> = Vec::new();
     for line in reader.lines().map_while(Result::ok) {
         let is_user = line.contains("\"type\":\"user\"");
@@ -328,6 +348,7 @@ pub async fn read_session_progress(path: String) -> Result<SessionProgress, Stri
         if is_user {
             if let Some(text) = typed_text(&entry) {
                 messages.push(ChatMessage { role: "user", text });
+                worked = false;
             }
             // A file tool refused outside the session's folders: "<path> is outside …".
             if line.contains(BLOCKED_READ) {
@@ -351,18 +372,25 @@ pub async fn read_session_progress(path: String) -> Result<SessionProgress, Stri
         }
         let Some(content) = entry.pointer("/message/content").and_then(|c| c.as_array()) else { continue };
         for block in content {
+            if block.get("type").and_then(|t| t.as_str()) == Some("tool_use") {
+                worked = true;
+            }
             if block.get("type").and_then(|t| t.as_str()) != Some("text") {
                 continue;
             }
             let text = block.get("text").and_then(|t| t.as_str()).unwrap_or_default();
-            // Claude's text between two of the user's messages reads as one message.
+            // Claude's text between two of the user's messages reads as one message: what it wrote
+            // after its last tool call. What it wrote before, while it was still working ("Let me
+            // check the thread"), gives way to that, so the chat shows one answer a turn.
             match messages.last_mut() {
+                Some(last) if last.role == "assistant" && worked => last.text = text.to_string(),
                 Some(last) if last.role == "assistant" => {
                     last.text.push_str("\n\n");
                     last.text.push_str(text);
                 }
                 _ => messages.push(ChatMessage { role: "assistant", text: text.to_string() }),
             }
+            worked = false;
             // Only Claude's own messages report progress; the opening prompt quotes the format too.
             if !text.contains("[orb]") {
                 continue;
@@ -394,10 +422,11 @@ pub async fn read_session_progress(path: String) -> Result<SessionProgress, Stri
     Ok(SessionProgress { lines, sends, messages, blocked, modified_ms: modified_ms(&file_path) })
 }
 
-/// The "[orb] …" lines that open a block of text up to "[orb] end": hand-offs ("[orb] send …", and
-/// docs, events and tickets to create), plan updates ("[orb] plan"), proposed changes ("[orb]
-/// action"), and a task chat's links for its task and its notes on it ("[orb] links", "[orb] notes").
-const BLOCK_KINDS: [&str; 8] = ["send", "plan", "action", "doc", "event", "ticket", "links", "notes"];
+/// The "[orb] …" lines that open a block of text up to "[orb] end": hand-offs ("[orb] send …", docs,
+/// events and tickets to create, and edits to suggest in a doc), plan updates ("[orb] plan"), proposed
+/// changes ("[orb] action"), and a task chat's links for its task and its notes on it ("[orb] links",
+/// "[orb] notes").
+const BLOCK_KINDS: [&str; 9] = ["send", "plan", "action", "doc", "event", "ticket", "edit", "links", "notes"];
 
 /// Whether an "[orb] …" line (lowercased) opens a block. Links and notes do only on a line of their
 /// own: "[orb] notes: …" written on one line must not take in all that follows up to some later end.
@@ -416,6 +445,7 @@ mod tests {
         assert!(opens_block("[orb] links:"));
         assert!(!opens_block("[orb] notes: reads from bigquery"));
         assert!(opens_block("[orb] send step 2 to #general"));
+        assert!(opens_block("[orb] edit step 3: Launch plan"));
         assert!(!opens_block("[orb] step 2 done"));
     }
 
@@ -438,7 +468,10 @@ mod tests {
         ]
         .join("\n");
         let typed = r#"{"type":"user","message":{"content":[{"type":"text","text":"<system-reminder>x</system-reminder>"},{"type":"text","text":"Send it to Sam"}]}}"#;
-        std::fs::write(project.join("abc.jsonl"), format!("{user}\n{reply}\n{refused}\n{noise}\n{waiting}\n{typed}\n{send}\n")).unwrap();
+        // A working note before a tool call gives way to what Claude writes after it.
+        let working = r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Checking the channel first."},{"type":"tool_use","id":"t2","name":"slack_search","input":{}}]}}"#;
+        let looked = r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"found it"}]}}"#;
+        std::fs::write(project.join("abc.jsonl"), format!("{user}\n{reply}\n{refused}\n{noise}\n{waiting}\n{typed}\n{working}\n{looked}\n{send}\n")).unwrap();
         std::fs::write(project.join("other.jsonl"), r#"{"type":"user","message":{"content":"Orb task: t-7"}}"#).unwrap();
         // Where home_dir() looks first on this platform.
         std::env::set_var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, &home);
@@ -458,6 +491,9 @@ mod tests {
             assert_eq!(progress.messages.len(), 4);
             assert_eq!(progress.blocked, vec!["/Users/me/storefront-ui/src"]);
             assert!(progress.messages[1].text.starts_with("Reading it now."));
+            // Two texts with no tool call between them read as one message.
+            assert!(progress.messages[1].text.ends_with("[orb] step 2 waiting: need the export"));
+            assert!(progress.messages[3].text.starts_with("Here it is."));
             assert_eq!(
                 progress.sends,
                 vec![

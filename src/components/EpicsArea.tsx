@@ -2,15 +2,16 @@ import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "rea
 import * as db from "../db";
 import { dataVersion, loadEpicChildren, loadIssuesByKey, loadSprintEpics } from "../jobs";
 import { useJobStatus } from "../useAppData";
-import type { SprintChoice } from "../schema";
+import { isSprintChoice, SPRINT_CHOICES, type SprintChoice } from "../schema";
 import { jiraConnection, useJiraDirect } from "../jira";
-import { burndown, type BurndownUnit, DIRECT_STALE_MS, dueText, epicBurndown, EPICS_PROJECT_SETTING, PERSON, type Chart, epicProgress, isGathered, isStale, leftAt, listStoreKey, oldRead, orderEpics, personEpic, personKey, projectKeyFrom, splitIssues, sprintDates, sprintKey, sprintNumber, sprintPeople, STALE_MS, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "../sprintEpics";
-import { CloseIcon, Disclosure, FoldLabel, HoverTip, RefreshButton, Reveal, Segmented, updatedText } from "./common";
+import { burndown, type BurndownUnit, DIRECT_STALE_MS, dueText, epicBurndown, EPICS_PROJECT_SETTING, PERSON, type Chart, epicProgress, isGathered, isStale, leftAt, listedEpics, listStoreKey, oldRead, orderEpics, personEpic, personKey, projectKeyFrom, splitIssues, sprintDates, sprintIssues, sprintKey, SPRINT_LABEL, sprintNumber, sprintPeople, STALE_MS, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "../sprintEpics";
+import { CloseIcon, Disclosure, FoldLabel, HoverTip, RefreshButton, Reveal, Segmented, TshirtIcon, updatedText, WarningIcon } from "./common";
 import { Avatar } from "./People";
 import { InDock } from "./chatDock";
 import { JiraKey } from "./JiraIcons";
 import { epicPoints, OVERLOAD_POINTS, pointsOf, pointsTally, sizeOf } from "../sizes";
 import { SprintChat, type SprintChatAbout } from "./SprintChat";
+import { PillSelect } from "./TaskFilters";
 import { epicChatKey, personChatKey, sprintsChatKey } from "../sprintChat";
 
 /** Which sprint is shown, which epic is open, and whether the Team is folded away, remembered between launches. */
@@ -39,13 +40,16 @@ function remember(key: string, value: string | null) {
   }
 }
 
-const SPRINT_CHOICES: { value: SprintChoice; label: string }[] = [
-  { value: "current", label: "Current sprint" },
-  { value: "upcoming", label: "Upcoming sprint" },
-];
+/** Under the burndown when the project has no such sprint. */
+const NO_SPRINT: Record<SprintChoice, string> = {
+  current: "No sprint under way",
+  upcoming: "No upcoming sprint planned yet",
+  refinement: "No Ready for refinement sprint",
+};
 
 /**
- * The Epics area: one Jira project's current or upcoming sprint, by epic. The sprint's burndown at the
+ * The Epics area: one Jira project's current or upcoming sprint, or Ready for refinement, by epic, chosen
+ * from a menu. The sprint's burndown at the
  * top of the left column, then the epics with work in the sprint, the most open work first, and last
  * Unaffiliated, the sprint's issues that aren't in an epic; clicking one shows all of its issues on the
  * right, those in the sprint first, with who each is assigned to. An epic isn't in a sprint itself: its
@@ -59,7 +63,10 @@ export function EpicsArea({ running }: { running: string[] }) {
   // Undefined until the setting is read.
   const [project, setProject] = useState<string | null | undefined>(undefined);
   const [editing, setEditing] = useState(false);
-  const [which, setWhich] = useState<SprintChoice>(() => (remembered(CHOICE_KEY) === "upcoming" ? "upcoming" : "current"));
+  const [which, setWhich] = useState<SprintChoice>(() => {
+    const r = remembered(CHOICE_KEY);
+    return isSprintChoice(r) ? r : "current";
+  });
   const [open, setOpen] = useState<string | null>(() => remembered(OPEN_KEY));
   const [stored, setStored] = useState<{ sprints: Record<string, db.StoredSprintEpics>; children: Record<string, db.StoredEpicChildren> } | null>(null);
   // Why a read failed, by job key, until it's tried again.
@@ -118,7 +125,7 @@ export function EpicsArea({ running }: { running: string[] }) {
   const sprintJob = key ? `sprint:${key}` : "";
   const sprint = key ? stored?.sprints[key] : undefined;
   const readingSprint = !!key && running.includes(sprintJob);
-  const epics = orderEpics(sprint?.epics ?? []);
+  const epics = orderEpics(listedEpics(sprint?.epics ?? []));
   const stray = unaffiliatedEpic(sprint);
   const listed = stray ? [...epics, stray] : epics;
   // An epic, Unaffiliated, or a person's issues (clicked under the burndown).
@@ -181,19 +188,19 @@ export function EpicsArea({ running }: { running: string[] }) {
   };
   // Each sprint's number in its choice, in gray ("Current sprint 24"), once it's been read.
   const choices = SPRINT_CHOICES.map((c) => {
-    const n = project ? sprintNumber(stored?.sprints[sprintKey(project, c.value)]?.sprint?.name) : null;
-    return { value: c.value, label: n ? <>{c.label} <span className="segmented-note">{n}</span></> : c.label };
+    const n = c === "refinement" || !project ? null : sprintNumber(stored?.sprints[sprintKey(project, c)]?.sprint?.name);
+    const text = SPRINT_LABEL[c];
+    return { value: c, text: n ? `${text} ${n}` : text, label: n ? <>{text} <span className="segmented-note">{n}</span></> : text };
   });
   // Under it, only what the burndown doesn't say: the dates of a sprint without one (the upcoming), or that there's no such sprint.
+  // Ready for refinement has no dates, so nothing.
   const sprintLine = !sprint
     ? null
     : sprint.sprint
       ? burndown(sprint)
         ? null
         : sprintDates(sprint.sprint.start, sprint.sprint.end)
-      : which === "current"
-        ? "No sprint under way"
-        : "No upcoming sprint planned yet";
+      : NO_SPRINT[which];
   return (
     <div className="detail-split epics-split">
       <section className="column detail-pane epics-pane">
@@ -216,7 +223,7 @@ export function EpicsArea({ running }: { running: string[] }) {
               </button>
             )}
           </div>
-          {project && !editing && <Segmented label="Sprint" value={which} options={choices} onChange={choose} />}
+          {project && !editing && <PillSelect name="Sprint" value={which} options={choices} onChange={choose} align="right" />}
         </header>
         {!project || editing ? (
           <ProjectForm initial={project} onSave={setProjectKey} onCancel={project ? () => setEditing(false) : undefined} />
@@ -235,7 +242,9 @@ export function EpicsArea({ running }: { running: string[] }) {
             <Burndown tickets={charts.tickets} points={charts.points} />
             <SprintPeople sprint={sprint} open={open} onSelect={select} />
             <div className="project-list epics-list">
-              {sprint?.sprint && listed.length === 0 && !sprint.error && <p className="muted small">No epics have work in this sprint.</p>}
+              {sprint?.sprint && listed.length === 0 && !sprint.error && (
+                <p className="muted small">{sprint.epics.length ? "Every epic with work in this sprint is closed." : "No epics have work in this sprint."}</p>
+              )}
               {listed.map((e) => (
                 <EpicRow
                   key={e.key}
@@ -447,8 +456,9 @@ export function Burndown({ tickets, points }: { tickets: Chart | null; points: C
  * and a rule across the whole column sets it off from the epics under it.
  */
 export function SprintPeople({ sprint, open, onSelect }: { sprint: db.StoredSprintEpics | undefined; open: string | null; onSelect: (key: string) => void }) {
-  // In points once the sprint's sizes are read (a project with no size field: in tickets).
-  const sizes = !!sprint?.size_field;
+  // In points once the sprint's sizes are read; in tickets in a project with no size field, or a sprint
+  // with none of its issues sized yet (Ready for refinement, usually).
+  const sizes = !!sprint?.size_field && sprintIssues(sprint).some((i) => i.size);
   const [shown, setShown] = useState(() => remembered(TEAM_KEY) !== "0");
   const people = sprintPeople(sprint);
   if (!people.length) return null;
@@ -702,26 +712,6 @@ function IssuePath({ parents, issue }: { parents: Crumb[]; issue: Crumb }) {
         </Fragment>
       ))}
     </span>
-  );
-}
-
-/** A T-shirt, for an issue's size: drawn to fill its box as an issue type's mark does, at the same size. */
-function TshirtIcon() {
-  return (
-    <svg className="tshirt-icon" width="12" height="12" viewBox="0 0 14 14" aria-hidden>
-      <path d="M4.65 1.25 1 3.21l1.17 2.74 1.7-.66v7.44h6.26V5.29l1.69.66L13 3.21 9.35 1.25c-.39 1.04-1.3 1.7-2.35 1.7s-1.96-.66-2.35-1.7Z" />
-    </svg>
-  );
-}
-
-/** A warning: a triangle with "!", drawn in lines in the text's color (white in dark mode), its words on hover and for screen readers. */
-function WarningIcon({ label }: { label: string }) {
-  return (
-    <svg className="warning-icon" width="13" height="13" viewBox="0 0 13 13" role="img" aria-label={label}>
-      <title>{label}</title>
-      <path d="M5.6 2.1a1 1 0 0 1 1.8 0l4.3 7.9a1 1 0 0 1-.9 1.5H2.2a1 1 0 0 1-.9-1.5z" />
-      <path d="M6.5 5.2v2.6M6.5 9.4v.05" />
-    </svg>
   );
 }
 

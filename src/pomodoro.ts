@@ -2,13 +2,15 @@
  * The pomodoro timer, turned on in Settings: it sits above the calendar, and its current block is
  * drawn on the calendar too.
  *
- * A series is four focus sessions, each followed by a break, and repeats until you turn it off. The timer
- * is a clock rather than a countdown: it keeps when the series started and how long it's been
- * paused, and works out where in the series it is from the time now. So it carries on across reloads
- * and relaunches without anything ticking in the background, and goes from block to block on its own.
+ * A series is four focus sessions, each followed by a break, and repeats until you stop it or its day
+ * ends: each day the timer waits, stopped, for you to start it. The timer is a clock rather than a
+ * countdown: it keeps when the series started and how long it's been paused, and works out where in
+ * the series it is from the time now. So it carries on across reloads and relaunches without anything
+ * ticking in the background, and goes from block to block on its own.
  *
  * It can be stopped from its menu (it reads 00:00 and its current block leaves the calendar, until
- * started again), and holds the task you're focusing on: one dragged into Today's "Active pomodoro
+ * started again), switched between a focus session and a break (the next one, from its full
+ * length), and holds the task you're focusing on: one dragged into Today's "Active pomodoro
  * task". The focus time done today stays on the calendar when the series is stopped or given new
  * lengths. A restart clears what it starts over: Restart series the series' focus time, Restart
  * timer the part done of the block it restarts (the sessions finished before it stay).
@@ -147,13 +149,29 @@ export function focusDone(clock: PomodoroClock, settings: PomodoroSettings, now:
 }
 
 /**
- * The clock with the block it's in started over from its full length, now, running: earlier blocks
- * of the series count as done, so the next ones follow on from it as before.
+ * A clock at block \`index\` of the series, from its full length, now, running: the blocks before
+ * it count as done, so the next ones follow on from it.
  */
-export function restartBlockClock(clock: PomodoroClock, settings: PomodoroSettings, now: number): PomodoroClock {
-  const { index } = pomodoroAt(clock, settings, now);
+function clockAtBlock(index: number, settings: PomodoroSettings, now: number): PomodoroClock {
   const before = SERIES.slice(0, index).reduce((sum, p) => sum + phaseMs(p, settings), 0);
   return { ...startClock(now - before), since: now };
+}
+
+/** The clock with the block it's in started over from its full length, now, running. */
+export function restartBlockClock(clock: PomodoroClock, settings: PomodoroSettings, now: number): PomodoroClock {
+  return clockAtBlock(pomodoroAt(clock, settings, now).index, settings, now);
+}
+
+/**
+ * The clock moved on to the next block of \`phase\` (a break from a focus session, a focus session
+ * from a break), from its full length, now, running. Already in one, the clock unchanged.
+ */
+export function switchPhaseClock(clock: PomodoroClock, settings: PomodoroSettings, phase: PomodoroPhase, now: number): PomodoroClock {
+  const { index } = pomodoroAt(clock, settings, now);
+  if (SERIES[index] === phase) return clock;
+  let next = (index + 1) % SERIES.length;
+  while (SERIES[next] !== phase) next = (next + 1) % SERIES.length;
+  return clockAtBlock(next, settings, now);
 }
 
 export const pauseClock = (c: PomodoroClock, now: number): PomodoroClock => (c.pausedAt === null ? { ...c, pausedAt: now } : c);
@@ -206,6 +224,9 @@ const startOfToday = () => new Date().setHours(0, 0, 0, 0);
 /** Only what's today. */
 const today = (blocks: [number, number][]) => blocks.filter(([, to]) => to > startOfToday());
 
+/** Started before \`dayStart\`: the timer doesn't carry a series into a new day, it waits for you to start one. */
+export const fromEarlierDay = (clock: PomodoroClock, dayStart: number) => (clock.since ?? clock.startedAt) < dayStart;
+
 function read<T>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
@@ -224,12 +245,13 @@ function load(): Stored {
     breakMin: clampMinutes(Number(stored.breakMin), POMODORO_DEFAULTS.breakMin),
   };
   const stopped = localStorage.getItem(STOPPED_KEY) === "1";
-  let clock = settings.on && !stopped ? read<PomodoroClock>(CLOCK_KEY) : null;
-  if (settings.on && !stopped && !clock) {
-    clock = startClock(Date.now());
-    localStorage.setItem(CLOCK_KEY, JSON.stringify(clock));
-  }
-  return { settings, clock, task: settings.on ? localStorage.getItem(TASK_KEY) : null, done: today(read<[number, number][]>(DONE_KEY) ?? []) };
+  const clock = settings.on && !stopped ? read<PomodoroClock>(CLOCK_KEY) : null;
+  const s: Stored = { settings, clock, task: settings.on ? localStorage.getItem(TASK_KEY) : null, done: today(read<[number, number][]>(DONE_KEY) ?? []) };
+  // Each day it waits for you to start it: on with no series, or one from an earlier day, it's stopped.
+  if (!settings.on || stopped || (clock && !fromEarlierDay(clock, startOfToday()))) return s;
+  const next = ended(s, startOfToday());
+  write(next);
+  return next;
 }
 
 let state: Stored | null = null;
@@ -239,8 +261,7 @@ function current() {
   return (state ??= load());
 }
 
-function save(next: Stored) {
-  state = next;
+function write(next: Stored) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(next.settings));
   if (next.clock) localStorage.setItem(CLOCK_KEY, JSON.stringify(next.clock));
   else localStorage.removeItem(CLOCK_KEY);
@@ -249,6 +270,11 @@ function save(next: Stored) {
   if (next.task) localStorage.setItem(TASK_KEY, next.task);
   else localStorage.removeItem(TASK_KEY);
   localStorage.setItem(DONE_KEY, JSON.stringify(next.done));
+}
+
+function save(next: Stored) {
+  state = next;
+  write(next);
   for (const l of listeners) l();
 }
 
@@ -265,15 +291,33 @@ function setAside(s: Stored, now: number, current = true): [number, number][] {
   return today([...s.done, ...running]);
 }
 
+/** Stopped, with the series set aside: its task goes back to Today's tasks. */
+const ended = (s: Stored, now: number): Stored => ({ ...s, clock: null, task: null, done: setAside(s, now) });
+
+/** Stops a series once its day is over, as of midnight, so the next day waits for you to start the timer. */
+function endOldSeries() {
+  const s = current();
+  if (s.clock && fromEarlierDay(s.clock, startOfToday())) save(ended(s, startOfToday()));
+}
+
+/** Checks for a new day every half minute while anything shows the timer (by the wall clock, so sleep doesn't fool it). */
+let dayCheck: ReturnType<typeof setInterval> | undefined;
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
-  return () => listeners.delete(l);
+  dayCheck ??= setInterval(endOldSeries, 30_000);
+  return () => {
+    listeners.delete(l);
+    if (listeners.size) return;
+    clearInterval(dayCheck);
+    dayCheck = undefined;
+  };
 };
 
 /**
- * Changes the settings. Turning the timer on starts a series; turning it off stops it; a new
- * length starts a fresh series, since the old position wouldn't mean anything at the new lengths
- * (stopped, it stays stopped).
+ * Changes the settings. Turning the timer on shows it stopped, for you to start; turning it off
+ * stops it; a new length starts a fresh series, since the old position wouldn't mean anything at
+ * the new lengths (stopped, it stays stopped).
  */
 export function setPomodoroSettings(change: Partial<PomodoroSettings>) {
   const s = current();
@@ -281,7 +325,7 @@ export function setPomodoroSettings(change: Partial<PomodoroSettings>) {
   const next = { ...settings, ...change };
   const lengthsChanged = next.focusMin !== settings.focusMin || next.breakMin !== settings.breakMin;
   const now = Date.now();
-  const nextClock = !next.on ? null : !settings.on || (clock && lengthsChanged) ? startClock(now) : clock;
+  const nextClock = !next.on || !settings.on ? null : clock && lengthsChanged ? startClock(now) : clock;
   save({ settings: next, clock: nextClock, task: next.on ? s.task : null, done: nextClock === clock ? s.done : setAside(s, now) });
 }
 
@@ -315,12 +359,26 @@ export function restartPomodoroBlock() {
 }
 
 /**
+ * Switches the timer to a focus session or a break, from its full length, running: the next one in
+ * the series. Already in one, nothing changes. The part done of the session it leaves stays on the
+ * calendar. Stopped, it starts a series at the first one.
+ */
+export function setPomodoroPhase(phase: PomodoroPhase) {
+  const s = current();
+  if (!s.settings.on) return;
+  const now = Date.now();
+  if (!s.clock) return save({ ...s, clock: clockAtBlock(SERIES.indexOf(phase), s.settings, now) });
+  const clock = switchPhaseClock(s.clock, s.settings, phase, now);
+  if (clock !== s.clock) save({ ...s, clock, done: setAside(s, now) });
+}
+
+/**
  * Stops the timer: it reads 00:00 and its block leaves the calendar, until started again. The
  * focus session is over, so its task goes back to Today's tasks.
  */
 export function stopPomodoro() {
   const s = current();
-  if (s.settings.on) save({ ...s, clock: null, task: null, done: setAside(s, Date.now()) });
+  if (s.settings.on) save(ended(s, Date.now()));
 }
 
 /** Sets the task you're focusing on (null for none). */

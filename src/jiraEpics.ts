@@ -111,6 +111,11 @@ export function upcomingSprint(future: RawSprint[], current: RawSprint | null): 
   return (after === null ? numbered[0] : numbered.find((s) => num(s) > after)) ?? null;
 }
 
+/** The Ready for refinement sprint, of the future ones: the one named so, or else one named for refinement. */
+export function refinementSprint(future: RawSprint[]): RawSprint | null {
+  return future.find((s) => /ready for refinement/i.test(s.name)) ?? future.find((s) => /refine/i.test(s.name)) ?? null;
+}
+
 /** The sprint under way: when the project's issues are in more than one (teams on separate boards), the one with the most of them. */
 async function currentSprint(jira: Jira, base: string, sprintField: string): Promise<RawSprint | null> {
   const active = await sprintsFound(jira, `${base} AND sprint in openSprints() AND sprint not in futureSprints()`, sprintField, "active");
@@ -151,20 +156,23 @@ async function ancestors(jira: Jira, issues: RawIssue[]): Promise<(key: string) 
   };
 }
 
-/** A Jira project's current or upcoming sprint and the epics with work in it, for the Epics area (as sprintEpicsPrompt asks Claude). */
+/** One of a Jira project's sprints (see SprintChoice) and the epics with work in it, for the Epics area (as sprintEpicsPrompt asks Claude). */
 export async function readSprintEpics(jira: Jira, project: string, which: SprintChoice, sizeField: string | null | undefined): Promise<SprintEpics> {
   if (!PROJECT_KEY.test(project)) throw new Error(`Not a Jira project key: ${project}`);
   const base = `project = ${project} AND issuetype not in subTaskIssueTypes()`;
   const fields = await jiraFields(jira);
   const sprintField = sprintFieldOf(fields);
   const epicLink = epicLinkFieldOf(fields);
+  const future = () => sprintsFound(jira, `${base} AND sprint in futureSprints()`, sprintField, "future");
   const sprint =
     which === "current"
       ? await currentSprint(jira, base, sprintField)
-      : await sprintsFound(jira, `${base} AND sprint in futureSprints()`, sprintField, "future").then(async (future) =>
-          // Only when no future sprint has a start date does it go by the numbering from the sprint under way.
-          upcomingSprint(future, future.some((s) => s.startDate) ? null : await currentSprint(jira, base, sprintField)),
-        );
+      : which === "refinement"
+        ? refinementSprint(await future())
+        : await future().then(async (found) =>
+            // Only when no future sprint has a start date does it go by the numbering from the sprint under way.
+            upcomingSprint(found, found.some((s) => s.startDate) ? null : await currentSprint(jira, base, sprintField)),
+          );
   if (!sprint)
     return {
       sprint: null,

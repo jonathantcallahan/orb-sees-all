@@ -1,7 +1,7 @@
-import type { LinkKind, TaskLink } from "../links";
+import { linkKind, siteName, type LinkKind, type TaskLink } from "../links";
 import { IssueTypeIcon, useIssueType } from "./JiraIcons";
 import { COLORED_ICONS, MONO_ICONS } from "../linkIcons";
-import { ExternalLink } from "./common";
+import { ExternalLink, HoverTip } from "./common";
 
 export function LinkIcon({ kind }: { kind: LinkKind }) {
   const colored = COLORED_ICONS[kind];
@@ -51,5 +51,17 @@ export function LinkChips({ links, layout = "wrap" }: { links: TaskLink[]; layou
         </ExternalLink>
       ))}
     </div>
+  );
+}
+
+/** A link as the site it's on: its mark and name ("Reddit"), muted, opening it; where it came from (`source`) shows on hover. */
+export function SiteLink({ link, source }: { link: string; source: string }) {
+  return (
+    <HoverTip text={source}>
+      <ExternalLink href={link} className="site-link">
+        <LinkIcon kind={linkKind(link)} />
+        <span className="site-link-name">{siteName(link) ?? "Link"}</span>
+      </ExternalLink>
+    </HoverTip>
   );
 }

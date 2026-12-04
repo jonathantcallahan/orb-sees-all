@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { nextOpen } from "./inbox";
 import { adhocPrompt } from "./prompts";
+import type { QuickReply } from "./schema";
 import { DEFAULT_TASK_STATE, workedOn, type TaskState } from "./tasks";
 
-const prompt = (o: { updates?: boolean; worked?: string[] } = {}) =>
+const prompt = (o: { updates?: boolean; worked?: string[]; previousReplies?: QuickReply[] } = {}) =>
   adhocPrompt({ userId: "U1", previous: [], previousReplies: [], projectChannels: ["tmp-refunds"], lastRefreshedAt: null, now: new Date(2026, 10, 4), ...o });
 
 describe("the inbox: messages a reply alone settles", () => {
@@ -25,6 +27,44 @@ describe("the inbox: messages a reply alone settles", () => {
     expect(p).toContain("A task is a thread where a person");
     expect(p).not.toContain("Sort the carried-over tasks the same way");
     expect(p).toContain("Leave the replies list empty");
+  });
+});
+
+describe("the message open beside the inbox", () => {
+  it("opens the next message once the open one leaves the inbox", () => {
+    expect(nextOpen(["a", "b", "c"], ["a", "c"], "b")).toBe("c");
+  });
+
+  it("skips messages that left with it", () => {
+    expect(nextOpen(["a", "b", "c", "d"], ["a", "d"], "b")).toBe("d");
+  });
+
+  it("opens the one before it when it was the last", () => {
+    expect(nextOpen(["a", "b", "c"], ["a", "b"], "c")).toBe("b");
+  });
+
+  it("opens none when the inbox is empty, or the message wasn't listed", () => {
+    expect(nextOpen(["a"], [], "a")).toBeNull();
+    expect(nextOpen(["a", "b"], ["a", "b"], "z")).toBeNull();
+  });
+});
+
+describe("the inbox's message text", () => {
+  const reply = { id: "https://x.slack.com/archives/C1/p1", source: "slack" as const, from: "Sam", summary: "Confirm the date" };
+
+  it("asks for a message's text only when it doesn't have it yet", () => {
+    const p = prompt({ previousReplies: [{ ...reply, text: "Can you confirm the date?" }, { ...reply, id: "gmail:abc", text: null }] });
+
+    expect(p).toContain('{"id":"https://x.slack.com/archives/C1/p1","source":"slack","from":"Sam","summary":"Confirm the date","has_text":true}');
+    expect(p).toContain('{"id":"gmail:abc","source":"slack","from":"Sam","summary":"Confirm the date"}');
+    expect(p).not.toContain("Can you confirm the date?");
+    expect(p).toContain("null for a carried-over reply marked has_text, whose text is kept");
+  });
+
+  it("opens a carried-over message without its text once, to read it", () => {
+    const p = prompt();
+
+    expect(p).toContain("For each carried-over reply that's still open and not marked has_text, open its message once to give its text");
   });
 });
 

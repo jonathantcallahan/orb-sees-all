@@ -6,6 +6,7 @@ import { WATCH_CHAT } from "./watched";
 import { channelLabel, slackTarget, slackThread } from "./projects";
 import { GlobalAction } from "./schema";
 import { words } from "./duplicates";
+import { editTarget, parseDocEdit } from "./docEdits";
 
 /** A task's link to the Claude Code session Orb opened for it. */
 export interface SessionLink {
@@ -72,6 +73,8 @@ export interface SessionLink {
   recheck?: StepRecheckResult;
   /** The re-checked list Orb last asked the session to restate, so it asks once per list. */
   alignAsked?: string;
+  /** How many of your messages the conversation had when Orb last asked the session to restate the plan (see askToRestate). */
+  alignAskedHeard?: number;
   /** The transcript state ("reports:messages") last re-checked, so the same drift isn't re-checked twice. */
   recheckedKey?: string;
   /**
@@ -132,11 +135,12 @@ export async function saveDraftEdit(taskId: string, key: string, text: string | 
 /** A Slack message (or a Google Doc) the session handed to Orb to send or create, for the user to review first. */
 export interface PendingSend {
   /**
-   * A Slack message (the default), a Google Doc, a calendar event or a Jira ticket to create; for
-   * those, `to` is its title and `text` its content (for an event, its when/who lines and description;
-   * for a ticket, its project/type/epic lines and description).
+   * A Slack message (the default), a Google Doc, a calendar event or a Jira ticket to create, or
+   * edits to suggest in an existing Google Doc; for those, `to` is its title and `text` its content
+   * (for an event, its when/who lines and description; for a ticket, its project/type/epic lines and
+   * description; for edits, the doc's link and the changes, see docEdits.ts).
    */
-  kind?: "message" | "doc" | "event" | "ticket";
+  kind?: "message" | "doc" | "event" | "ticket" | "edit";
   /** Identifies this exact message, to remember it was sent. */
   key: string;
   /** The step it finishes, when the session said. */
@@ -286,6 +290,17 @@ const PLAN_LINE = /^[\s`\-]*\[orb\]\s*plan\b/im;
 
 /** The steps of an "[orb] plan" block: one per numbered (or bulleted) line, "[Me]" marking the user's. */
 export function parsePlan(body: string): PlanStep[] {
+  return planLines(body).map(({ title, by }) => ({ title, by }));
+}
+
+/**
+ * A step's state as a session marks it when it restates the plan, at the end of the step's line:
+ * "— done", "- waiting", "(blocked)". Not started (or to do) clears it.
+ */
+const MARKED = /\s*(?:\s[—–-]+\s*|\(\s*)(done|started|in progress|waiting|blocked|skipped|not started|to ?do)\s*\)?\s*$/i;
+
+/** A restated plan's steps, each with the state the session marked it with, if any (see MARKED). */
+function planLines(body: string): (PlanStep & { marked?: StepState | null })[] {
   return body
     .split("\n")
     .map((line) => line.trim().replace(/^`+|`+$/g, ""))
@@ -293,8 +308,29 @@ export function parsePlan(body: string): PlanStep[] {
     .filter((line): line is string => !!line)
     .map((line) => {
       const mine = /^\[me\]\s*/i.test(line);
-      return { title: line.replace(/^\[me\]\s*/i, ""), by: mine ? ("you" as const) : ("claude" as const) };
+      const rest = line.replace(/^\[me\]\s*/i, "");
+      const mark = rest.match(MARKED);
+      const title = mark ? rest.slice(0, mark.index).trim() : rest;
+      const word = mark?.[1].toLowerCase();
+      const marked: StepState | null | undefined = !word ? undefined : word === "in progress" ? "started" : /^(not started|to ?do)$/.test(word) ? null : (word as StepState);
+      // A line that's nothing but a state isn't a step with a state.
+      return { title: title || rest, by: mine ? ("you" as const) : ("claude" as const), ...(title && word ? { marked } : {}) };
     });
+}
+
+/**
+ * The states a restated plan marks its steps with, by step number, over the states carried from the
+ * plan before it: the session's own word on where each step stands. A marked state keeps the
+ * carried note when it's the same state; not started clears it.
+ */
+export function markedStates(body: string, carried: Record<number, StepProgress>): Record<number, StepProgress> {
+  const out = { ...carried };
+  planLines(body).forEach((st, i) => {
+    if (st.marked === undefined) return;
+    if (st.marked === null) delete out[i + 1];
+    else if (out[i + 1]?.state !== st.marked) out[i + 1] = { state: st.marked };
+  });
+  return out;
 }
 
 /**
@@ -365,7 +401,7 @@ export function stepsNow(
   recheck?: StepRecheckResult,
   opening?: PlanStep[] | null,
 ): { plan: PlanStep[] | null; steps: Record<number, StepProgress> } {
-  const restatements = blocks.filter((b) => PLAN.test(b.header)).map((b) => parsePlan(b.body));
+  const restatements = blocks.filter((b) => PLAN.test(b.header)).map((b) => ({ plan: parsePlan(b.body), body: b.body }));
   let plan: PlanStep[] | null = opening?.length ? opening : null;
   let steps: Record<number, StepProgress> = {};
   let revised = false;
@@ -381,9 +417,9 @@ export function stepsNow(
   for (const line of lines.slice(from)) {
     if (PLAN.test(line)) {
       const restated = restatements[next++];
-      if (!restated?.length) continue;
-      steps = carryStates(plan, steps, restated);
-      plan = restated;
+      if (!restated?.plan.length) continue;
+      steps = markedStates(restated.body, carryStates(plan, steps, restated.plan));
+      plan = restated.plan;
       revised = true;
       continue;
     }
@@ -415,6 +451,17 @@ export function stepsNeedRecheck(progress: Pick<SessionProgress, "steps" | "user
   const unheard = !!progress.userSincePlan && (progress.userMessages ?? 0) > heard;
   const pastTheEnd = Object.keys(progress.steps).some((n) => Number(n) > shown.length);
   return unheard || pastTheEnd || looksOutOfSync(shown);
+}
+
+/**
+ * Whether to ask the session to restate the plan as Orb's re-check has it (\`shown\`): when it differs
+ * from the list the session numbers by (\`own\`) and from the one last asked for, and only once for each
+ * thing you've said (\`heard\` is how many of your messages the conversation has; Orb's own notes don't
+ * count). Otherwise the session's restatement, a little different again, sets off another re-check and
+ * another ask, and the session is sent one after another.
+ */
+export function askToRestate(shown: string, own: string, link: Pick<SessionLink, "alignAsked" | "alignAskedHeard"> | undefined, heard: number): boolean {
+  return !!shown && shown !== own && shown !== link?.alignAsked && (link?.alignAskedHeard ?? -1) < heard;
 }
 
 /**
@@ -488,15 +535,17 @@ function messageKey(to: string, text: string): string {
 const DOC = /^\[orb\]\s*doc(?:\s+step\s+(\d+))?\s*:?\s*(.+?)\s*$/i;
 const EVENT = /^\[orb\]\s*event(?:\s+step\s+(\d+))?\s*:?\s*(.+?)\s*$/i;
 const TICKET = /^\[orb\]\s*ticket(?:\s+step\s+(\d+))?\s*:?\s*(.+?)\s*$/i;
+const EDIT = /^\[orb\]\s*edit(?:\s+step\s+(\d+))?\s*:?\s*(.+?)\s*$/i;
 
 export function parseSends(blocks: { header: string; body: string }[]): PendingSend[] {
   return blocks.flatMap(({ header, body }): PendingSend[] => {
     const doc = header.match(DOC);
     const event = doc ? null : header.match(EVENT);
     const ticket = doc || event ? null : header.match(TICKET);
-    if (doc || event || ticket) {
-      const kind = doc ? ("doc" as const) : event ? ("event" as const) : ("ticket" as const);
-      const m = (doc ?? event ?? ticket)!;
+    const edit = doc || event || ticket ? null : header.match(EDIT);
+    if (doc || event || ticket || edit) {
+      const kind = doc ? ("doc" as const) : event ? ("event" as const) : ticket ? ("ticket" as const) : ("edit" as const);
+      const m = (doc ?? event ?? ticket ?? edit)!;
       const text = body.trim().replace(/^```[a-z]*\n?/i, "").replace(/\n?```$/, "").trim();
       const title = m[2].trim();
       return text ? [{ kind, key: messageKey(`${kind}:${title}`, text), ...(m[1] ? { step: Number(m[1]) } : {}), to: title, text }] : [];
@@ -606,7 +655,12 @@ export function currentSends(blocks: { header: string; body: string }[]): Pendin
 export function unsentMessages(sends: PendingSend[], link: SessionLink | undefined): PendingSend[] {
   const done = new Set([...(link?.sentKeys ?? []), ...(link?.dismissedKeys ?? [])]);
   const latest = new Map<string, PendingSend>();
-  for (const send of sends) latest.set(send.step != null ? `step:${send.step}` : `to:${send.to}`, send);
+  for (const send of sends) {
+    // Edits are told apart by their doc: a step can change several. A doc's title names it, not where
+    // a message goes, so a doc and edits to one by the same title are two things.
+    const edits = send.kind === "edit" ? `edit:${editTarget(send)}` : null;
+    latest.set(send.step != null ? `step:${send.step}${edits ? `:${edits}` : ""}` : (edits ?? `to:${send.kind ?? "message"}:${send.to}`), send);
+  }
   return [...latest.values()].filter((send) => !done.has(send.key));
 }
 
@@ -632,9 +686,9 @@ export function rememberedLessons(lines: string[]): { scope: string; text: strin
 export function readableReply(text: string): string {
   return text
     // (A task chat's links and notes are blocks only under a header on its own line; see opens_block.)
-    .replace(/^\s*`?\[orb\] (?:(?:send|plan|action|doc|event|ticket)[^\n]*|(?:links|notes):?[ \t]*)\n[\s\S]*?^\s*`?\[orb\] end`?\s*$/gim, "")
+    .replace(/^\s*`?\[orb\] (?:(?:send|plan|action|doc|event|ticket|edit)[^\n]*|(?:links|notes):?[ \t]*)\n[\s\S]*?^\s*`?\[orb\] end`?\s*$/gim, "")
     // A block still being written (a reply streaming in) is hidden until it's complete.
-    .replace(/^\s*`?\[orb\] (?:(?:send|plan|action|doc|event|ticket)[^\n]*|(?:links|notes):?[ \t]*)(?:\n[\s\S]*)?$/im, "")
+    .replace(/^\s*`?\[orb\] (?:(?:send|plan|action|doc|event|ticket|edit)[^\n]*|(?:links|notes):?[ \t]*)(?:\n[\s\S]*)?$/im, "")
     .split("\n")
     .filter((line) => !/^\s*[-`]*\s*\[orb\]/i.test(line))
     .join("\n")
@@ -942,7 +996,8 @@ function labelKind(label: string): "channel" | "dm" | "group" | null {
  * addresses everyone ("everyone", "@here"), words and target naming different places, a bare word
  * that could be a channel or a person, and a link that isn't a Slack thread.
  */
-export function sendProblem(send: Pick<PendingSend, "kind" | "to" | "label">): string | null {
+export function sendProblem(send: Pick<PendingSend, "kind" | "to" | "label"> & { text?: string }): string | null {
+  if (send.kind === "edit") return parseDocEdit(send.text ?? "").problem;
   if ((send.kind ?? "message") !== "message") return null;
   const to = send.to.trim();
   const unclear = "It's not clear where this goes:";

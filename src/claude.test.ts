@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chatRunSettings, describeTool, extractJson, findEnvelope, runClaude, runSessionTurn } from "./claude";
 import type { StreamingCliRunner as CliRunner } from "./cli";
+import { claudeSignIn, noteClaudeRun, SIGNED_OUT_ERROR } from "./claudeSignIn";
 import { ProjectSnapshot, SelfDmPoll } from "./schema";
 
 const MIN_SNAPSHOT = JSON.stringify({
@@ -175,9 +176,36 @@ describe("runClaude", () => {
     await expect(runClaude({ prompt: "p", schema: ProjectSnapshot, tools: [] }, run)).rejects.toThrow(/schema/);
   });
 
-  it("surfaces CLI errors such as being logged out", async () => {
+  it("says how to sign in again when Claude Code is signed out", async () => {
+    const run: CliRunner = async () => reply("Failed to authenticate: OAuth session expired and could not be refreshed", { is_error: true });
+
+    await expect(runClaude({ prompt: "p", schema: ProjectSnapshot, tools: [] }, run)).rejects.toThrow(SIGNED_OUT_ERROR);
+  });
+
+  it("surfaces other CLI errors as Claude Code gave them", async () => {
+    const run: CliRunner = async () => reply("Reached max turns", { is_error: true });
+
+    await expect(runClaude({ prompt: "p", schema: ProjectSnapshot, tools: [] }, run)).rejects.toThrow("claude: Reached max turns");
+  });
+});
+
+describe("the sign-in notice", () => {
+  it("comes up when a run fails because Claude Code is signed out", async () => {
+    noteClaudeRun(null);
     const run: CliRunner = async () => reply("Not logged in · Please run /login", { is_error: true });
-    await expect(runClaude({ prompt: "p", schema: ProjectSnapshot, tools: [] }, run)).rejects.toThrow(/Not logged in/);
+
+    await runClaude({ prompt: "p", schema: ProjectSnapshot, tools: [] }, run).catch(() => {});
+
+    expect(claudeSignIn.get()).toBe(true);
+  });
+
+  it("goes away once a run gets through", async () => {
+    noteClaudeRun("Not logged in · Please run /login");
+    const run: CliRunner = async () => reply(MIN_SNAPSHOT);
+
+    await runClaude({ prompt: "p", schema: ProjectSnapshot, tools: [] }, run);
+
+    expect(claudeSignIn.get()).toBe(false);
   });
 });
 
@@ -257,6 +285,14 @@ describe("runSessionTurn", () => {
   it("reports a turn that stopped on an error", async () => {
     const run = vi.fn<CliRunner>().mockResolvedValue(reply("Reached max turns", { is_error: true }));
     expect((await runSessionTurn({ prompt: "p", tools: [] }, run)).error).toBe("Reached max turns");
+  });
+
+  it("says how to sign in again when Claude Code is signed out", async () => {
+    const run = vi.fn<CliRunner>().mockResolvedValue(reply("Failed to authenticate: OAuth session expired and could not be refreshed", { is_error: true }));
+
+    const turn = await runSessionTurn({ prompt: "p", tools: [] }, run);
+
+    expect(turn.error).toBe(SIGNED_OUT_ERROR);
   });
 });
 
@@ -568,6 +604,25 @@ describe("Jira and Confluence through Atlassian's Rovo connector", () => {
     expect(filing).not.toContain("mcp__claude_ai_Atlassian_Rovo__createJiraIssue");
     expect(filing).toContain("mcp__claude_ai_Atlassian_Rovo__transitionJiraIssue");
     expect(filing).toContain("mcp__claude_ai_Atlassian_Rovo__addCommentToJiraIssue");
+  });
+
+  it("keeps U-Know from every background run but the Dashboard's BigQuery read", async () => {
+    const { TOOLS, deniedTools } = await import("./claude");
+
+    const [elsewhere, bigquery] = [deniedTools(TOOLS.slackRead), deniedTools(TOOLS.uknowRead)];
+
+    expect(elsewhere).toEqual(expect.arrayContaining(TOOLS.uknowRead));
+    for (const t of TOOLS.uknowRead) expect(bigquery).not.toContain(t);
+    expect(bigquery).toContain("mcp__claude_ai_Atlassian_Rovo__search");
+  });
+
+  it("lets a chat reach U-Know only when it's given it, as the Dashboard's chats are", async () => {
+    const { TOOLS, chatDeniedTools } = await import("./claude");
+
+    const dashboard = chatDeniedTools([...TOOLS.slackRead, ...TOOLS.sentryRead, ...TOOLS.uknowRead]);
+
+    for (const t of [...TOOLS.uknowRead, ...TOOLS.sentryRead]) expect(dashboard).not.toContain(t);
+    expect(dashboard).toContain("mcp__claude_ai_Atlassian_Rovo__search");
   });
 
   it("names Rovo's calls in the status line", () => {

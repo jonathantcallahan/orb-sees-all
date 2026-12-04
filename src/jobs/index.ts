@@ -1,32 +1,38 @@
-import { epicsOn, projectsOn, tasksOn, updatesOn, watchedTopicsOn } from "../features";
+import { dashboardOn, epicsOn, projectsOn, tasksOn, updatesOn, watchedTopicsOn } from "../features";
 import { ensureProjectsUpgrade, projectsUpgradeSettled } from "../projectsUpgrade";
 import { invoke } from "@tauri-apps/api/core";
 import type { z } from "zod";
 import { codeScope, placeLeftovers, unplacedRequirements, withEpicCreated, withInitiativeApplied, withItemCreated, withItemMoved, withRequirementIssue, withStoryApplied } from "../plan";
 import { projectChatKey, projectOfChat, projectRecordText } from "../projectChat";
 import { epicChatText, personChatText, sprintChatSubject, sprintsChatText } from "../sprintChat";
+import { dashboardChatPrompt, dashboardChatSubject, dashboardChatText, type DashboardChatAbout } from "../dashboardChat";
 import { activeChannels, activeEpics, channelSharers, jiraSite, readChannels, mergeProfile, withCloudJiraLinks, newRelatedChannels, planDiscovery, projectContext, projectName, projectKind, projectPriority, projectStatus, guideTitle, pathToShip, shipTarget, requirementCounts, requirementRows, requirementsDue, slackTarget, slackThread } from "../projects";
 import { acceptedRefinements, buildIndex, type IndexEntry } from "../taskIndex";
-import { ASK_PERMISSION_MODE, CHAT_PERMISSION_MODE, notesPrompt, runClaude, runSessionTurn, TOOLS } from "../claude";
+import { ASK_PERMISSION_MODE, CHAT_PERMISSION_MODE, notesPrompt, runClaude, runSessionTurn, watchTool, TOOLS, type ClaudeResult } from "../claude";
 import { askInChat, clearAsks, dropAsk, setNoAutoMode } from "../chatAsks";
 import * as db from "../db";
-import { applyInitiativePrompt, applyStoryPrompt, changeJiraIssuePrompt, createDocPrompt, createEpicPrompt, createEventPrompt, createItemPrompt, createTicketPrompt, moveIssuePrompt, distillPrompt, epicCheckPrompt, epicChildrenPrompt, sprintEpicsPrompt, issuesByKeyPrompt, learnRolePrompt, recheckStepsPrompt, requirementsPrompt, sendToChannelPrompt, setUserProfile, unplacedNote } from "../prompts";
+import { applyInitiativePrompt, applyStoryPrompt, dashboardPrompt, insightPlacePrompt, insightsFromLinkPrompt, changeJiraIssuePrompt, createDocPrompt, readDocPrompt, suggestEditsPrompt, createEpicPrompt, createEventPrompt, createItemPrompt, createTicketPrompt, moveIssuePrompt, distillPrompt, epicCheckPrompt, epicChildrenPrompt, sprintEpicsPrompt, issuesByKeyPrompt, learnRolePrompt, recheckStepsPrompt, requirementsPrompt, sendToChannelPrompt, setUserProfile, unplacedNote } from "../prompts";
 import { actionDocsVersion, sprintChatPrompt, globalActionDocs, globalChatPrompt, globalTaskRules, hasOldActionDocs, projectChatPrompt, sessionMarker, tddChatNote, tddChatPrompt, updatedActionDocs } from "../openInClaude";
 import { TITLE_RULE } from "../baseLessons";
-import { changedParts, codeRequests, connectSession, sentHashes, turnNote, type TurnPart, currentSessionSteps, latestNotes, listSessions, linkSession, parseActions, parseTaskLinks, withChatLinks, withEdit, ORB_NOTE, sendDestination, sendProblem, ticketFailure, type PendingSend, type PlanStep, type SessionLink, type SessionProgress, type StepProgress } from "../sessions";
+import { asksAboutDocs, googleDocId, parseDocEdit, planSuggestions, type DocEdit } from "../docEdits";
+import { askToRestate, changedParts, codeRequests, connectSession, sentHashes, turnNote, type TurnPart, currentSessionSteps, latestNotes, listSessions, linkSession, parseActions, parseTaskLinks, withChatLinks, withEdit, ORB_NOTE, sendDestination, sendProblem, ticketFailure, type PendingSend, type PlanStep, type SessionLink, type SessionProgress, type StepProgress } from "../sessions";
 import { adhocPrompt, assessPrompt, tddDraftPrompt, calendarPrompt, checkBlockerPrompt, checkTaskPrompt, sendReplyPrompt, type CheckTaskInput, readingPrompt, sameWorkPrompt, sessionScanPrompt, shortenTitlesPrompt, selfDmActionsPrompt, selfDmPrompt, selfDmReplyPrompt, watchedEntryPrompt, watchedTopicPrompt, sendReminderPrompt, discoveryPrompt, planPrompt, projectPrompt, type PlanPromptInput } from "../prompts";
 import { localDate, shouldRunMorning } from "../scheduler";
 import { actionsFromPlan, openOutcomes, stillWatched, WATCH_CHAT } from "../watched";
 import { afterMissedRead, parseSelfDmState, SELF_DM_TRIES, selfDmEvery, selfDmOldest, selfDmReplies, takeFromPoll, unreadReason, type SelfDmOutcome } from "../selfDm";
-import { AdhocSnapshot, Distilled, EpicChildren, SprintEpics, type SprintChoice, EpicCreated, InitiativeApplied, ItemCreated, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker } from "../schema";
+import { AdhocSnapshot, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, ItemCreated, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker } from "../schema";
 import { blockerKey, keepDoneInToday, longTitled, sinceWhen, stateOf, stillOpen, workedOn } from "../tasks";
 import { doneStaysSince } from "../todayDone";
 import { readingContext } from "../reading";
+import { linkKind } from "../links";
+import { pageText, readableUrl } from "../pageText";
+import { capturedInsight } from "../insights";
+import { mergeReads, periods, sourceDue, sourceMetrics, wantedPeriods, type DashboardConfig, type DashboardSource } from "../dashboard";
 import { asUserHasIt, keepDismissed, learningFor, lessonsFor, planLearning } from "../feedback";
 import { codeFor, codeNote, githubReposOf, projectOfTask, resolveCheckout, type CodeSource } from "../code";
 import { acceptedMerges } from "../duplicates";
 import { acceptedSessionMatches, nextScanSince, scanCandidates, scanEntry, scanSkips } from "../sessionScan";
-import { childrenWithChange, EPICS_PROJECT_SETTING, sprintKey, sprintWithChange } from "../sprintEpics";
+import { childrenWithChange, EPICS_PROJECT_SETTING, keepsLastRead, SPRINT_WORD, sprintKey, sprintWithChange } from "../sprintEpics";
 import { sizeFieldSetting, SIZES_READ } from "../sizes";
 import { jiraConnection } from "../jira";
 import { changeIssue, readEpicChildren, readIssuesByKey, readSprintEpics } from "../jiraEpics";
@@ -49,6 +55,17 @@ function bump() {
   version++;
   versionListeners.forEach((l) => l());
 }
+
+/** Told when a job adds insights, so the Insights and Backlog areas read them again. */
+const insightListeners = new Set<() => void>();
+export const insightsAdded = {
+  subscribe: (l: () => void) => {
+    insightListeners.add(l);
+    return () => {
+      insightListeners.delete(l);
+    };
+  },
+};
 
 /** What each running job is doing right now, keyed like the queue ("project:C123", "adhoc", ...). */
 let statuses = new Map<string, string>();
@@ -618,7 +635,7 @@ async function updateEpicReads(before: JiraIssueChanged["before"], issue: NonNul
   for (const key of again) {
     const at = key.lastIndexOf(":");
     const which = key.slice(at + 1);
-    if (which === "current" || which === "upcoming") loadSprintEpics(key.slice(0, at), which).catch(() => {});
+    if (isSprintChoice(which)) loadSprintEpics(key.slice(0, at), which).catch(() => {});
   }
 }
 
@@ -743,7 +760,10 @@ export async function refreshAdhoc(): Promise<void> {
       });
       // A task you finished stays in Today until you move it out, even once the refresh stops listing it.
       const tasks = keepDoneInToday(previous.tasks, data.tasks, await db.getTaskStates(), localDate(new Date()), doneStaysSince());
-      await db.saveAdhoc({ tasks, replies: data.replies, news: data.news, refreshed_at: startedAt.toISOString() });
+      // A carried-over reply comes back without its text (it isn't asked for again): it keeps the one it had.
+      const kept = new Map(previous.replies.map((r) => [r.id, r.text]));
+      const replies = data.replies.map((r) => ({ ...r, text: r.text ?? kept.get(r.id) ?? null }));
+      await db.saveAdhoc({ tasks, replies, news: data.news, refreshed_at: startedAt.toISOString() });
       await recordRefinements(data.tasks, index);
       await keepDismissed(data.tasks, null);
       return { value: undefined, costUsd };
@@ -813,6 +833,185 @@ export async function watchFromText(text: string): Promise<string> {
     .then(() => checkWatchedTopic(id))
     .catch(() => {});
   return id;
+}
+
+/**
+ * The topic, product area and opportunities for an insight being added, from the user's lists (null
+ * or none where nothing fits): one quick call with no tools, outside the queue, its progress in the
+ * bottom bar.
+ */
+export function suggestInsightPlace(text: string, source: string): Promise<{ topic: string | null; area: string | null; opportunities: string[] }> {
+  return track(
+    `insightplace:${crypto.randomUUID()}`,
+    async (status) => {
+      status("Suggesting a topic, area and opportunities");
+      const [lists, items] = await Promise.all([db.getBacklogLists(), db.getBacklog()]);
+      const topics = lists.topics.map((t) => t.name);
+      const areas = lists.areas.map((a) => a.name);
+      const opportunities = Object.values(items).map((i) => ({ id: i.id, title: i.title, summary: i.summary }));
+      const { data } = await runClaude({ prompt: insightPlacePrompt({ text, source, topics, areas, opportunities }), schema: InsightPlace, tools: [], model: "sonnet", maxTurns: 2 });
+      return {
+        topic: data.topic && topics.includes(data.topic) ? data.topic : null,
+        area: data.area && areas.includes(data.area) ? data.area : null,
+        opportunities: [...new Set(data.opportunities)].filter((id) => id in items),
+      };
+    },
+    false,
+  );
+}
+
+/**
+ * Adds what the user highlighted on a page and sent from Demian's Firefox extension as an insight, at
+ * the top of the list, with the page as its link and its title as the source; then fills in its topic,
+ * product area and opportunities from a suggestion (see suggestInsightPlace). The same words already
+ * there aren't added again.
+ */
+export async function captureInsight(c: { text: string; url: string; title: string }): Promise<void> {
+  const insights = Object.values(await db.getInsights());
+  if (insights.some((i) => i.text.trim().toLowerCase() === c.text.trim().toLowerCase())) return;
+  const insight = capturedInsight(c, insights, new Date(), `i:${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`);
+  await db.saveInsight(insight);
+  insightListeners.forEach((l) => l());
+  const place = await suggestInsightPlace(insight.text, insight.source).catch(() => null);
+  if (!place || (!place.topic && !place.area && !place.opportunities.length)) return;
+  const now = (await db.getInsights())[insight.id];
+  if (!now) return;
+  await db.saveInsight({
+    ...now,
+    ...(place.topic && !now.topic ? { topic: place.topic } : {}),
+    ...(place.area && !now.area ? { area: place.area } : {}),
+    opportunities: [...new Set([...now.opportunities, ...place.opportunities])],
+  });
+  insightListeners.forEach((l) => l());
+}
+
+/**
+ * Finds user insights at a link the user gave and adds them to the Insights area, newest at the top,
+ * each with its topic, product area and the opportunities it supports where those are clear. A doc,
+ * Drive file, Confluence page, Slack thread or Jira issue is read in a run with just the tools to read
+ * it; any other page Demian fetches itself (the address given, nothing else), and its text goes to a
+ * run with no tools at all. Either way no run has a way to send what it reads anywhere. One already
+ * there, by its words, isn't added again. Returns how many were added.
+ */
+export function insightsFromLink(url: string): Promise<number> {
+  return track(`insights:${url}`, (status) =>
+    logged("insights_link", url, async () => {
+      status("Reading the link for insights");
+      const [items, insights, lists] = await Promise.all([db.getBacklog(), db.getInsights(), db.getBacklogLists()]);
+      const kind = linkKind(url);
+      const tools =
+        kind === "docs" || kind === "sheets" || kind === "slides" || kind === "drive" || kind === "confluence"
+          ? TOOLS.driveRead
+          : kind === "slack"
+            ? TOOLS.slackRead
+            : kind === "jira"
+              ? TOOLS.jiraRead
+              : [];
+      let page: string | null = null;
+      if (!tools.length) {
+        const fetched = await invoke<{ url: string; content_type: string; body: string }>("fetch_page", { url: readableUrl(url) });
+        page = pageText(fetched.body, fetched.content_type);
+        if (!page) throw new Error("The page had no text to read");
+      }
+      status("Finding insights in it");
+      const opportunities = Object.values(items).map((i) => ({ id: i.id, title: i.title, summary: i.summary }));
+      const { data, costUsd } = await runClaude({
+        prompt: insightsFromLinkPrompt({ url, page, topics: lists.topics.map((t) => t.name), areas: lists.areas.map((a) => a.name), opportunities }),
+        schema: InsightsFound,
+        tools,
+        model: await model(),
+        maxTurns: page ? 2 : 16,
+      });
+      if (!data.insights.length && data.error) throw new Error(data.error);
+      const known = new Set(Object.values(insights).map((i) => i.text.trim().toLowerCase()));
+      const topics = new Set(lists.topics.map((t) => t.name));
+      const areas = new Set(lists.areas.map((a) => a.name));
+      const top = Object.values(insights).reduce((min, i) => Math.min(min, i.order), 0);
+      const at = new Date().toISOString();
+      const added = data.insights.filter((f) => f.text.trim() && !known.has(f.text.trim().toLowerCase()));
+      for (const [n, f] of added.entries()) {
+        await db.saveInsight({
+          id: `i:${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+          text: f.text.trim(),
+          source: f.source.trim(),
+          link: f.link?.trim() || url,
+          ...(f.topic && topics.has(f.topic) ? { topic: f.topic } : {}),
+          ...(f.area && areas.has(f.area) ? { area: f.area } : {}),
+          opportunities: [...new Set(f.opportunities)].filter((id) => id in items),
+          order: top - added.length + n,
+          created_at: at,
+          updated_at: at,
+        });
+      }
+      if (added.length) insightListeners.forEach((l) => l());
+      return { value: added.length, costUsd };
+    }),
+  );
+}
+
+/** The tools each kind of Dashboard source is read with, and its name in the bottom bar. */
+const DASHBOARD_SOURCES = {
+  amplitude: { tools: TOOLS.amplitudeRead, name: "Amplitude" },
+  sentry: { tools: TOOLS.sentryRead, name: "Sentry" },
+  uknow: { tools: TOOLS.uknowRead, name: "BigQuery" },
+} as const;
+
+/**
+ * Reads the Dashboard's numbers (see dashboard.ts), each source in its own run, side by side: every
+ * source, or with `only`, those named. A source asks for the weeks or days it's missing, or all of them
+ * when `force` (Refresh's menu) or it reads them all at once. A source that fails keeps what it read
+ * before; the refresh fails only when every source does.
+ */
+export async function refreshDashboard(force = true, only?: string[]): Promise<void> {
+  const config = await db.getDashboardConfig();
+  if (!config) return;
+  const sources = config.sources.filter((s) => !only || only.includes(s.id));
+  const results = await Promise.allSettled(sources.map((source) => readDashboardSource(config, source, force)));
+  const failed = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+  if (failed.length && failed.length === results.length) throw failed[0];
+}
+
+const triedKey = (source: string) => `dashboard_tried_at:${source}`;
+
+function readDashboardSource(config: DashboardConfig, source: DashboardSource, force: boolean): Promise<void> {
+  return track(`dashboard:${source.id}`, (status) =>
+    logged("dashboard", source.id, async () => {
+      await db.setSetting(triedKey(source.id), String(Date.now()));
+      const metrics = sourceMetrics(config, source.id);
+      const wanted = wantedPeriods(source, metrics, await db.getDashboardData(), periods(source.interval, new Date()), force);
+      if (!metrics.length || !wanted.length) return { value: undefined };
+      const { tools, name } = DASHBOARD_SOURCES[source.tools];
+      status(`Reading the dashboard's numbers from ${name}`);
+      const { data, costUsd } = await runClaude({
+        onStatus: status,
+        prompt: dashboardPrompt({ how: source.how, metrics: metrics.map((m) => ({ id: m.id, label: m.label, read: m.read ?? "" })), interval: source.interval, dates: wanted }),
+        schema: DashboardRead,
+        tools,
+        model: await model(),
+        maxTurns: source.maxTurns ?? 30,
+      });
+      if (!data.metrics.some((m) => m.points.some((p) => typeof p.value === "number"))) {
+        throw new Error(data.problems.join(" ") || `No numbers came back from ${name}`);
+      }
+      // Read again: the other sources' runs save theirs alongside.
+      await db.saveDashboardData(mergeReads(await db.getDashboardData(), data.metrics, metrics, wanted, new Date()));
+      return { value: undefined, costUsd };
+    }),
+  );
+}
+
+/** Reads the Dashboard's sources that are due (see sourceDue): their latest week's or day's numbers aren't all in yet. */
+export async function maybeRefreshDashboard(): Promise<void> {
+  if (!dashboardOn()) return;
+  const [config, data] = await Promise.all([db.getDashboardConfig(), db.getDashboardData()]);
+  if (!config) return;
+  const now = new Date();
+  const due: string[] = [];
+  for (const source of config.sources) {
+    const tried = await db.getSetting(triedKey(source.id));
+    if (sourceDue(config, source, data, now, tried ? Number(tried) : null)) due.push(source.id);
+  }
+  if (due.length) await refreshDashboard(false, due);
 }
 
 /**
@@ -1332,8 +1531,6 @@ export function sendReminder(blockerId: string, channelId: string, text: string)
 /** Working sessions run on Opus 5.5 at medium effort: careful enough for multi-step work, without the cost of max effort on every turn. */
 const SESSION_MODEL = { model: "claude-opus-5-5", effort: "medium" } as const;
 
-/** A message asking for a Google Doc (or turning something into one). */
-const DOC_ASK = /\b(google\s*)?docs?\b|\bdocument\b/i;
 /** A message stating a lasting preference ("stop using…", "don't…", "always…", "from now on…"). */
 const PREFERENCE_ASK = /\b(stop|don'?t|do not|never|always|from now on|going forward|in future|next time)\b/i;
 const PREFERENCE_REMINDER =
@@ -1350,8 +1547,13 @@ const TICKET_ASK = /\b(jira|tickets?)\b/i;
 const TICKET_REMINDER =
   ORB_NOTE + " you can file Jira tickets here, through me. Write the ticket as a block, a line `[orb] ticket: <summary>` (or `[orb] ticket step N: <summary>` for a plan step), then `project:`, `type:` and, when they apply, `epic:`, `component:`, `priority:`, `labels:` and `links:` lines, a blank line, the description, and `[orb] end`. I show it to the user to review and file it in Jira as them, then send you its link. Don't call any Jira tool that creates or changes issues, and don't say you can't file tickets or that it's the user's step; if you said so earlier, that was wrong.)";
 
+/**
+ * Said with a message about making or changing a doc, every time: a session that once decided it can't
+ * (it has no tool that writes to a doc) keeps saying so from its own history otherwise.
+ */
 const DOC_REMINDER =
-  ORB_NOTE + " you can make Google Docs here, through me. Write the doc as a block, a line `[orb] doc: <title>` (or `[orb] doc step N: <title>` for a plan step), then its content in Markdown, then `[orb] end`. I show it to the user to review and create it in their Drive, then send you its link. Don't call any Drive or Docs tool, and don't say you can't make docs or that it needs a permission; if you said so earlier, that was wrong.)";
+  ORB_NOTE +
+  " you can create Google Docs and suggest edits in existing ones here, through me. You have no tool that writes to a doc and don't need one: never search for one, and never say creating or editing docs is turned off or needs a permission; if you said so earlier, that was wrong. To create a doc, write a block: a line `[orb] doc: <title>` (or `[orb] doc step N: <title>` for a plan step), then its content in Markdown, then `[orb] end`. To change a doc that's already there, read it with read_doc, then write a block: a line `[orb] edit: <the doc's title>` (or `[orb] edit step N: <title>`), a line `doc: <its link>`, then each change as `Replace:` and `With:` lines, `Insert after:` and `Text:` lines (words added in the same paragraph), `New paragraph after:` and `Text:` lines, or a `Delete:` line, quoting the doc's text exactly as it is, then `[orb] end`; all the changes to one doc go in one block, and each doc gets its own. I show either to the user to review, then create the doc in their Drive, or add the edits to the doc as suggestions in their name, and tell you. I can't add comments to a doc: when asked for comments, offer to suggest the changes instead.)";
 
 // A chat also searches the web, which background jobs don't. A task's chat also gets Amplitude's
 // experiment and flag tools, which can change them too: the user is in the conversation, and
@@ -1446,7 +1648,7 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
           {
             key: "planner",
             text: global
-              ? [await globalContext(link), chatProjectId && own ? projectRecordText(own, ((await db.getProjectTracking())[own.channel_id]?.items ?? []).filter((i) => i.kind !== "epic")) : "", await sprintChatContext(taskId)]
+              ? [await globalContext(link), chatProjectId && own ? projectRecordText(own, ((await db.getProjectTracking())[own.channel_id]?.items ?? []).filter((i) => i.kind !== "epic")) : "", await sprintChatContext(taskId), await dashboardChatContext(taskId)]
                   .filter(Boolean)
                   .join("\n\n")
               : watched
@@ -1504,7 +1706,7 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
         // and the doc is created from the planner.
         const reminders = draftPath
           ? []
-          : [DOC_ASK.test(prompt) ? DOC_REMINDER : "", EVENT_ASK.test(prompt) ? EVENT_REMINDER : "", TICKET_ASK.test(prompt) ? TICKET_REMINDER : ""];
+          : [asksAboutDocs(prompt) ? DOC_REMINDER : "", EVENT_ASK.test(prompt) ? EVENT_REMINDER : "", TICKET_ASK.test(prompt) ? TICKET_REMINDER : ""];
         const asked = [prompt, told, ...reminders, PREFERENCE_ASK.test(prompt) ? PREFERENCE_REMINDER : ""].filter(Boolean).join("\n\n");
         // Auto mode's check decides the tools the chat wasn't given, unless the user would rather be
         // asked about each (the chat_auto_mode setting, "off"). Whatever it can't decide, and every
@@ -1514,7 +1716,12 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
           signal: stopper.signal,
           prompt: asked,
           // A TDD chat also reads meetings, which the draft drew on.
-          tools: draftPath ? [...sessionTools(byUser), ...TOOLS.granolaRead] : sessionTools(byUser),
+          // The Dashboard's chats read its sources as its runs do: Sentry, and BigQuery through U-Know.
+          tools: draftPath
+            ? [...sessionTools(byUser), ...TOOLS.granolaRead]
+            : dashboardChatSubject(taskId)
+              ? [...sessionTools(byUser), ...TOOLS.sentryRead, ...TOOLS.uknowRead]
+              : sessionTools(byUser),
           ...SESSION_MODEL,
           resume: link?.sessionId,
           cwd: link?.cwd,
@@ -1817,13 +2024,14 @@ export function recheckSessionSteps(
       // The card's list isn't the one the session numbers by (steps added, dropped, reworded or
       // reordered since it last wrote its plan): the session restates it, so its step numbers match
       // the card's from here on. Otherwise it goes on reporting, and handing over, against its own
-      // list, and a report or a sent message lands on the wrong step. Once per list, so a session
-      // that doesn't restate isn't asked again and again.
+      // list, and a report or a sent message lands on the wrong step. Once per list, and once for
+      // each thing you've said (see askToRestate), so a session isn't asked again and again.
       const line = (st: { title: string; by: string | null }) => `${st.by === "you" ? "[Me] " : ""}${st.title}`;
       const shown = plan.map(line).join("\n");
       const link = (await db.getSessionLinks())[taskId];
-      if (plan.length && shown !== sessionSteps.map(line).join("\n") && shown !== link?.alignAsked) {
-        await db.updateSessionLink(taskId, { alignAsked: shown });
+      const heard = progress.userMessages ?? 0;
+      if (plan.length && askToRestate(shown, sessionSteps.map(line).join("\n"), link, heard)) {
+        await db.updateSessionLink(taskId, { alignAsked: shown, alignAskedHeard: heard });
         const list = plan.map((st, i) => `${i + 1}. ${line(st)} (${states[i + 1]?.state ?? "not started"})`).join("\n");
         void continueTaskSession(
           taskId,
@@ -1898,6 +2106,22 @@ async function sprintChatContext(taskId: string): Promise<string> {
   return text ?? "The Epics area hasn't read this yet: read it from Jira.";
 }
 
+/** Starts a chat from the Dashboard area (see dashboardChat.ts) with its first message. */
+export async function startDashboardChat(key: string, about: DashboardChatAbout, message: string, onTurn: () => void): Promise<void> {
+  await linkSession(key);
+  await db.updateSessionLink(key, { openedDocs: actionDocsVersion() });
+  bump();
+  runTaskSession(key, dashboardChatPrompt(key, about, message), true).then(onTurn, onTurn);
+}
+
+/** What the Dashboard shows, told to its chats each turn; "" for any other chat. */
+async function dashboardChatContext(taskId: string): Promise<string> {
+  const subject = dashboardChatSubject(taskId);
+  if (!subject) return "";
+  const [config, data] = await Promise.all([db.getDashboardConfig(), db.getDashboardData()]);
+  return dashboardChatText(subject, config, data, new Date()) ?? "The Dashboard has no such chart set up.";
+}
+
 /**
  * Starts a project's chat (see projectChat.ts) with the user's first message; resolves once it's
  * linked, while the first answer is written.
@@ -1923,6 +2147,68 @@ export async function continueTaskSession(taskId: string, message: string, byUse
 }
 
 /**
+ * A Google Doc as read_doc gives it (all its tabs), read by a run that does nothing else. Claude Code
+ * saves a big doc to a file instead of passing it back, and Demian reads that file.
+ */
+async function readGoogleDoc(docId: string, status: (s: string) => void): Promise<{ doc: unknown; costUsd: number }> {
+  const read = watchTool("read_doc");
+  let costUsd = 0;
+  try {
+    costUsd = (
+      await runClaude({
+        prompt: readDocPrompt(docId),
+        schema: DocRead,
+        noJson: () => ({ read: true }),
+        tools: TOOLS.docRead,
+        model: "sonnet",
+        maxTurns: 8,
+        onStatus: () => status("Reading the doc"),
+        onLine: read.onLine,
+      })
+    ).costUsd;
+  } catch (e) {
+    // The doc is what matters: a run that stumbled after reading it has done its part.
+    if (!read.last()) throw e;
+  }
+  const result = read.last();
+  if (!result) throw new Error("Google Docs didn't return the doc.");
+  const saved = result.match(/saved to (\/\S+?\.(?:txt|json))\b/)?.[1];
+  const text = saved ? await invoke<string>("read_tool_result", { path: saved }) : result;
+  try {
+    return { doc: JSON.parse(text), costUsd };
+  } catch {
+    throw new Error(`Couldn't read the doc: ${text.trim().slice(0, 300)}`);
+  }
+}
+
+/**
+ * Suggests edits the user reviewed in a Google Doc. Demian works out where each one goes from the
+ * doc as it is now, so the run that makes them only passes the requests on.
+ */
+async function suggestDocEdits(title: string, edit: DocEdit, status: (s: string) => void): Promise<ClaudeResult<z.infer<typeof SentMessage>>> {
+  const docId = googleDocId(edit.doc!)!;
+  status("Reading the doc");
+  const read = await readGoogleDoc(docId, status);
+  const plan = planSuggestions(read.doc, edit.changes);
+  if (!plan.requests.length) throw new Error(`None of the changes could be placed. ${plan.skipped.join(" ")}`);
+  const doc = read.doc as { content?: { revisionId?: string }; revisionId?: string };
+  const sent = await runClaude({
+    prompt: suggestEditsPrompt(title, docId, plan.requests, doc.content?.revisionId ?? doc.revisionId ?? null),
+    schema: SentMessage,
+    tools: TOOLS.docSuggest,
+    model: "sonnet",
+    maxTurns: 8,
+    onStatus: () => status("Suggesting the edits"),
+  });
+  const left = plan.skipped.length ? `${plan.skipped.length === 1 ? "One change was" : `${plan.skipped.length} changes were`} left out. ${plan.skipped.join(" ")}` : null;
+  return {
+    data: { sent: sent.data.sent, link: edit.doc, error: sent.data.sent ? left : (sent.data.error ?? null) },
+    costUsd: read.costUsd + sent.costUsd,
+    durationMs: sent.durationMs,
+  };
+}
+
+/**
  * Posts a Slack message a working session handed over, as the user wrote or approved it, then
  * records it as sent (finishing its step) and tells the session so it carries on. With `draft`, a
  * Slack message is saved as a draft in its conversation instead, for the user to send from Slack:
@@ -1931,54 +2217,64 @@ export async function continueTaskSession(taskId: string, message: string, byUse
 export function sendHandoff(taskId: string, send: PendingSend, text: string, draft = false): Promise<void> {
   return track(`handoff:${taskId}`, (status) =>
     logged("send", taskId, async () => {
-      // Never posts where the card didn't say it would: the card blocks these too.
-      const problem = sendProblem(send);
-      if (problem) throw new Error(`${problem} Nothing was sent.`);
+      // Never posts where the card didn't say it would: the card blocks these too. Edits are checked as
+      // you left them.
+      const problem = sendProblem({ ...send, text });
+      if (problem) throw new Error(`${problem} Nothing was ${send.kind === "edit" ? "suggested" : "sent"}.`);
       const doc = send.kind === "doc";
       const event = send.kind === "event";
       const ticket = send.kind === "ticket";
+      const edit = send.kind === "edit";
+      // Something to create or change rather than a Slack message.
+      const other = doc || event || ticket || edit;
+      // The doc the edits are for, by link and id: sendProblem has made sure it's a Google Doc.
+      const editDoc = edit ? parseDocEdit(text).doc! : null;
       // Only a Slack message can wait as a draft.
-      const asDraft = draft && !doc && !event && !ticket;
+      const asDraft = draft && !other;
       const slackWrite = asDraft ? TOOLS.slackDraft : TOOLS.slackSend;
-      const thread = doc || event || ticket ? null : slackThread(send.to);
+      const thread = other ? null : slackThread(send.to);
       // Several people: the group DM is opened first, after looking up anyone named.
-      const group = doc || event || ticket || thread ? null : slackTarget(send.to);
+      const group = other || thread ? null : slackTarget(send.to);
       const groupDm = group?.kind === "group" ? group : null;
-      const { data, costUsd } = await runClaude({
-        onStatus: (s) => status(s === "Working" ? (doc ? "Creating the doc" : event ? "Creating the event" : ticket ? "Filing the ticket" : asDraft ? "Saving the draft in Slack" : "Posting to Slack") : s),
-        prompt: doc
-          ? createDocPrompt(send.to, text)
-          : event
-            ? createEventPrompt(send.to, text)
-            : ticket
-              ? createTicketPrompt(send.to, text)
-              : thread
-                ? sendReplyPrompt(thread.channelId, thread.threadTs, text, asDraft)
-                : sendToChannelPrompt(send.to, text, asDraft),
-        schema: SentMessage,
-        // A channel by name needs looking up first.
-        tools: doc
-          ? TOOLS.docCreate
-          : event
-            ? TOOLS.eventCreate
-            : ticket
-              ? TOOLS.ticketCreate
-              : thread
-                ? slackWrite
-                : [...slackWrite, ...(groupDm ? TOOLS.slackGroupDm : []), ...TOOLS.slackRead],
-        model: "sonnet",
-        maxTurns: ticket ? 10 : groupDm ? 8 + groupDm.names.length : 6,
-      });
+      const { data, costUsd } = edit
+        ? await suggestDocEdits(send.to, parseDocEdit(text), status)
+        : await runClaude({
+            onStatus: (s) => status(s === "Working" ? (doc ? "Creating the doc" : event ? "Creating the event" : ticket ? "Filing the ticket" : asDraft ? "Saving the draft in Slack" : "Posting to Slack") : s),
+            prompt: doc
+              ? createDocPrompt(send.to, text)
+              : event
+                ? createEventPrompt(send.to, text)
+                : ticket
+                  ? createTicketPrompt(send.to, text)
+                  : thread
+                    ? sendReplyPrompt(thread.channelId, thread.threadTs, text, asDraft)
+                    : sendToChannelPrompt(send.to, text, asDraft),
+            schema: SentMessage,
+            // A channel by name needs looking up first.
+            tools: doc
+              ? TOOLS.docCreate
+              : event
+                ? TOOLS.eventCreate
+                : ticket
+                  ? TOOLS.ticketCreate
+                  : thread
+                    ? slackWrite
+                    : [...slackWrite, ...(groupDm ? TOOLS.slackGroupDm : []), ...TOOLS.slackRead],
+            model: "sonnet",
+            maxTurns: ticket ? 10 : groupDm ? 8 + groupDm.names.length : 6,
+          });
       if (!data.sent)
         throw new Error(
-          (ticket && data.error ? ticketFailure(data.error, text) : data.error) ?? (doc ? "Google Drive didn't create the doc" : event ? "Google Calendar didn't create the event" : ticket ? "Jira didn't create the ticket" : asDraft ? "Slack didn't save the draft" : "Slack didn't accept the message"),
+          (ticket && data.error ? ticketFailure(data.error, text) : data.error) ??
+            (doc ? "Google Drive didn't create the doc" : event ? "Google Calendar didn't create the event" : ticket ? "Jira didn't create the ticket" : edit ? "Google Docs didn't take the suggestions" : asDraft ? "Slack didn't save the draft" : "Slack didn't accept the message"),
         );
       const link = (await db.getSessionLinks())[taskId];
       // Its link, kept with the step it finished, for a chip beside that step.
       // The step it finished, by title too: the chip stays beside that step if the steps are renumbered later.
       const stepTitle = send.step && link ? (await currentSessionSteps(link).catch(() => null))?.plan[send.step - 1]?.title : undefined;
-      const artifact = data.link
-        ? [{ ...(send.step ? { step: send.step } : {}), ...(stepTitle ? { stepTitle } : {}), url: data.link, title: doc || event || ticket ? send.to : `${asDraft ? "Draft" : "Message"} in ${sendDestination(send)}` }]
+      const url = data.link ?? editDoc;
+      const artifact = url
+        ? [{ ...(send.step ? { step: send.step } : {}), ...(stepTitle ? { stepTitle } : {}), url, title: other ? send.to : `${asDraft ? "Draft" : "Message"} in ${sendDestination(send)}` }]
         : [];
       await db.updateSessionLink(taskId, {
         sentKeys: [...(link?.sentKeys ?? []), send.key],
@@ -1987,13 +2283,13 @@ export function sendHandoff(taskId: string, send: PendingSend, text: string, dra
         artifacts: [...(link?.artifacts ?? []), ...artifact],
         ...(send.step ? { doneSteps: [...(link?.doneSteps ?? []), send.step] } : {}),
       });
-      const edited = text !== send.text ? ` I edited it first; this is what ${doc || event || ticket || asDraft ? "it says" : "went out"}:\n\n${text}` : "";
+      const edited = text !== send.text ? (edit ? ` I changed them first; these are the ones I suggested:\n\n${text}` : ` I edited it first; this is what ${other || asDraft ? "it says" : "went out"}:\n\n${text}`) : "";
       // How the user rewrote Claude's draft says something about how they write.
       if (text !== send.text)
         db.logFeedback({ kind: "message_edit", subject: "message", subject_id: taskId, before: { to: send.to, text: send.text }, after: { text } }).catch(() => {});
       continueTaskSession(
         taskId,
-        `${doc ? `I created the Google Doc "${send.to}"` : ticket ? `I filed the Jira ticket "${send.to}"${data.error ? ` (${data.error})` : ""}` : event ? `I created the event "${send.to}" and sent its invites${data.moved ? `, moved to ${data.moved} since the reviewed time was no longer free for everyone` : ""}` : `I ${asDraft ? "saved" : "sent"} the message to ${sendDestination(send)}${send.to.startsWith("http") ? ` (${send.to})` : ""}${asDraft ? " as a Slack draft, to send myself" : ""}`}${data.link ? ` (${data.link})` : ""}.${edited}\n\nCarry on with the next step.`,
+        `${edit ? `I suggested your edits in the Google Doc "${send.to}" (${url}): they show there as suggestions until someone accepts them${data.error ? `. Not all of them went in: ${data.error}` : ""}` : doc ? `I created the Google Doc "${send.to}"` : ticket ? `I filed the Jira ticket "${send.to}"${data.error ? ` (${data.error})` : ""}` : event ? `I created the event "${send.to}" and sent its invites${data.moved ? `, moved to ${data.moved} since the reviewed time was no longer free for everyone` : ""}` : `I ${asDraft ? "saved" : "sent"} the message to ${sendDestination(send)}${send.to.startsWith("http") ? ` (${send.to})` : ""}${asDraft ? " as a Slack draft, to send myself" : ""}`}${!edit && data.link ? ` (${data.link})` : ""}.${edited}\n\nCarry on with the next step.`,
       ).catch(() => {});
       return { value: undefined, costUsd };
     }),
@@ -2096,7 +2392,7 @@ export async function loadEpicChildren(key: string, project: string): Promise<vo
   );
 }
 
-/** Reads a Jira project's current or upcoming sprint and the epics with work in it, for the Epics area. */
+/** Reads one of a Jira project's sprints (see SprintChoice) and the epics with work in it, for the Epics area. */
 export async function loadSprintEpics(project: string, which: SprintChoice): Promise<void> {
   const key = sprintKey(project, which);
   const jira = await jiraConnection();
@@ -2105,7 +2401,7 @@ export async function loadSprintEpics(project: string, which: SprintChoice): Pro
     (status) =>
       logged("sprint", key, async () => {
         const field = await sizeField(project);
-        if (jira) status(`Reading ${project}'s ${which} sprint from Jira`);
+        if (jira) status(`Reading ${project}'s ${SPRINT_WORD[which]} from Jira`);
         const { data, costUsd } = jira
           ? { data: await readSprintEpics(jira, project, which, field), costUsd: 0 }
           : await runClaude({
@@ -2117,12 +2413,15 @@ export async function loadSprintEpics(project: string, which: SprintChoice): Pro
               // Finding the size field the first time takes a few turns more.
               maxTurns: field === undefined ? 30 : 26,
             });
+        // A read that finds no sprint leaves one still in its dates in place (see keepsLastRead).
+        if (!data.sprint && !data.error && keepsLastRead(which, (await db.getSprintEpics())[key], Date.now())) return { value: undefined, costUsd };
         // The size field, kept once found, so later reads go straight to it. One that holds none of the
         // sprint's sizes is forgotten, so the next read looks again (sizes come in, or another field has them).
+        // Not for Ready for refinement, whose issues aren't sized until they're refined.
         const found = field === undefined ? (data.size_field ?? null) : field;
         const all = [...data.epics.flatMap((e) => e.issues), ...data.strays];
         if (field === undefined && found && !data.error) await db.setSetting(sizeFieldSetting(project), found);
-        if (field && !data.error && all.length > 0 && !all.some((i) => i.size)) await db.deleteSetting(sizeFieldSetting(project));
+        if (field && which !== "refinement" && !data.error && all.length > 0 && !all.some((i) => i.size)) await db.deleteSetting(sizeFieldSetting(project));
         const issue = (i: SprintEpics["strays"][number]) => ({ ...i, type: i.type ?? null, size: found ? (i.size ?? null) : null });
         await db.saveSprintEpics(key, {
           ...data,
@@ -2137,11 +2436,16 @@ export async function loadSprintEpics(project: string, which: SprintChoice): Pro
   );
 }
 
-/** Both sprints of the Jira project the Epics area follows, if it follows one: Refresh's menu and Refresh everything. */
+/**
+ * The sprints of the Jira project the Epics area follows, if it follows one: Refresh's menu and Refresh
+ * everything. Ready for refinement only once it's been opened, as it's the largest and least looked at.
+ */
 export async function refreshSprints(): Promise<void> {
   const project = await db.getSetting(EPICS_PROJECT_SETTING);
   if (!project) return;
-  await Promise.allSettled([loadSprintEpics(project, "current"), loadSprintEpics(project, "upcoming")]);
+  const read = await db.getSprintEpics();
+  const which = SPRINT_CHOICES.filter((c) => c !== "refinement" || read[sprintKey(project, c)]);
+  await Promise.allSettled(which.map((c) => loadSprintEpics(project, c)));
 }
 
 /** Looks at one item in a project's tracking feed again: a PR or branch with gh, an epic through Jira. */
@@ -2382,6 +2686,7 @@ export function refreshAll(): Promise<void> {
         ...(readMessages ? [refreshAdhoc(), assessPendingTasks()] : []),
         checkWatchedTopics(),
         ...(epicsOn() ? [refreshSprints()] : []),
+        maybeRefreshDashboard(),
         ...projects.map((p) => refreshProject(p.channel_id)),
       ]);
       // Your own Claude Code sessions: connected to the tasks they're the work of (including any this

@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./db", () => ({}));
 
 import { jiraClient, type Send } from "./jira";
-import { changeIssue, commentBody, readEpicChildren, readIssuesByKey, readSprintEpics, upcomingSprint } from "./jiraEpics";
+import { changeIssue, commentBody, readEpicChildren, readIssuesByKey, readSprintEpics, refinementSprint, upcomingSprint } from "./jiraEpics";
 
 let sites = 0;
 
@@ -13,7 +13,9 @@ function fakeJira(answer: (method: string, path: string, body: any) => unknown) 
   const sent: { method: string; path: string; body: any }[] = [];
   const send: Send = async (method, path, body) => {
     sent.push({ method, path, body });
-    const out = answer(method, path, body);
+    // The token signs in, unless a test says otherwise.
+    const answered = answer(method, path, body);
+    const out = answered === undefined && path === "/rest/api/3/myself" ? { accountId: "me" } : answered;
     if (out instanceof Error) return { status: 400, body: { errorMessages: [out.message] }, retry_after: 0 };
     return out === undefined ? { status: 404, body: { errorMessages: [`No ${method} ${path}`] }, retry_after: 0 } : { status: 200, body: out, retry_after: 0 };
   };
@@ -43,6 +45,19 @@ describe("upcomingSprint", () => {
     const future = [s(9, "Ready for refinement"), s(3, "Sprint 26"), s(2, "Sprint 25"), s(1, "Sprint 23")];
     expect(upcomingSprint(future, { id: 7, name: "Sprint 24" })?.id).toBe(2);
     expect(upcomingSprint([s(9, "Backlog")], { id: 7, name: "Sprint 24" })).toBeNull();
+  });
+});
+
+describe("refinementSprint", () => {
+  const s = (id: number, name: string) => ({ id, name, state: "future" });
+
+  it("takes the future sprint named Ready for refinement, in any case", () => {
+    expect(refinementSprint([s(2, "Sprint 25"), s(8, "Refinement ideas"), s(9, "Ready for Refinement")])?.id).toBe(9);
+  });
+
+  it("takes one named for refinement when none is named so, and none when no name says it", () => {
+    expect(refinementSprint([s(2, "Sprint 25"), s(8, "To refine")])?.id).toBe(8);
+    expect(refinementSprint([s(2, "Sprint 25"), s(9, "Backlog")])).toBeNull();
   });
 });
 
@@ -128,6 +143,27 @@ describe("readSprintEpics", () => {
     expect(read.size_field).toBe("customfield_10276");
     expect(read.epics.find((e) => e.key === "A-20")!.issues[0].size).toBe("XL");
     expect(read.epics.find((e) => e.key === "A-10")!.issues[0].size).toBeNull();
+  });
+
+  it("reads Ready for refinement, a future sprint with no dates, and never the sprint numbering for it", async () => {
+    const REFINE = { id: 66, name: "Ready for Refinement", state: "future" };
+    const NEXT = { id: 25, name: "Sprint 25", state: "future", startDate: "2026-12-01T00:00:00.000Z" };
+    const { jira, sent } = fakeJira((_m, path, body) => {
+      if (path === "/rest/api/3/field") return FIELDS;
+      if (path !== "/rest/api/3/search/jql") return undefined;
+      const jql: string = body.jql;
+      if (jql.includes("sprint in futureSprints()")) {
+        if (jql.includes("sprint not in (25, 66)") || jql.includes("sprint not in (66, 25)")) return empty;
+        if (jql.includes("sprint not in (25)")) return { issues: [{ key: "A-7", fields: { customfield_10020: [REFINE] } }], isLast: true };
+        return { issues: [{ key: "A-5", fields: { customfield_10020: [NEXT] } }], isLast: true };
+      }
+      if (jql.endsWith("AND sprint = 66")) return { issues: [{ key: "A-7", fields: { status: status("new"), assignee: null, issuetype: { name: "Bug" } } }], isLast: true };
+      return jql.startsWith("key in (") || jql.startsWith("parent in (") ? empty : undefined;
+    });
+    const read = await readSprintEpics(jira, "A", "refinement", "customfield_10276");
+    expect(read.sprint).toEqual({ name: "Ready for Refinement", start: null, end: null });
+    expect(read.strays.map((i) => i.key)).toEqual(["A-7"]);
+    expect(sent.some((r) => r.body?.jql?.includes("openSprints()"))).toBe(false);
   });
 
   it("finds no sprint when none is under way", async () => {
@@ -304,5 +340,27 @@ describe("commentBody", () => {
         { type: "paragraph", content: [{ type: "text", text: "Three" }] },
       ],
     });
+  });
+});
+
+describe("a token Jira no longer accepts", () => {
+  it("is caught when a search finds nothing, rather than read as no sprint", async () => {
+    // Jira answers a search with a revoked or expired token as an anonymous one: nothing found. Who's asking is turned down.
+    const send: Send = async (_method, path) =>
+      path === "/rest/api/3/myself"
+        ? { status: 401, body: { errorMessages: ["Client must be authenticated to access this resource."] }, retry_after: 0 }
+        : { status: 200, body: path === "/rest/api/3/field" ? FIELDS : { issues: [], isLast: true }, retry_after: 0 };
+
+    const read = readSprintEpics(jiraClient("https://signed-out.atlassian.net", "me@example.com", send), "A", "current", null);
+
+    await expect(read).rejects.toThrow(/didn't accept the API token: it may have expired or been revoked/);
+  });
+
+  it("is checked only when a search finds nothing", async () => {
+    const { jira, sent } = fakeJira((_m, path) => (path === "/rest/api/3/search/jql" ? { issues: [{ key: "A-1", fields: {} }], isLast: true } : undefined));
+
+    await readIssuesByKey(jira, ["A-1"], null);
+
+    expect(sent.some((s) => s.path === "/rest/api/3/myself")).toBe(false);
   });
 });

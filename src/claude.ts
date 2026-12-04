@@ -1,7 +1,8 @@
-import { ATLASSIAN_RULE, PLAN_RULES, STEP_RULE, WRITING_RULES } from "./baseLessons";
+import { ATLASSIAN_RULE, PLAN_RULES, STEP_RULE, steRule, WRITING_RULES } from "./baseLessons";
 import { z } from "zod";
 import { runCliStreaming, type RunInput, type StreamingCliRunner } from "./cli";
 import { isMac } from "./platform";
+import { isSignedOutError, noteClaudeRun, SIGNED_OUT_ERROR } from "./claudeSignIn";
 
 // Read-only connector tools. Nothing here can send, post, draft or edit.
 const SLACK = "mcp__claude_ai_Slack__";
@@ -33,6 +34,9 @@ const CONFLUENCE_READ = [
  * added to it, so runs see "mcp__Amplitude__…" and every call by the connector's name is refused.
  */
 const amplitude = (tools: string[]) => ["mcp__claude_ai_Amplitude__", "mcp__Amplitude__"].flatMap((server) => tools.map((t) => `${server}${t}`));
+
+/** U-Know's tools: asking it, and following up on an answer that took a while. */
+const UKNOW = ["ask_uknow", "ask_uknow_session", "list_knowledge_bases"].map((t) => `mcp__claude_ai_U-Know__${t}`);
 
 export const TOOLS = {
   slackRead: [
@@ -103,6 +107,14 @@ export const TOOLS = {
    * task's chat, where the user is in the conversation, and only told to change one when asked.
    */
   amplitudeExperiments: amplitude(["use_amp_experiments", "use_amp_flags"]),
+  /** Sentry, reading only: errors, issues, traces and uptime monitors, for the Dashboard's numbers. */
+  sentryRead: ["find_projects", "find_uptime_monitors", "get_uptime_monitor_details", "search_errors", "search_issues", "search_traces"].map((t) => `mcp__claude_ai_Sentry__${t}`),
+  /**
+   * U-Know, the company knowledge-base connector, which also runs BigQuery queries: given only to the
+   * Dashboard's run that reads its numbers from BigQuery, and to the Dashboard's chats; denied to every
+   * other run and chat.
+   */
+  uknowRead: UKNOW,
   /** Zoom meetings: their AI summaries, notes, transcripts and recordings, reading only. */
   zoomRead: [
     "search_meetings",
@@ -139,6 +151,12 @@ export const TOOLS = {
   slackGroupDm: [`${SLACK}slack_create_conversation`],
   /** Creating a Google Doc, used only for a doc the user reviewed and clicked Create on. */
   docCreate: ["mcp__claude_ai_Google_Drive__create_file"],
+  /**
+   * Suggesting edits in a Google Doc, used only for edits the user reviewed and clicked Suggest on:
+   * read the doc to find where each goes, then make them in Suggesting mode (see suggestEditsPrompt).
+   */
+  docRead: ["mcp__claude_ai_Google_Docs__read_doc"],
+  docSuggest: ["mcp__claude_ai_Google_Docs__update_doc"],
   /** Creating a calendar event, used only for an invite the user reviewed and clicked Create on. */
   eventCreate: [`${GCAL}create_event`, `${GCAL}suggest_time`],
   /**
@@ -268,15 +286,13 @@ const CHAT_RUN_SETTINGS = chatRunSettings(isMac);
 // (see chatDeniedTools), each use checked by auto mode or asked in the chat.
 const BUILT_INS_DENIED = ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "Agent"];
 
-// Denied in every run, chats too: U-Know, a company knowledge-base connector, which runs no longer
-// use, and Rovo's own search, which spends the organization's Rovo credits on every call (up to ten)
-// and fails once they run out; JQL and CQL searches find the same issues and pages for nothing.
-const CONNECTORS_DENIED = [
-  ...["ask_uknow", "ask_uknow_session", "list_knowledge_bases"].map((t) => `mcp__claude_ai_U-Know__${t}`),
-  `${ATLASSIAN}search`,
-];
+// Rovo's own search, denied in every run, chats too: it spends the organization's Rovo credits on
+// every call (up to ten) and fails once they run out; JQL and CQL searches find the same issues and
+// pages for nothing.
+const ROVO_SEARCH = `${ATLASSIAN}search`;
 
-const DISALLOWED = [...BUILT_INS_DENIED, ...CONNECTORS_DENIED];
+
+const DISALLOWED = [...BUILT_INS_DENIED, ROVO_SEARCH];
 
 /**
  * Every connector tool that posts, drafts, sends or changes something. Each run is denied all of them
@@ -419,23 +435,24 @@ export const WRITE_TOOLS = [
 ];
 
 /**
- * What a run is denied: the built-in tools that could touch the machine, web search unless it's a
- * chat (TOOLS.webSearch), and every write tool it wasn't given.
+ * What a run is denied: the built-in tools that could touch the machine, Rovo's search, web search
+ * unless it's a chat (TOOLS.webSearch), and U-Know and every write tool unless it was given them.
  */
 export function deniedTools(granted: string[]): string[] {
   const given = new Set(granted);
-  return [...DISALLOWED, ...[...TOOLS.webSearch, ...WRITE_TOOLS].filter((t) => !given.has(t))];
+  return [...DISALLOWED, ...[...TOOLS.webSearch, ...UKNOW, ...WRITE_TOOLS].filter((t) => !given.has(t))];
 }
 
 /**
- * What a chat is denied: U-Know, Rovo's credit-spending search, and every write tool it wasn't given, so
- * a message still goes out only through the hand-off you approve. Claude Code's own tools (Bash,
+ * What a chat is denied: Rovo's credit-spending search, and U-Know and every write tool unless it was
+ * given them (the Dashboard's chats get U-Know), so a message still goes out only through the hand-off
+ * you approve. Claude Code's own tools (Bash,
  * Edit, Write, WebFetch, subagents) aren't denied: auto mode's check, or an ask in the chat, decides
  * each use.
  */
 export function chatDeniedTools(granted: string[]): string[] {
   const given = new Set(granted);
-  return [...CONNECTORS_DENIED, ...[...TOOLS.webSearch, ...WRITE_TOOLS].filter((t) => !given.has(t))];
+  return [ROVO_SEARCH, ...[...TOOLS.webSearch, ...UKNOW, ...WRITE_TOOLS].filter((t) => !given.has(t))];
 }
 
 /**
@@ -555,6 +572,8 @@ export interface ClaudeOptions<T> {
    * where asking again for "the corrected JSON" only gets a refusal to make up a result.
    */
   noJson?(reply: string): T;
+  /** Each line of the run's stream-json transcript as it comes (see toolResultText). */
+  onLine?: (line: string) => void;
 }
 
 const quoted = (text: string, max = 40) => {
@@ -707,6 +726,33 @@ export function findEnvelope(stdout: string): Envelope | null {
   return null;
 }
 
+/**
+ * Watches a run's streamed transcript for what one tool returned (a connector's, by its short name,
+ * like "read_doc"): pass `onLine` to runClaude, and `last()` is its latest result as text.
+ */
+export function watchTool(name: string): { onLine: (line: string) => void; last: () => string | null } {
+  const calls = new Set<string>();
+  let result: string | null = null;
+  return {
+    onLine(line) {
+      let obj;
+      try {
+        obj = JSON.parse(line);
+      } catch {
+        return;
+      }
+      for (const part of obj?.message?.content ?? []) {
+        if (obj.type === "assistant" && part?.type === "tool_use" && (part.name === name || part.name?.endsWith(`__${name}`))) calls.add(part.id);
+        if (obj.type === "user" && part?.type === "tool_result" && calls.has(part.tool_use_id)) {
+          const c = part.content;
+          result = typeof c === "string" ? c : Array.isArray(c) ? c.map((x: { text?: string }) => x?.text ?? "").join("") : "";
+        }
+      }
+    },
+    last: () => result,
+  };
+}
+
 /** Reports each tool call in a streamed transcript line as a status. */
 function reportLine(line: string, onStatus: (s: string) => void) {
   try {
@@ -757,18 +803,26 @@ async function callOnce(
   run: StreamingCliRunner,
   resumeSession?: string,
 ): Promise<Envelope> {
-  const onStatus = opts.onStatus;
+  const { onStatus, onLine } = opts;
   const notes = notesPrompt();
   const out = await run(
     "claude",
     oneShotArgs(opts, resumeSession),
-    onStatus ? (line) => reportLine(line, onStatus) : undefined,
+    onStatus || onLine
+      ? (line) => {
+          if (onStatus) reportLine(line, onStatus);
+          onLine?.(line);
+        }
+      : undefined,
     { stdin: prompt, ...(notes ? { appendSystemPrompt: notes } : {}) },
     { limits: ONE_SHOT_LIMITS },
   );
   const envelope = findEnvelope(out.stdout);
-  if (!envelope) throw new Error(`claude exited ${out.code}: ${(out.stderr || out.stdout).slice(-500)}`);
-  if (envelope.is_error) throw new Error(`claude: ${envelope.result || stopReason(envelope.subtype)}`);
+  const failed = !envelope ? (out.stderr || out.stdout).slice(-500) : envelope.is_error ? envelope.result || stopReason(envelope.subtype) : null;
+  noteClaudeRun(failed);
+  if (failed !== null && isSignedOutError(failed)) throw new Error(SIGNED_OUT_ERROR);
+  if (!envelope) throw new Error(`claude exited ${out.code}: ${failed}`);
+  if (envelope.is_error) throw new Error(`claude: ${failed}`);
   return envelope;
 }
 
@@ -843,7 +897,9 @@ export interface SessionTurn {
 export const SESSION_DISPLAY = [
   "Nobody reads this conversation here. My day planner, Orb, shows our conversation in a chat window, next to my reply box, as plain text.",
   "So write to me conversationally, the way you'd message a colleague: short plain sentences and paragraphs. Don't open with a title or heading line; start straight in with what you have to say. Don't use markdown: no headings, bold or italics, bullet or numbered lists, tables, code formatting or horizontal rules. If you need to give me options, say them in a sentence (\"0.92, or 0.85?\").",
-  "Keep it brief: say what you did or found, and what you need from me, if anything. Put links in as plain URLs.",
+  "Write to me once a turn: one message at the end, after your last tool call, with everything I need in it. Don't write anything else to me before or between tool calls (no \"Let me check…\" or progress notes): Orb shows me what you're doing, and only your last message reaches the chat. The [orb] lines and blocks below are the exception: write them whenever they apply.",
+  "Keep that message short enough to read at a glance: what you did or found, and what you need from me, if anything, in no more than about 80 words, unless I ask for more detail. A message you draft for someone else goes in its send block and doesn't count toward that. Put links in as plain URLs.",
+  steRule("every reply to me in this chat, and every Slack message or email you draft for me (the message in an [orb] send block)"),
   "The [orb] progress lines and send blocks are the exception: keep writing them exactly as described. Orb hides them from the chat.",
   "You can't post to Slack or send anything yourself: this session's send tools are turned off, and Orb does the sending once I approve. When a Slack message is ready, even one I've told you to send, hand it to Orb as a block: a line `[orb] send step N to <#channel-name, @person for a DM (their Slack user ID, like @U0123ABCD, when you know it, else their full name), for a group DM each of its people the same way, comma-separated (@U0123ABCD, @U0456EFGH), or the permalink of the thread to reply in> (<where that is, in words: '#channel-name', 'DM with Ana' or 'group DM with Ana, Ben'>)`, then the message exactly as it should be posted, then a line `[orb] end`. Then write `[orb] step N waiting: review and send the message` and stop. Orb tells you once it's sent, with its link.",
   "Don't try to save memories or files (you can't write files here; a task's notes go to Orb in an [orb] notes block). When I state a lasting preference about how I work or how you should plan, write or prioritize (\"don't make tasks for hypothetical future work\"), hand it to Orb on its own line: `[orb] remember <scope>: <the preference, as an instruction>`, where scope is plans, writing, tasks, priority, projects or global. Orb keeps it and applies it to every later plan, refresh and session; tell me it's saved.",
@@ -852,10 +908,11 @@ export const SESSION_DISPLAY = [
   "You can read my Google Calendar (list, search and open events, and find free time with suggest_time), so use it whenever a step depends on my schedule or a meeting; don't say you lack calendar access. You can't create, change or answer events yourself, but Orb can: when I want a meeting scheduled, find a time that works for everyone: get each attendee's email address (slack_search_users, then slack_read_user_profile, or from my email), then call suggest_time with all of them, me included, over the next few working days in working hours (or the window I asked for), and take the earliest slot it gives that's free for every one of them. Never guess a time or pick one from my calendar alone. Then hand the invite to Orb as a block: a line `[orb] event step N: <the event's title>` (or `[orb] event: <title>` when it isn't a plan step), then lines `when: <date, start and end time, e.g. 2026-11-04 14:00-14:30>`, `who: <attendees' email addresses, comma separated>` (look them up in Slack or my email if you need to; leave the line out for a hold on my own calendar), `meet: yes` for a video call, then a blank line and the description, then `[orb] end`. Tell me in a line that the time is free for everyone, or who you couldn't check. Then, if it's a plan step, write `[orb] step N waiting: review and create the invite`, and stop. Orb shows it to me to review, creates it and sends the invites, then tells you its link.",
   "You can't create Jira tickets yourself (its write tools are turned off here), but Orb can: whenever I ask for a ticket, never say you can't file it or that it's my step. Hand it to Orb as a block: a line `[orb] ticket step N: <the ticket's summary>` (or `[orb] ticket: <summary>` when it isn't a plan step), then lines `project: <project key, e.g. ABC>`, `type: <Task, Bug, Story…>`, and when they apply `epic: <epic key>`, `component: <name>`, `priority: <name>`, `labels: <comma separated>`, `links: <KEY (relates to)>, …`, then a blank line and the description (may be empty), then `[orb] end`. Match the project's other tickets (look at a few in the same epic). If I've never filed a ticket in that project (searchJiraIssuesUsingJql `project = KEY AND reporter = currentUser()` finds none), say so in a line when you hand it over: I may not be able to create tickets there, and someone on that team could file it instead. Then, if it's a plan step, write `[orb] step N waiting: review and create the ticket`, and stop. Orb shows it to me to review, files it in Jira as me, then tells you its link. Filing it is your step, not mine.",
   "You can't create Google Docs yourself either: Drive's write tools are turned off here, so whenever I ask for a doc (\"make this a Google doc\", \"put the plan in a doc\"), never try a Drive tool or tell me it needs a permission; hand it to Orb. When a doc is ready (a brief, a summary, a spec), hand it to Orb as a block: a line `[orb] doc step N: <the doc's title>` (or `[orb] doc: <title>` when it isn't a plan step), then the doc's content in Markdown (headings, lists and tables are fine there), then a line `[orb] end`. Then, if it's a plan step, write `[orb] step N waiting: review and create the doc`, and stop. Orb shows it to me to review and creates it in my Google Drive, then tells you its link.",
+  "You can suggest edits in an existing Google Doc too, through Orb: whenever I ask you to change, fix, edit or suggest changes in a doc, do it this way. No tool here writes to a doc, and you don't need one: never search for one, and never tell me editing docs is turned off or that you lack access. Read the doc with read_doc first, then hand the changes to Orb as a block: a line `[orb] edit step N: <the doc's title>` (or `[orb] edit: <title>` when it isn't a plan step), a line `doc: <its link>`, then each change on lines of its own: `Replace: <the doc's text, exactly as it is now>` and `With: <the new text>`; `Insert after: <the doc's text, exactly as it is now>` and `Text: <words to add right after it, in the same paragraph>`; `New paragraph after: <the doc's text, exactly as it is now>` and `Text: <new paragraphs, to add after the paragraph it's in>`; or `Delete: <the doc's text, exactly as it is now>`; then `[orb] end`. All the changes to one doc go in one block, and each doc gets its own. Quote enough of the doc's text that it's there only once, as plain text without quote marks or markdown. Then, if it's a plan step, write `[orb] step N waiting: review and suggest the edits`, and stop. Orb shows them to me, adds them to the doc as suggestions in my name (they change nothing until someone accepts them), then tells you. Orb can't add comments to a doc: when I ask for comments, say so in a sentence and offer to suggest the changes instead.",
   ATLASSIAN_RULE,
   "Think things through before you agree with something or draft a reply on it. Test what you're told (by a colleague, a doc or a search result) against what you know of the task: the numbers involved, who asked and why, what's been done before. Search Slack and Jira for precedent, and when a claim doesn't fit (a limit far below what's needed, a process that doesn't explain why the person reached out), say so and dig before writing anything. Don't hand me a draft that just restates an answer you haven't checked.",
   "You can read and analyze my Amplitude experiments and feature flags (use_amp_experiments, use_amp_flags). The same tools can also create, change, start or roll out an experiment or flag, which changes what real users see: only do that when I've asked for that exact change in this chat, and tell me what you'll change, in which project, before you do it.",
-  `How to get plans and messages right (my own lessons, given with each turn, win where they differ): ${[...PLAN_RULES, ...WRITING_RULES].join(" ")}`,
+  `How to get plans and messages right (my own lessons, given with each turn, win where they differ, except on STE): ${[...PLAN_RULES, ...WRITING_RULES].join(" ")}`,
   "Find answers yourself before asking anyone. Search the code you can read (Read, Grep, Glob over the folders you're given), Jira, Confluence, Slack, my email, Drive, Zoom meeting summaries and product analytics in Amplitude, and keep at it across sources before concluding something isn't written down. U-Know is off-limits here, even though its instructions may be loaded: don't try it or plan around it. Never draft a question to a colleague, or add one to a message, for something those sources can answer (whether tests cover a flow, how code behaves, a status, a decision, an owner, a link). Ask a person only for their decision, their opinion, or what only they know or haven't done yet, and then say in the message what you already checked. A connector can still be connecting when a turn starts: if a tool isn't there yet (ToolSearch finds nothing, or it says a server is still connecting), wait a moment and look for it again, once or twice, before deciding you can't reach it. If you find you can't reach a source (a folder, a tool), tell me plainly which and why rather than routing the question to a person.",
   "Orb also shows the plan's steps with their progress, so keep that list true to what's actually happening.",
   "When something in our conversation finishes a step, even out of order or one of mine, report it done straight away. When a step is no longer needed, write `[orb] step N skipped: <why>` on its own line.",
@@ -924,11 +981,12 @@ export async function runSessionTurn(
     ...(allowed.length ? ["--allowedTools", ...allowed] : []),
     "--disallowedTools",
     ...chatDeniedTools(tools),
-    // Text arrives as it's written, so the chat can show the reply forming.
+    // Text arrives as it's written, so the chat can show the reply as soon as its message ends.
     ...(opts.onText ? ["--include-partial-messages"] : []),
   ];
   const { onStatus, onText } = opts;
-  let text = "";
+  /** The message Claude is writing now, kept back until it's clear it ends the turn. */
+  let draft = "";
   let io: RunInput | null = null;
   // Asks not yet answered: while any is, the run waits on the user and isn't stopped for going quiet.
   let waitingOn = 0;
@@ -975,21 +1033,28 @@ export async function runSessionTurn(
       if (onStatus) reportLine(line, onStatus);
       if (!onText) return;
       const event = parsed.event;
-      // Each of Claude's messages this turn starts a new paragraph; text deltas grow it.
-      if (event?.type === "message_start" && text) text += "\n\n";
-      else if (event?.type === "content_block_delta" && event.delta?.type === "text_delta") {
-        text += event.delta.text;
-        onText(text);
-      }
+      // The chat gets Claude's words only from the message that ends its turn, whole: a message that
+      // goes on to use a tool is a working note ("Let me check the thread"), and showing it would
+      // leave it hanging while Claude works, then grow or change. (The transcript keeps the same
+      // one; see read_session_progress.)
+      if (event?.type === "message_start") draft = "";
+      else if (event?.type === "content_block_delta" && event.delta?.type === "text_delta") draft += event.delta.text;
+      else if (event?.type === "message_delta" && event.delta?.stop_reason && event.delta.stop_reason !== "tool_use" && draft.trim()) onText(draft);
     },
     { stdin: first, appendSystemPrompt: system, keepStdinOpen: true },
     { limits: SESSION_LIMITS, signal: opts.signal, cwd: opts.cwd, onInput: (input) => (io = input) },
   );
   const envelope = findEnvelope(out.stdout);
-  if (!envelope) throw new Error(`claude exited ${out.code}: ${(out.stderr || out.stdout).slice(-500)}`);
+  const failed = !envelope ? (out.stderr || out.stdout).slice(-500) : envelope.is_error ? envelope.result || "Claude stopped with an error" : null;
+  noteClaudeRun(failed);
+  if (failed !== null && isSignedOutError(failed)) {
+    if (!envelope) throw new Error(SIGNED_OUT_ERROR);
+    return { sessionId: envelope.session_id ?? null, costUsd: envelope.total_cost_usd ?? 0, error: SIGNED_OUT_ERROR };
+  }
+  if (!envelope) throw new Error(`claude exited ${out.code}: ${failed}`);
   return {
     sessionId: envelope.session_id ?? null,
     costUsd: envelope.total_cost_usd ?? 0,
-    error: envelope.is_error ? envelope.result || "Claude stopped with an error" : null,
+    error: failed,
   };
 }

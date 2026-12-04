@@ -62,7 +62,7 @@ export function epicPoints(sized: string[] | null | undefined, issues: number | 
 }
 
 /** More than this many points in a sprint is too much for one person. */
-export const OVERLOAD_POINTS = 13;
+export const OVERLOAD_POINTS = 26;
 
 /**
  * The setting that holds the Jira field a project keeps T-shirt sizes in ("customfield_10001"), once a

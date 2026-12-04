@@ -228,7 +228,7 @@ export function DailyReading({
             )}
             {current && !briefingRead && (
               <button
-                className="link-button small"
+                className="link-button small briefing-read"
                 onClick={async () => {
                   await setTaskState(briefingKey(current), { dismissed: true });
                   onChange();

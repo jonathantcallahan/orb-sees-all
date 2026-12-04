@@ -77,4 +77,12 @@ describe("the Epics area's chats", () => {
     expect(text).toContain("No upcoming sprint is planned yet.");
     expect(sprintsChatText("OPS", sprints, {})).toBeNull();
   });
+
+  it("tell the area's chat about Ready for refinement once it's been read", () => {
+    const refinement: StoredSprintEpics = { sprint: { name: "Ready for Refinement", start: null, end: null }, epics: [], unparented: 1, strays: [issue("PAY-40", "todo", null)], at: "2026-11-24T12:00:00Z" };
+    const text = sprintsChatText("PAY", { ...sprints, "PAY:refinement": refinement }, {}, Date.parse("2026-11-24T12:00:00Z"))!;
+    expect(text).toContain("The Ready for refinement sprint, Ready for Refinement: 1 issues, 0 done and 0 in progress.");
+    expect(text).toContain("In no epic:\n- PAY-40 [to do]; unassigned");
+    expect(sprintsChatText("PAY", { ...sprints, "PAY:refinement": { ...refinement, sprint: null, strays: [], unparented: 0 } }, {})).toContain("There's no Ready for refinement sprint.");
+  });
 });

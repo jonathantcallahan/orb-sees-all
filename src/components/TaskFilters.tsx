@@ -63,7 +63,7 @@ export const useProjectFilter = () =>
   useStoredFilter<ProjectFilter>("project-filter", NO_PROJECT_FILTER, (s) => !Array.isArray(s.statuses) || !Array.isArray(s.priorities));
 
 /** Closes a popover on a click outside `ref` or on Escape. */
-function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | null>, close: () => void) {
+export function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && close();
@@ -77,49 +77,92 @@ function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | null>, clo
   }, [open]);
 }
 
-const Chevron = () => (
+export const Chevron = () => (
   <svg className="filter-chevron" width="8" height="8" viewBox="0 0 8 8" aria-hidden>
     <path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
-/** How All tasks is sorted: a pill showing the current order that opens the choices. */
-export function SortSelect({ value, onChange }: { value: TaskSort; onChange: (v: TaskSort) => void }) {
+/**
+ * A pill showing the current choice that opens the others, one of which can be picked. `name` says what
+ * it chooses; each option's `text` is its label in words, for screen readers. Its menu opens under the
+ * pill's left edge, or its right edge at the right of a row.
+ */
+export function PillSelect<T extends string>({
+  name,
+  value,
+  options,
+  onChange,
+  align = "left",
+  trigger,
+}: {
+  name: string;
+  value: T;
+  options: { value: T; label: ReactNode; text: string }[];
+  onChange: (v: T) => void;
+  align?: "left" | "right";
+  /** Shown on the button in place of the picked choice's label, when that's more than the button needs. */
+  trigger?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, ref, () => setOpen(false));
-  const label = TASK_SORTS.find(([v]) => v === value)?.[1] ?? "Priority";
+  const current = options.find((o) => o.value === value) ?? options[0];
   return (
-    <div className="multi-filter sort-select" ref={ref}>
-      <button className={`filter-select${open ? " open" : ""}`} aria-label={`Sort by ${label}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {label}
+    <div className="multi-filter pill-select" ref={ref}>
+      <button className={`filter-select${open ? " open" : ""}`} aria-label={`${name}: ${current.text}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {trigger ?? current.label}
         <Chevron />
       </button>
       {open && (
-        <div className="multi-filter-menu sort-menu" role="listbox" aria-label="Sort by">
-          {TASK_SORTS.map(([v, l]) => (
-            <button
-              key={v}
-              role="option"
-              aria-selected={v === value}
-              className={`multi-filter-option${v === value ? " on" : ""}`}
-              onClick={() => {
-                onChange(v);
-                setOpen(false);
-              }}
-            >
-              <span className="multi-filter-check round" aria-hidden>
-                <svg width="10" height="10" viewBox="0 0 10 10">
-                  <path d="M2.2 5.2 4.2 7.2 7.8 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-              {l}
-            </button>
-          ))}
-        </div>
+        <ChoiceMenu
+          name={name}
+          value={value}
+          options={options}
+          className={`pill-menu ${align}`}
+          onPick={(v) => {
+            onChange(v);
+            setOpen(false);
+          }}
+        />
       )}
     </div>
   );
+}
+
+/** A menu of choices, one of which can be picked, the current one (if any) checked. */
+export function ChoiceMenu<T extends string>({
+  name,
+  value,
+  options,
+  onPick,
+  className = "",
+}: {
+  name: string;
+  value: T | null;
+  options: { value: T; label: ReactNode }[];
+  onPick: (v: T) => void;
+  className?: string;
+}) {
+  return (
+    <div className={`multi-filter-menu ${className}`} role="listbox" aria-label={name}>
+      {options.map((o) => (
+        <button key={o.value} role="option" aria-selected={o.value === value} className={`multi-filter-option${o.value === value ? " on" : ""}`} onClick={() => onPick(o.value)}>
+          <span className="multi-filter-check round" aria-hidden>
+            <svg width="10" height="10" viewBox="0 0 10 10">
+              <path d="M2.2 5.2 4.2 7.2 7.8 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** How All tasks is sorted. */
+export function SortSelect({ value, onChange }: { value: TaskSort; onChange: (v: TaskSort) => void }) {
+  return <PillSelect name="Sort by" value={value} options={TASK_SORTS.map(([v, l]) => ({ value: v, label: l, text: l }))} onChange={onChange} />;
 }
 
 /**

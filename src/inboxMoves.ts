@@ -16,6 +16,9 @@ import type { QuickReply } from "./schema";
 export const projectUpdateKey = (channelId: string, u: { link?: string | null; summary: string }) => `update:${u.link ?? `${channelId}:${u.summary}`}`;
 export const newsKey = (n: { id: string }) => `update:${n.id}`;
 
+/** An inbox item that's an update you moved there, rather than a message the refresh found. */
+export const isMovedUpdate = (id: string) => id.startsWith("update:");
+
 /** An update as the Updates stack shows it. */
 export interface UpdateItem {
   key: string;

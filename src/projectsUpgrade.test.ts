@@ -6,7 +6,8 @@ const { areaOn, projectConnectors } = await import("./features");
 const { markProjectsUpgradeDone, projectsUpgradeSettled, turnOffProjectsWithoutConnectors } = await import("./projectsUpgrade");
 
 beforeEach(() => {
-  const stored = new Map<string, string>();
+  // Set up before the Danger zone, with Projects on (see keepAreasAsTheyWere).
+  const stored = new Map<string, string>([["upgrade:danger-zone", "1"], ["feature:projects", "1"]]);
   vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v), removeItem: (k: string) => stored.delete(k) });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -37,9 +38,8 @@ describe("after an upgrade, Projects without Jira and GitHub", () => {
     expect(await turnOffProjectsWithoutConnectors(check({ jira: false, github: true }))).toBe("off");
   });
 
-  it("is left to a first run's onboarding, which sets Projects itself", async () => {
+  it("is settled by a first run, which starts with Projects off", async () => {
     markProjectsUpgradeDone();
     expect(await turnOffProjectsWithoutConnectors(check({ jira: false, github: false }))).toBe("settled");
-    expect(areaOn("projects")).toBe(true);
   });
 });

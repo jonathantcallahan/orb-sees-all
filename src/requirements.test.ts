@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project, StoredRequirements } from "./db";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -6,6 +6,13 @@ const db = { setProjectKind: vi.fn(), logFeedback: vi.fn(() => Promise.resolve()
 const jobs = { linkProjectDoc: vi.fn() };
 vi.mock("./db", () => db);
 vi.mock("./jobs", () => jobs);
+
+// Projects is in the Danger zone: off until turned on.
+beforeEach(() => {
+  const stored = new Map<string, string>([["upgrade:danger-zone", "1"], ["feature:projects", "1"]]);
+  vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v), removeItem: (k: string) => stored.delete(k) });
+});
+afterEach(() => vi.unstubAllGlobals());
 vi.mock("./claude", () => ({}));
 
 const { bySection, docKindLabel, guideTitle, missingDoc, projectKind, requirementCounts, requirementRows, requirementsDue, withRequirementsRead } = await import("./projects");

@@ -10,10 +10,27 @@ import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
-import { Spinner } from "./common";
+import { MediaIcon, Spinner } from "./common";
+import { ChoiceMenu, useDismiss } from "./TaskFilters";
 import { PressureBlob, type OrbLook } from "./PressureBlob";
 import { useJobStatus } from "../useAppData";
-import { formatRemaining, restartPomodoro, restartPomodoroBlock, SESSIONS, stopPomodoro, togglePomodoroPause, usePomodoro, usePomodoroActive, usePomodoroFocusDone, usePomodoroSettings, usePomodoroStopped } from "../pomodoro";
+import { PomodoroField } from "./PomodoroField";
+import { setFocusMode } from "../focusMode";
+import {
+  formatRemaining,
+  restartPomodoro,
+  restartPomodoroBlock,
+  SESSIONS,
+  setPomodoroPhase,
+  stopPomodoro,
+  togglePomodoroPause,
+  usePomodoro,
+  usePomodoroActive,
+  usePomodoroFocusDone,
+  usePomodoroSettings,
+  usePomodoroStopped,
+  type PomodoroPhase,
+} from "../pomodoro";
 
 /** Pixels per minute on the day grid (72px an hour). */
 /**
@@ -364,134 +381,11 @@ function FocusDone({ range }: { range: DayRange }) {
   );
 }
 
-/** How often the pulsing dots are drawn (ms). */
-const PULSE_FRAME_MS = 50;
-/** The dot field's grid: a dot every 6px. */
-const FIELD_STEP = 6;
-/** How far the done part's edge wanders either way, and how deep the blend into pulsing dots is, in px. */
-const EDGE_WANDER = 5;
-const EDGE_BLEND = 14;
-
-/** A steady pseudo-random number in [0, 1) for a dot. */
-const dotRandom = (i: number, j: number, k: number) => {
-  const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
-  return v - Math.floor(v);
-};
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
-  return t * t * (3 - 2 * t);
-};
-
-/**
- * The pomodoro block's dots on the calendar. What's done of the block, from its top down to now,
- * is a steady field of full dots; the rest, below the now line, pulse in and out, each dot on its
- * own beat. The edge between them isn't a straight line: each column's edge bobs up and down a
- * little on its own slow beat (smoothed with its neighbors', so nothing ripples sideways) and
- * blends into the pulsing dots, so the front looks fluid as it moves down. Only whole dots are
- * drawn: none where a meeting covers the field, even in part, so none shows cut by a meeting's edge
- * or through a meeting that's over (drawn half see-through). A finished block (`still`), or any
- * with reduced motion, holds still. Drawn on a canvas, as each dot's size changes on its own; its
- * color comes from the CSS (see .pomodoro-field). \`doneY\` is how far down the block now is, in px.
- */
-function PomodoroField({ doneY, still = false }: { doneY: () => number; still?: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const latest = useRef(doneY);
-  latest.current = doneY;
-  useEffect(() => {
-    const el = canvas.current!;
-    const ctx = el.getContext("2d")!;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let frame = 0;
-    let wait = 0;
-    let color = "";
-    let readAt = -Infinity;
-    // The meetings, as rects in the canvas's own px with a little margin: no dots under them.
-    let covered: { left: number; right: number; top: number; bottom: number }[] = [];
-    // The pulsing's clock: it runs only while the timer does.
-    let clock = 0;
-    let last = performance.now();
-    // Draws the field as it is now. The pulsing only moves on while the timer runs.
-    const steady = still || reduce;
-    const paint = (now: number) => {
-      const doneY = latest.current;
-      if (!steady) clock += Math.min(now - last, 100) / 1000;
-      last = now;
-      // The color follows the CSS (gray at rest, in color under the pointer), and the meetings can
-      // move: both are checked a few times a second.
-      if (now - readAt > 100) {
-        color = getComputedStyle(el).color;
-        const box = el.getBoundingClientRect();
-        covered = [...(el.closest(".events")?.querySelectorAll(".event-block") ?? [])].map((ev) => {
-          const r = ev.getBoundingClientRect();
-          return { left: r.left - box.left - 2, right: r.right - box.left + 2, top: r.top - box.top - 2, bottom: r.bottom - box.top + 2 };
-        });
-        readAt = now;
-      }
-      const dpr = window.devicePixelRatio || 1;
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
-        el.width = Math.round(w * dpr);
-        el.height = Math.round(h * dpr);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = color;
-      const done = doneY();
-      const cols = Math.floor(w / FIELD_STEP);
-      const rows = Math.floor(h / FIELD_STEP);
-      const x0 = FIELD_STEP / 2;
-      const y0 = (h - rows * FIELD_STEP + FIELD_STEP) / 2;
-      // Each column's edge: now, pushed a little up or down by two slow swells of its own, then
-      // eased toward its neighbors' so the front stays smooth.
-      const bob = Array.from({ length: cols }, (_, i) =>
-        0.6 * Math.sin(clock * (0.4 + 0.5 * dotRandom(i, 0, 3)) + dotRandom(i, 0, 4) * Math.PI * 2) +
-        0.4 * Math.sin(clock * (0.7 + 0.6 * dotRandom(i, 0, 5)) + dotRandom(i, 0, 6) * Math.PI * 2),
-      );
-      for (let i = 0; i < cols; i++) {
-        const x = x0 + i * FIELD_STEP;
-        const edge = done + EDGE_WANDER * (0.25 * (bob[i - 1] ?? bob[i]) + 0.5 * bob[i] + 0.25 * (bob[i + 1] ?? bob[i]));
-        for (let j = 0; j < rows; j++) {
-          const y = y0 + j * FIELD_STEP;
-          if (covered.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom)) continue;
-          // 0 in the done part, 1 well past its edge.
-          const pulsing = smooth(edge - EDGE_BLEND / 2, edge + EDGE_BLEND / 2, y);
-          // Each dot on its own beat, a few seconds long, from a speck to a full dot and back.
-          const beat = 0.5 + 0.5 * Math.sin(clock * (0.9 + 1.6 * dotRandom(i, j, 1)) + dotRandom(i, j, 2) * Math.PI * 2);
-          // Done: full dots (r 1, at 55%).
-          ctx.globalAlpha = 0.55 - pulsing * (0.45 - 0.3 * beat);
-          ctx.beginPath();
-          ctx.arc(x, y, 1 - pulsing * (0.65 - 0.65 * beat), 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    };
-    // Pulsing is drawn about 20 times a second, plenty for dots that swell over a few seconds and
-    // far less work than every frame; standing still, once a second is enough for the edge.
-    const loop = (now: number) => {
-      paint(now);
-      wait = window.setTimeout(() => (frame = requestAnimationFrame(loop)), steady ? 1000 : PULSE_FRAME_MS);
-    };
-    // The block moves and changes size on Restart timer: drawn again at once at its new size, or the
-    // old drawing would show stretched until the next one.
-    const resized = new ResizeObserver(() => paint(performance.now()));
-    resized.observe(el);
-    loop(performance.now());
-    return () => {
-      cancelAnimationFrame(frame);
-      window.clearTimeout(wait);
-      resized.disconnect();
-    };
-  }, [still]);
-  return <canvas ref={canvas} className="pomodoro-field" aria-hidden />;
-}
-
 /**
  * Where the series is: a small rounded square cut into quarters, one per focus session, read like
  * text (the first two on top, the next two under them). Done sessions are filled (the one before a
- * break as soon as the break starts), the one you're in light gray, the rest open; pointing at it
- * shows Focus or Break under it. 15px, drawn on whole pixels with even quarters (6px each side of a
- * 1px cross) so its lines stay crisp.
+ * break as soon as the break starts), the one you're in light gray, the rest open. 15px, drawn on
+ * whole pixels with even quarters (6px each side of a 1px cross) so its lines stay crisp.
  */
 function SeriesSquare({ session, focus, phase }: { session: number; focus: boolean; phase: string }) {
   const clip = useId();
@@ -516,78 +410,115 @@ function SeriesSquare({ session, focus, phase }: { session: number; focus: boole
     [7.5, 7.5],
   ];
   return (
-    <span className="pomodoro-square">
-      <svg ref={svg} className="pomodoro-series" width="15" height="15" viewBox="0 0 15 15" role="img" aria-label={session < 0 ? "Pomodoro stopped" : `${phase}, session ${session + 1} of ${SESSIONS}`}>
-        <clipPath id={clip}>
-          <rect x="0.5" y="0.5" width="14" height="14" rx="3" />
-        </clipPath>
-        <g clipPath={`url(#${CSS.escape(clip)})`}>
-          {quarters.map(([x, y], i) =>
-            i <= session ? <rect key={i} x={x} y={y} width="7.5" height="7.5" fill="currentColor" fillOpacity={i < session || !focus ? 1 : 0.45} /> : null,
-          )}
-        </g>
-        <rect x="0.5" y="0.5" width="14" height="14" rx="3" fill="none" stroke="currentColor" />
-        <path d="M7.5 0.5V14.5M0.5 7.5H14.5" stroke="currentColor" />
-      </svg>
-      <span className="card pomodoro-tip small" aria-hidden>
-        {phase}
-      </span>
+    <svg ref={svg} className="pomodoro-series" width="15" height="15" viewBox="0 0 15 15" role="img" aria-label={session < 0 ? "Pomodoro stopped" : `${phase}, session ${session + 1} of ${SESSIONS}`}>
+      <clipPath id={clip}>
+        <rect x="0.5" y="0.5" width="14" height="14" rx="3" />
+      </clipPath>
+      <g clipPath={`url(#${CSS.escape(clip)})`}>
+        {quarters.map(([x, y], i) =>
+          i <= session ? <rect key={i} x={x} y={y} width="7.5" height="7.5" fill="currentColor" fillOpacity={i < session || !focus ? 1 : 0.45} /> : null,
+        )}
+      </g>
+      <rect x="0.5" y="0.5" width="14" height="14" rx="3" fill="none" stroke="currentColor" />
+      <path d="M7.5 0.5V14.5M0.5 7.5H14.5" stroke="currentColor" />
+    </svg>
+  );
+}
+
+const PHASES: { value: PomodoroPhase; label: string }[] = [
+  { value: "focus", label: "Focus" },
+  { value: "break", label: "Break" },
+];
+
+/**
+ * The kind of block the timer is in, Focus or Break (Stopped while it's stopped), shimmering while
+ * it runs. It opens a menu of the two: picking the other switches to it from its full length.
+ */
+function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useDismiss(open, ref, () => setOpen(false));
+  const label = PHASES.find((p) => p.value === phase)?.label ?? "Stopped";
+  return (
+    <span className="multi-filter pomodoro-phase-wrap" ref={ref}>
+      <button className={`pomodoro-phase${open ? " open" : ""}`} aria-label={`Timer: ${label}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className={running ? "text-shimmer" : undefined}>{label}</span>
+      </button>
+      {open && (
+        <ChoiceMenu
+          name="Timer"
+          value={phase}
+          options={PHASES}
+          className="pomodoro-phase-menu"
+          onPick={(p) => {
+            setOpen(false);
+            setPomodoroPhase(p);
+          }}
+        />
+      )}
     </span>
   );
 }
 
 /**
  * The pomodoro timer, at the right of the calendar's heading: a square for the series (a quarter for
- * each focus session, filled as they're done; pointing at it says Focus or Break), then the time left
- * in the timestamps' gray. Pointing at the time shows a small menu above it, like Refresh's: Pause (Resume
- * while paused), Restart timer (the block it's in, from its full length), Restart series (from the
- * first focus session) and Stop. Stopped, it reads 00:00 with an empty square and nothing on the
- * calendar, and its menu offers Start.
+ * each focus session, filled as they're done), the kind of block it's in (see PhaseSelect), then the
+ * time left in the timestamps' gray. Pointing at any of them shows a small menu above the pointer,
+ * like Refresh's: Restart series (from the first focus session), then under a line Pause (Resume
+ * while paused), Restart timer (the block it's in, from its full length), Stop and Full screen (see
+ * FocusMode) as a row of icons.
+ * Stopped, it reads Stopped and 00:00 with an empty square and nothing on the calendar, and only
+ * Start works in its menu.
  */
 function PomodoroTimer() {
   // Ticking every second here, not in the column, so only the timer redraws.
   const timer = usePomodoro();
   const stopped = usePomodoroStopped();
-  if (stopped)
-    return (
-      <div className="pomodoro">
-        <SeriesSquare session={-1} focus={false} phase="Stopped" />
-        <span className="pomodoro-time-wrap">
-          <span className="pomodoro-time timestamp" role="timer" aria-label="Pomodoro timer stopped">
-            00:00
-          </span>
-          <span className="card menu-card pomodoro-tip small" role="menu" aria-label="Pomodoro timer">
-            <button role="menuitem" className="link-button small" onClick={restartPomodoro}>
-              Start
-            </button>
-          </span>
-        </span>
-      </div>
-    );
-  if (!timer) return null;
-  const phase = timer.phase === "focus" ? "Focus" : "Break";
+  const row = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  // The menu opens above wherever the pointer is along the timer, kept inside the column (which clips
+  // past its edges); once the pointer is on the menu, it stays put so it can be reached.
+  const place = (e: React.MouseEvent) => {
+    const el = row.current;
+    const card = menu.current;
+    if (!el || !card || card.contains(e.target as Node)) return;
+    const box = el.getBoundingClientRect();
+    const column = el.closest(".column")?.getBoundingClientRect() ?? box;
+    const left = Math.min(Math.max(e.clientX - card.offsetWidth / 2, column.left + 8), column.right - 8 - card.offsetWidth);
+    card.style.left = `${left - box.left}px`;
+    card.style.right = "auto";
+  };
+  if (!timer && !stopped) return null;
+  const phase = timer?.phase === "focus" ? "Focus" : timer ? "Break" : "Stopped";
+  const time = timer ? formatRemaining(timer.remainingMs) : "00:00";
+  const play = !timer ? "Start" : timer.paused ? "Resume" : "Pause";
   return (
-    <div className={`pomodoro ${timer.phase}${timer.paused ? " paused" : ""}`}>
-      <SeriesSquare session={timer.session} focus={timer.phase === "focus"} phase={phase} />
-      <span className="pomodoro-time-wrap">
-        <span className={`pomodoro-time timestamp${timer.paused ? "" : " text-shimmer"}`} role="timer" aria-label={`${phase}, ${formatRemaining(timer.remainingMs)} left${timer.paused ? ", paused" : ""}`}>
-          {formatRemaining(timer.remainingMs)}
-        </span>
-        <span className="card menu-card pomodoro-tip small" role="menu" aria-label="Pomodoro timer">
-          <button role="menuitem" className="link-button small" onClick={togglePomodoroPause}>
-            {timer.paused ? "Resume" : "Pause"}
-          </button>
-          <button role="menuitem" className="link-button small" onClick={restartPomodoroBlock}>
-            Restart timer
-          </button>
-          <button role="menuitem" className="link-button small" onClick={restartPomodoro}>
-            Restart series
-          </button>
-          <button role="menuitem" className="link-button small" onClick={stopPomodoro}>
-            Stop
-          </button>
-        </span>
+    <div ref={row} className={`pomodoro${timer ? ` ${timer.phase}` : ""}${timer?.paused ? " paused" : ""}`} onMouseEnter={place} onMouseMove={place}>
+      <SeriesSquare session={timer?.session ?? -1} focus={timer?.phase === "focus"} phase={phase} />
+      <PhaseSelect phase={timer?.phase ?? null} running={!!timer && !timer.paused} />
+      <span className="pomodoro-time timestamp" role="timer" aria-label={timer ? `${phase}, ${time} left${timer.paused ? ", paused" : ""}` : "Pomodoro timer stopped"}>
+        {time}
       </span>
+      <div ref={menu} className="card menu-card pomodoro-tip small" role="menu" aria-label="Pomodoro timer">
+        <button role="menuitem" className="link-button small" disabled={!timer} onClick={restartPomodoro}>
+          Restart series
+        </button>
+        <div className="menu-divider" role="separator" />
+        <div className="pomodoro-controls">
+          <button role="menuitem" className="link-button small" aria-label={play} title={play} onClick={timer ? togglePomodoroPause : restartPomodoro}>
+            <MediaIcon name={timer && !timer.paused ? "pause" : "play"} />
+          </button>
+          <button role="menuitem" className="link-button small" aria-label="Restart timer" title="Restart timer" disabled={!timer} onClick={restartPomodoroBlock}>
+            <MediaIcon name="restart" />
+          </button>
+          <button role="menuitem" className="link-button small" aria-label="Stop" title="Stop" disabled={!timer} onClick={stopPomodoro}>
+            <MediaIcon name="stop" />
+          </button>
+          <button role="menuitem" className="link-button small" aria-label="Full screen" title="Full screen" disabled={!timer} onClick={() => setFocusMode(true)}>
+            <MediaIcon name="fullscreen" />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

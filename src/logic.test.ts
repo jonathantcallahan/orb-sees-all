@@ -495,7 +495,7 @@ describe("reminders", () => {
     expect(text).toMatch(/^@Alex Example @Sam /);
     expect(text).toContain("*Refund reason codes*");
     expect(text.endsWith("https://slack.com/p1")).toBe(true);
-    expect(toSlackMentions(text, owners)).toMatch(/^<@U1> <@U2> quick nudge/);
+    expect(toSlackMentions(text, owners)).toMatch(/^<@U1> <@U2> Is there a problem/);
   });
 
   it("asks Claude to post the user's text verbatim to the project channel only", () => {

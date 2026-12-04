@@ -467,6 +467,11 @@ export const QuickReply = z.object({
   /** When it was sent: ISO date-time (older refreshes stored YYYY-MM-DD). */
   received: z.string().nullish(),
   link: z.string().nullish(),
+  /**
+   * The message as they wrote it, up to about 600 characters, shown when it's opened. The refresh
+   * gives it only for a message that doesn't have it yet; one that does keeps it (see refreshAdhoc).
+   */
+  text: z.string().nullish(),
 });
 export type QuickReply = z.infer<typeof QuickReply>;
 
@@ -719,8 +724,13 @@ export const EpicChildren = z.object({
 });
 export type EpicChildren = z.infer<typeof EpicChildren>;
 
-/** Which of a Jira project's sprints the Epics area shows: the one under way, or the next. */
-export type SprintChoice = "current" | "upcoming";
+/**
+ * Which of a Jira project's sprints the Epics area shows: the one under way, the next, or Ready for
+ * refinement (a future sprint with no dates, where issues wait until they're refined).
+ */
+export const SPRINT_CHOICES = ["current", "upcoming", "refinement"] as const;
+export type SprintChoice = (typeof SPRINT_CHOICES)[number];
+export const isSprintChoice = (s: string | null | undefined): s is SprintChoice => (SPRINT_CHOICES as readonly (string | null | undefined)[]).includes(s);
 
 /** An issue in a sprint: whether it's done and when it went done (for the sprint's burndown), and who has it. */
 const SprintIssue = z.object({
@@ -737,7 +747,7 @@ const SprintIssue = z.object({
   size: z.string().nullish().catch(null),
 });
 
-/** A Jira project's current or upcoming sprint, and the epics with work in it (see sprintEpicsPrompt). */
+/** One of a Jira project's sprints (see SprintChoice), and the epics with work in it (see sprintEpicsPrompt). */
 export const SprintEpics = z.object({
   /** Null when the project has no such sprint (none under way, or none planned yet). */
   sprint: z
@@ -836,6 +846,45 @@ export const StoryApplied = z.object({
   error: z.string().nullish(),
 });
 export type StoryApplied = z.infer<typeof StoryApplied>;
+
+/** A run that only reads a Google Doc for Demian (see readDocPrompt): the doc itself comes from its transcript. */
+export const DocRead = z.object({ read: z.boolean().catch(true) });
+
+/** The topic, product area and opportunities suggested for an insight being added (see insightPlacePrompt). */
+export const InsightPlace = z.object({ topic: z.string().nullable().catch(null), area: z.string().nullable().catch(null), opportunities: z.array(z.string()).catch([]) });
+
+/** The insights found at a link the user gave (see insightsFromLinkPrompt): what users said, and numbers, each where it came from. */
+export const InsightsFound = z.object({
+  insights: z
+    .array(
+      z.object({
+        text: z.string(),
+        source: z.string().catch(""),
+        link: z.string().nullable().catch(null),
+        topic: z.string().nullable().catch(null),
+        area: z.string().nullable().catch(null),
+        opportunities: z.array(z.string()).catch([]),
+      }),
+    )
+    .catch([]),
+  /** Why nothing could be read, when it couldn't. */
+  error: z.string().nullable().catch(null),
+});
+
+/** A Dashboard source's numbers as its run read them (see dashboardPrompt): each metric's weeks or days, and where to see it. */
+export const DashboardRead = z.object({
+  metrics: z
+    .array(
+      z.object({
+        id: z.string(),
+        points: z.array(z.object({ date: z.string(), value: z.number().nullable().catch(null) })).catch([]),
+        link: z.string().nullable().catch(null),
+      }),
+    )
+    .catch([]),
+  /** What couldn't be read, and why. */
+  problems: z.array(z.string()).catch([]),
+});
 
 export const SentMessage = z.object({ sent: z.boolean(), link: z.string().nullish(), error: z.string().nullish(), moved: z.string().nullish() });
 

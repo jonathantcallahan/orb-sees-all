@@ -57,7 +57,7 @@ export function siteOrigin(text: string): string | null {
 
 /** What went wrong with a request, for the person reading it: Jira's own words where it gave some. */
 export function jiraMessage(status: number, body: unknown): string {
-  if (status === 401) return "Jira didn't accept the API token. Check it in Settings › Jira.";
+  if (status === 401) return "Jira didn't accept the API token: it may have expired or been revoked. Make a new one and save it in Settings › Jira.";
   const b = body as { errorMessages?: unknown; errors?: unknown; message?: unknown } | string | null | undefined;
   const said =
     typeof b === "string"
@@ -155,6 +155,21 @@ export interface RawIssue {
   fields: Record<string, any>;
 }
 
+/** When each site's token was last found to still sign in. */
+const signedInAt = new Map<string, number>();
+const SIGNED_IN_FOR_MS = 60_000;
+
+/**
+ * Throws unless the token still signs in (checked at most once a minute). Jira doesn't turn down a search
+ * sent with a token it no longer accepts (revoked or expired): it answers it as an anonymous one, which
+ * finds nothing. Who's asking (/myself) is turned down without a token, so an empty search is checked.
+ */
+async function stillSignedIn(jira: Jira): Promise<void> {
+  if (Date.now() - (signedInAt.get(jira.site) ?? 0) < SIGNED_IN_FOR_MS) return;
+  await jira.get("/rest/api/3/myself");
+  signedInAt.set(jira.site, Date.now());
+}
+
 /** Every issue a JQL search finds (up to `limit`), with only the fields named, page by page. */
 export async function searchIssues(jira: Jira, jql: string, fields: string[], limit = 2000): Promise<RawIssue[]> {
   const out: RawIssue[] = [];
@@ -174,6 +189,8 @@ export async function searchIssues(jira: Jira, jql: string, fields: string[], li
     next = r.nextPageToken;
     if (!next || r.isLast) break;
   }
+  // Found nothing: make sure that's not a token Jira no longer accepts (see stillSignedIn).
+  if (!out.length) await stillSignedIn(jira);
   return out.slice(0, limit);
 }
 

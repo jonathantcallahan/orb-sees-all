@@ -463,14 +463,17 @@ export interface ReplyTopic {
   where?: string | null;
   received?: string | null;
   link?: string | null;
+  /** The message as they wrote it, when the refresh kept it. */
+  text?: string | null;
 }
 
 /**
- * The prompt behind an inbox item's "Draft response": a chat that reads the message, drafts a reply
- * in the user's voice and refines it with them. A Slack reply is handed to the planner to send
- * (reviewed and posted from there); an email reply is left in the chat to copy.
+ * The prompt behind an inbox item's chat, from the user's first message ("Draft a response" unless
+ * they wrote another): a chat that reads the message, drafts a reply in the user's voice and refines
+ * it with them. A Slack reply is handed to the planner to send (reviewed and posted from there); an
+ * email reply is left in the chat to copy.
  */
-export function replyPrompt(r: ReplyTopic): string {
+export function replyPrompt(r: ReplyTopic, firstMessage: string): string {
   const kind = r.source === "slack" ? "Slack message" : "email";
   return [
     sessionMarker(r.id),
@@ -481,13 +484,16 @@ export function replyPrompt(r: ReplyTopic): string {
     ...(r.where ? [`Where: ${r.where}`] : []),
     ...(r.received ? [`Sent: ${r.received}`] : []),
     `What they asked: ${r.summary}`,
+    ...(r.text ? [`Their message: ${JSON.stringify(r.text)}`] : []),
     ...(r.link ? [`Link: ${r.link}`] : []),
     "",
     `Read the ${r.source === "slack" ? "thread" : "email thread"} first, and look at a few of my own recent messages there to match my tone and length.`,
-    "Then propose a short reply in my voice, as I'd send it, and ask whether I'd like anything changed. Where it depends on something only I know, ask me rather than guessing.",
+    "Then do what my message below asks. When it asks for a reply, propose a short one in my voice, as I'd send it, and ask whether I'd like anything changed. Where it depends on something only I know, ask me rather than guessing.",
     r.source === "slack"
       ? `When I'm happy with it, hand it to my planner to send as a reply in the thread: a line \`[orb] send to ${r.link ?? "<the message's permalink>"}\`, the reply exactly as it should be posted, then a line \`[orb] end\`. Don't send anything yourself.`
       : "When I'm happy with it, give me the final text on its own so I can copy it into my reply. Don't send anything.",
+    "",
+    `My message: ${firstMessage}`,
   ].join("\n");
 }
 

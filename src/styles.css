@@ -243,6 +243,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .follow-up-kind, .automation-kind { font-size: 11px; color: var(--muted); flex-shrink: 0; }
 .task-card-actions { display: flex; gap: 12px; }
 .link-button { border: none; background: none; padding: 0; color: var(--accent); }
+.link-button:disabled { color: var(--muted); cursor: default; }
 .link-button:hover:not(:disabled) { text-decoration: underline; }
 .plan-list { margin: 0; padding-left: 18px; }
 
@@ -332,7 +333,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 /* The open project: a light gray fill, lighter than the cards' usual outline and the gray badges (so
    they still show on it): in light mode between the card's white and the badges' gray, in dark mode a
    step lighter than the outline. */
-.project.selected { background: light-dark(color-mix(in srgb, var(--grey-bg) 55%, var(--surface)), color-mix(in srgb, var(--border) 94%, var(--text))); }
+.project.selected, .inbox-item.selected { background: light-dark(color-mix(in srgb, var(--grey-bg) 55%, var(--surface)), color-mix(in srgb, var(--border) 94%, var(--text))); }
 /* A whole-pixel line height keeps the badge a whole 18px tall: at 1.45 it's 17.94px, and on a
    half-pixel top WebKit rounds its top up and its bottom down, dropping its last row. */
 .badge { font-size: 11px; line-height: 16px; padding: 1px 7px; border-radius: 6px; background: var(--grey-bg); white-space: nowrap; }
@@ -400,7 +401,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 }
 @keyframes badge-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 /* A soft light sweeping across text while something works, like Claude's own text: the jumbling
-   lines (ScrambleText, the chat's status) and the pomodoro's running time. The sweep goes a
+   lines (ScrambleText, the chat's status) and the pomodoro's Focus or Break. The sweep goes a
    quarter of the way from the text's color toward the page's text color, so it shows on gray in
    both themes; on text already that color (onboarding's line) it dims toward the page instead. */
 .text-shimmer {
@@ -431,6 +432,14 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 /* The hint's own paragraph margins would leave extra space under it. */
 .today-plan.empty > p { margin: 0; }
 .today-plan.drop { border-color: var(--muted); background: color-mix(in srgb, var(--text) 10%, transparent); }
+/* Its title, with the active pomodoro task above it, sticks at the top of the box while its tasks
+   scroll under them, the box's top with them, and draws a hairline once it's stuck (as a chat's title
+   has). Laid out where it was: the padding it adds is taken back by its margins. Stuck 1px past the
+   edge (see useStuck), it's 2px taller at the top (1px more under the box's border), so it stays where
+   it was. */
+.today-plan > .today-head { position: sticky; top: -1px; z-index: 3; display: flex; flex-direction: column; gap: 7px; margin: -10px -10px -7px; padding: 10px 10px 6px; border-radius: 11px 11px 0 0; border-bottom: 1px solid transparent; }
+.today-plan > .today-head.stuck { margin-bottom: -9px; padding-top: 12px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); border-bottom-color: var(--border); }
+.today-plan.drop > .today-head.stuck { background: color-mix(in srgb, var(--text) 10%, var(--surface)); }
 /* Room for a card being dragged in (taskDrag.tsx sets --drop-room), opening as the cards make way for it.
    Each list's own: Active pomodoro task, inside Today's box, mustn't take on the room opened in Today
    (it would grow too, push Today's cards from under the pointer and snap the drag back to itself). */
@@ -558,43 +567,53 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .event-prep { display: inline-flex; gap: 3px; align-items: center; vertical-align: middle; }
 .prep-dot { width: 6px; height: 6px; border-radius: 50%; box-sizing: border-box; border: 1px solid currentColor; }
 .prep-dot.done { background: currentColor; }
-/* The pomodoro timer, at the right of the calendar's heading, on its line: the series' square,
-   then the time left in the timestamps' gray, 8px on. Pointing at the square says Focus or Break,
-   and pointing at the time shows its menu (Pause, Restart timer, Restart series, Stop) in a small
-   card above it. */
+/* The pomodoro timer, at the right of the calendar's heading, on its line: the series' square, the
+   kind of block it's in, then the time left, all in the timestamps' gray, 8px apart. Pointing at
+   any of them shows its menu in a small card above. Not selectable as text. */
 .pomodoro {
   position: relative; display: flex; align-items: center; gap: 8px; height: 21px; font-size: 12px; flex-shrink: 0;
+  cursor: default; user-select: none; -webkit-user-select: none;
   --pom-tint: var(--accent);
+  /* The square's gray (see .pomodoro-series), which the Focus or Break badge takes its fill from. */
+  --pom-line: color-mix(in srgb, var(--text) 18%, var(--bg));
 }
 .pomodoro.break { --pom-tint: var(--green); }
-/* The time left in the timestamps' gray (it's a .timestamp too), shimmering as it runs (see
-   .text-shimmer). */
-/* It opens its menu, like the refresh button opens its own: the same pointing hand, and not
-   selectable as text. The square beside it, which only names the block, keeps the arrow. */
-.pomodoro-time { font-variant-numeric: tabular-nums; cursor: pointer; user-select: none; -webkit-user-select: none; }
-.pomodoro-square { cursor: default; user-select: none; -webkit-user-select: none; }
-/* The small cards by the square (Focus or Break, under it) and the time (its menu, over it), each
-   shown while you point at what it's by (or, for the buttons, tab into them). An invisible strip
-   bridges the gap between the buttons' card and the time, so the pointer can reach it. */
-.pomodoro-time-wrap, .pomodoro-square { position: relative; display: inline-flex; }
-.pomodoro-tip {
-  position: absolute; top: calc(100% + 6px); left: 50%; z-index: 3; display: flex; gap: 10px; padding: 4px 10px;
-  white-space: nowrap; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
-  opacity: 0; pointer-events: none; transform: translate(-50%, -3px); transition: opacity 120ms ease, transform 120ms ease;
+.pomodoro-time { font-variant-numeric: tabular-nums; }
+/* Focus or Break, a badge that opens the choice of the two, its word shimmering while
+   the timer runs (see .text-shimmer). Its fill is the square's for the session it's in: the light gray
+   of the quarter in progress during a focus session, the full gray of the quarter just done during a
+   break, and stopped, no fill, just the outline of an empty quarter. Its menu opens under it, over the
+   calendar, toward the left: the column clips past its right edge. */
+.pomodoro-phase-wrap { display: inline-flex; }
+.pomodoro-phase {
+  display: inline-flex; align-items: center; padding: 1px 7px; border: none; border-radius: 6px;
+  font: inherit; font-size: 11px; line-height: 16px; color: var(--muted); cursor: pointer;
+  background: none; box-shadow: inset 0 0 0 1px var(--pom-line); transition: color 0.15s;
 }
-.pomodoro-tip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 8px; }
-:is(.pomodoro-time-wrap, .pomodoro-square):is(:hover, :focus-within) > .pomodoro-tip { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
-/* Its menu (Pause, Restart timer, Restart series, Stop): like Refresh's (see .menu-card), opening
-   above the time, but to the left, its right edge by the time's, so it stays inside the column
-   (which clips past the rail), over the rule. The strip bridging the gap is under it. */
-.pomodoro-time-wrap > .pomodoro-tip { top: auto; bottom: calc(100% + 8px); left: auto; right: -12px; transform: translateY(3px); }
-.pomodoro-time-wrap > .pomodoro-tip::after { bottom: auto; top: 100%; height: 10px; }
-.pomodoro-tip.menu-card { flex-direction: column; gap: 2px; padding: 6px 4px; min-width: 96px; }
-.pomodoro-time-wrap:is(:hover, :focus-within) > .pomodoro-tip { transform: none; }
-.pomodoro-square > .pomodoro-tip { color: var(--muted); }
+.pomodoro.focus .pomodoro-phase { background: color-mix(in srgb, var(--pom-line) 45%, var(--bg)); box-shadow: none; }
+.pomodoro.break .pomodoro-phase { background: var(--pom-line); box-shadow: none; }
+.pomodoro-phase:hover, .pomodoro-phase.open { color: var(--text); }
+.pomodoro-phase:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.multi-filter-menu.pomodoro-phase-menu { min-width: 120px; }
+/* Its menu: like Refresh's (see .menu-card), opening above the timer, over the rule: above wherever
+   the pointer is (PomodoroTimer places it, inside the column), or, reached from the keyboard, by the
+   time's right edge. Restart series is on top; under a line across the card, Pause, Restart timer and
+   Stop are icons in a row. An invisible strip bridges the gap between the card and the timer, so the
+   pointer can reach it. It's shown while you point at the timer or tab into it, not while the choice
+   of Focus or Break is open. */
+.pomodoro-tip {
+  position: absolute; bottom: calc(100% + 8px); right: -12px; z-index: 3; white-space: nowrap;
+  opacity: 0; pointer-events: none; transform: translateY(3px); transition: opacity 120ms ease, transform 120ms ease;
+}
+.pomodoro-tip::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 10px; }
+.pomodoro:is(:hover, :has(:focus-visible)):not(:has(.pomodoro-phase.open)) > .pomodoro-tip { opacity: 1; pointer-events: auto; transform: none; }
+.pomodoro-tip.menu-card { min-width: 0; }
+.pomodoro-controls { display: flex; gap: 2px; }
+.pomodoro-controls .link-button { flex: 1; justify-content: center; padding: 5px 8px; }
+.menu-divider { margin: 3px -4px; border-top: 1px solid var(--border); }
 /* The series' square (see SeriesSquare): its lines and done quarters the gray of the window's
    buttons at rest (their text-color 18%, here mixed into the page so lines over fills don't double). */
-.pomodoro-series { flex-shrink: 0; color: color-mix(in srgb, var(--text) 18%, var(--bg)); }
+.pomodoro-series { flex-shrink: 0; color: var(--pom-line); }
 @media (prefers-reduced-motion: reduce) { .pomodoro-tip { transition: none; } }
 /* The pomodoro's block on the calendar: no title, no border and no fill, just a field of small
    dots (see PomodoroField) across the calendar's width, gray at rest like the meetings over it, in
@@ -606,6 +625,34 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .pomodoro-block.break { --pom-tint: var(--green); }
 .day-grid:not(:hover) .pomodoro-block { --pom-tint: var(--muted); }
 .pomodoro-field { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--pom-tint); }
+/* Focus mode: the block's dots across Demian's whole window, over everything but the haze
+   (.mist-fade, after it at the same level, and .mist) and the song playing. At the bottom left, in
+   Settings' place and like it over the haze, the timer as the calendar shows it (see .pomodoro). */
+.focus-mode {
+  position: fixed; inset: 0; z-index: 4; background: var(--bg); cursor: pointer; animation: focus-mode-in 0.3s ease-out;
+  /* The dots gray, as the calendar's are at rest. */
+  --pom-tint: var(--muted);
+  --pom-line: color-mix(in srgb, var(--text) 18%, var(--bg));
+}
+@keyframes focus-mode-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .focus-mode { animation: none; } }
+/* As tall as Settings (a line of its 12px text, its padding and border), so it centers on the same line as Settings and the song playing. */
+/* A break's pastel rainbow (see PomodoroField): light pastels on the dark background, deeper ones on the light. */
+/* It fills from the bottom up: the calendar block's field (top down), upside down. */
+.focus-mode .pomodoro-field { transform: scaleY(-1); --rainbow-s: 62%; --rainbow-l: 62%; }
+:root[data-theme="dark"] .focus-mode .pomodoro-field { --rainbow-s: 72%; --rainbow-l: 74%; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .focus-mode .pomodoro-field { --rainbow-s: 72%; --rainbow-l: 74%; } }
+.focus-mode-timer { position: fixed; left: 20px; bottom: 16px; z-index: 6; display: inline-flex; align-items: center; gap: 8px; height: calc(1lh + 6px); padding: 0 2px; font-size: 12px; line-height: normal; cursor: pointer; animation: focus-mode-in 0.3s ease-out; --pom-line: color-mix(in srgb, var(--text) 18%, var(--bg)); }
+@media (prefers-reduced-motion: reduce) { .focus-mode-timer { animation: none; } }
+.focus-mode-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px; font-size: 11px; line-height: 16px; color: var(--muted); background: color-mix(in srgb, var(--pom-line) 45%, var(--bg)); }
+.focus-mode-timer.break .focus-mode-badge { background: var(--pom-line); }
+.focus-mode-time.timestamp { color: var(--text); font-variant-numeric: tabular-nums; }
+.focus-mode-line { color: var(--muted); white-space: nowrap; }
+/* The active task, in the middle of the bottom row, on the timer's line (see .focus-mode-timer). */
+.focus-mode-task { position: fixed; left: 50%; bottom: 16px; z-index: 6; transform: translateX(-50%); display: inline-flex; align-items: center; height: calc(1lh + 6px); max-width: min(34vw, 440px); font-size: 12px; line-height: normal; color: var(--muted); cursor: pointer; animation: focus-mode-in 0.3s ease-out; }
+.focus-mode-task > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .focus-mode-task { animation: none; } }
+.app:has(> .focus-mode) :is(.app-tools, .window-drag, .window-buttons) { display: none; }
 
 /* The current time: a 1px line, the same weight as the hour lines, in red. */
 .now-line { position: absolute; left: 44px; right: 0; height: 0; border-top: 1px solid var(--red); z-index: 2; pointer-events: none; }
@@ -653,6 +700,9 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .reading-body .reading-inner, .reading-body > .reveal-inner { gap: 4px; }
 .reading-body .reveal-inner > :first-child { margin-top: 0; }
 .reading-header-actions { gap: 2px; }
+/* The briefing's Mark as read: gray until you point at the briefing (or tab to it), like an update's actions. */
+.reading .briefing-read { color: var(--muted); transition: color 0.15s ease; }
+.reading:hover .briefing-read, .reading .briefing-read:focus-visible { color: var(--accent); }
 .reading-text { margin: 0; line-height: 1.55; color: var(--muted); display: flex; flex-direction: column; gap: 8px; }
 .reading-text > p { margin: 0; }
 .update-label { color: var(--muted); margin-right: 6px; }
@@ -789,7 +839,12 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .art-details-by { flex: none; }
 .art-error { margin: 0; text-align: center; }
 .inbox h4 { margin: 0; }
-.inbox-item { padding: 7px 10px; }
+/* An inbox row, drawn like a project card: no outline (its 1px border kept, clear, for the height),
+   8px in, so its text lines up with the Inbox title (see .inbox-list), and the open one filled as the
+   open project is (see .project.selected). */
+.inbox-item { padding: 8px; border-color: transparent; }
+.inbox-item.selectable { cursor: pointer; }
+.inbox-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .inbox-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
 .inbox-row .source { flex-shrink: 0; font-size: 11px; }
 .inbox-from { flex-shrink: 0; color: var(--muted); }
@@ -941,8 +996,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .more-filters-menu .filter-select.on { background: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)), var(--bg); }
 /* The title and how the list is sorted, at the left of a group's heading. */
 .group-title { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.sort-select .filter-select { gap: 5px; }
-.sort-menu { left: 0; right: auto; transform-origin: top left; }
+.pill-select .filter-select { gap: 5px; }
+.pill-menu.left { left: 0; right: auto; transform-origin: top left; }
 .multi-filter-check.round { border-radius: 50%; }
 /* Dropdowns and the Recommended button share one box, so their text lines up. */
 .filter-select {
@@ -973,9 +1028,9 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .filter-select.on { transition: color 0.15s, background 0.15s, border-color 0.15s, box-shadow 0.15s, filter 0.15s; }
 .column:not(:hover) .filter-select.on { filter: grayscale(1); }
 .inbox-time { flex-shrink: 0; margin-left: auto; font-size: 11px; color: color-mix(in srgb, var(--muted) 60%, var(--bg)); }
-/* Three ~36px rows and their two 4px gaps, plus a few px so the third row's border isn't cut
-   (rows can render a pixel taller); the fourth starts below that. The count says how many scroll. */
-.inbox-list { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* The rows sit flush, one under another, reaching 9px into the column's padding as the project list's
+   do (4px of room for focus rings, then the rows' own border and padding). */
+.inbox-list { display: flex; flex-direction: column; gap: 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-inline: 4px; margin-inline: -13px; }
 .inbox-item { flex-shrink: 0; }
 
 /* A column title with its "updated" time on the same line */
@@ -1098,7 +1153,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 /* Where it goes (and Open thread) under the draft box, then the buttons under a line that runs from
    one side of the window to the other, past the window's padding. */
 .compose-note { display: flex; gap: 14px; align-items: baseline; }
-.plan-modal-actions.compose-actions { margin: 0 -20px; padding: 12px 20px 0; }
+/* Under a line across the window, its buttons centered between the line and the window's bottom edge. */
+.plan-modal-actions.compose-actions { margin: 0 -20px -8px; padding: 12px 20px 0; }
 .remind-status { margin-right: auto; }
 
 /* Multi-select filter: a pill that opens a checklist */
@@ -1442,7 +1498,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .plan-actions > .handoff, .plan-actions > .composer-wrap, .plan-actions > .session-error, .plan-actions > .session-working { flex-basis: 100%; }
 
 /* The arrow at the end of a task's header row, after its badges, that opens and closes the card */
-.task-toggle { display: inline-flex; align-items: center; align-self: center; flex-shrink: 0; padding: 2px; margin-left: -2px; border: none; background: none; cursor: pointer; color: var(--muted); }
+/* The fold arrow sits halfway between the last badge and the card's edge. */
+.task-toggle { display: inline-flex; align-items: center; align-self: center; flex-shrink: 0; padding: 2px; margin: 0 -5px 0 2px; border: none; background: none; cursor: pointer; color: var(--muted); }
 .task-toggle:hover { color: var(--text); }
 .task-toggle .disclosure { margin-left: 0; }
 
@@ -1585,6 +1642,11 @@ body.task-dragging .task-card { transition: transform 200ms cubic-bezier(0.2, 0.
 .setting-row.stacked { flex-direction: column; align-items: stretch; gap: 8px; }
 .setting-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .setting-label { font-size: 13px; display: inline-flex; align-items: center; gap: 5px; }
+/* Features' Danger zone: the areas set up for one person's work, under a warning, in a red-edged group. */
+.danger-zone-head { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-left: 2px; }
+.danger-zone-head h5 { margin: 0; font-size: 12px; color: var(--red); }
+.danger-zone-head p { margin: 0; font-size: 11px; line-height: 1.4; color: var(--muted); }
+.settings-group.danger-zone { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
 /* A setting's line of gray text under its label (Projects: what it needs connected). */
 .setting-note { font-size: 11px; line-height: 1.4; color: var(--muted); }
 .setting-note .link-button { font-size: 11px; }
@@ -1724,6 +1786,9 @@ button.now-playing-app:focus-visible { outline: 2px solid var(--accent); outline
 .refresh-menu::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 10px; }
 .refresh-menu-anchor:is(:hover, :focus-within) > .refresh-menu { opacity: 1; pointer-events: auto; transform: none; }
 @media (prefers-reduced-motion: reduce) { .refresh-menu { transition: none; } }
+/* Claude Code signed out: a warning beside Chat, and above it, pointed at, the command to sign in again. */
+.signin-notice { display: inline-flex; align-items: center; gap: 5px; }
+.signin-card { width: 300px; gap: 8px; padding: 10px 12px; line-height: 1.45; color: var(--text); }
 /* Settings in glass to match the orb: clear with a faint rainbow edge for Demian, frosted for Roth,
    glossy white for Ophelia, soap-film clear for Oren, milky frosted for Penelope, polished over opal for Edith, a soft glow for Ephedra.
    Its text is the refresh wheel's gray. */
@@ -1855,7 +1920,7 @@ button.now-playing-app:focus-visible { outline: 2px solid var(--accent); outline
 }
 .focus-field:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
 
-/* The optional "Why?" after a correction, right under the cursor. */
+/* The optional "Why?" after a correction, with its Dismiss under the cursor. */
 .why-prompt {
   position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
   border-radius: 10px; border: 1px solid var(--border); background: var(--bg); box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
@@ -1967,10 +2032,26 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
 
 /* A keyboard shortcut, as plain light text (no badge). */
 .kbd { font: 11px/1 -apple-system, "Segoe UI", system-ui, sans-serif; letter-spacing: 0.02em; color: color-mix(in srgb, var(--muted) 60%, transparent); }
+/* An outlined shortcut: a square for one key or symbol (␣ for Space), as tall for a word (Tab). */
+.kbd.outlined {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-width: 14px; height: 14px; padding: 0 2px; vertical-align: middle;
+  border: 1px solid color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 3px; font-size: 9px;
+}
+/* ␣ rests on the baseline, so it's lifted to the middle of its square. */
+.kbd.outlined.space { padding-bottom: 4px; }
 /* Add a task's shortcut sits inside the bar, at the right, until you type. */
 .add-task { position: relative; }
 .add-task input { padding-right: 44px; }
 .add-task > .kbd { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+/* A suggested first message, where the placeholder goes (at the textarea's padding and indent), with
+   an outlined Tab right after it, which sends it. */
+.composer-suggest {
+  position: absolute; top: 3px; left: 3px; right: 0; display: flex; align-items: center; gap: 6px; height: calc(12px * 1.45);
+  font-size: 12px; line-height: 1.45; white-space: nowrap; overflow: hidden; pointer-events: none;
+  color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+.composer-suggest .kbd { flex: none; }
 /* A collapsible Settings row (What Demian has learned), closed at first. */
 .setting-toggle { all: unset; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
 .setting-toggle .setting-label { display: flex; align-items: center; gap: 6px; }
@@ -2042,6 +2123,45 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
 .detail-tab { color: color-mix(in srgb, var(--muted) 65%, var(--bg)); }
 .detail-tab:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .detail-tab.on { color: color-mix(in srgb, var(--text) 62%, var(--bg)); background: color-mix(in srgb, var(--text) 11%, transparent); }
+/* Backlog and Insights have no box when open or hovered: the icon glows instead, a soft swirl behind
+   it in its own shape, of two shades of one grayed blue, turning slowly. Still where motion is reduced. */
+@property --swirl { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.detail-tab.soft {
+  isolation: isolate;
+  --glow-deep: color-mix(in oklab, color-mix(in oklab, var(--accent) 28%, var(--muted)) 70%, transparent);
+  --glow-pale: color-mix(in oklab, color-mix(in oklab, var(--accent) 28%, var(--muted)) 35%, transparent);
+}
+.detail-tab.soft:hover, .detail-tab.soft.on { background: none; color: color-mix(in srgb, var(--text) 62%, var(--bg)); }
+.detail-tab.soft > svg { position: relative; z-index: 1; }
+.detail-tab.soft::before, .detail-tab.soft::after {
+  content: ""; position: absolute; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s;
+}
+.detail-tab.soft::before {
+  inset: 4px; border-radius: 8px; filter: blur(6px);
+  background: conic-gradient(from var(--swirl), var(--glow-deep), var(--glow-pale), var(--glow-deep), var(--glow-pale), var(--glow-deep));
+}
+.detail-tab.soft::after {
+  inset: 6px; border-radius: 50%; filter: blur(5px);
+  background: radial-gradient(circle at 30% 35%, var(--glow-pale), transparent 55%), radial-gradient(circle at 70% 65%, var(--glow-deep), transparent 55%);
+}
+/* The circle's glow is round; the triangle's is a blurred triangle, its turning light centered low in it. */
+.detail-tab.soft.circle::before { border-radius: 50%; }
+.detail-tab.soft.triangle::before {
+  inset: -4px; border-radius: 0;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 42'%3E%3Cfilter id='b' x='-1' y='-1' width='3' height='3'%3E%3CfeGaussianBlur stdDeviation='3'/%3E%3C/filter%3E%3Cpath d='M21 3.8L36.5 31.2H5.5Z' filter='url(%23b)'/%3E%3C/svg%3E") center / 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 42'%3E%3Cfilter id='b' x='-1' y='-1' width='3' height='3'%3E%3CfeGaussianBlur stdDeviation='3'/%3E%3C/filter%3E%3Cpath d='M21 3.8L36.5 31.2H5.5Z' filter='url(%23b)'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+.detail-tab.soft.triangle::after { inset: 10px 9px 8px; }
+.detail-tab.soft:is(:hover, .on)::before { opacity: 1; animation: glow-swirl 7s linear infinite; }
+.detail-tab.soft:is(:hover, .on)::after { opacity: 1; animation: glow-turn 5s linear infinite reverse; }
+/* Hovered while closed, at half strength: half the glow, the icon's gray halfway to the open one's. */
+.detail-tab.soft:hover:not(.on) { color: color-mix(in srgb, color-mix(in srgb, var(--muted) 65%, var(--bg)) 50%, color-mix(in srgb, var(--text) 62%, var(--bg))); }
+.detail-tab.soft:hover:not(.on)::before, .detail-tab.soft:hover:not(.on)::after { opacity: 0.5; }
+@keyframes glow-swirl { to { --swirl: 360deg; } }
+@keyframes glow-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .detail-tab.soft:is(:hover, .on)::before, .detail-tab.soft:is(:hover, .on)::after { animation: none; } }
+/* Across the rail's whole width, between the areas and Backlog and Insights. */
+.detail-rail-line { align-self: stretch; height: 0; margin: 4px 0; border: none; border-top: 1px solid var(--border); }
 .detail-panel {
   display: flex; min-height: 0; overflow: hidden; margin-top: 16px;
   background: var(--surface); border: 1px solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0;
@@ -2059,6 +2179,182 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
 .epics-split { grid-template-columns: minmax(0, min(480px, 50%)) minmax(0, 1fr); }
 .epics-split .epic-issues-pane > .column-header.epic-issues-head { height: auto; min-height: 26px; align-items: flex-start; }
 .epics-project { color: var(--muted); }
+/* Backlog and Insights: a list of cards on the left, as Epics' (its tools under the heading, the box to
+   add one under them), and the open one's details on the right. */
+.backlog-split { grid-template-columns: minmax(0, min(480px, 50%)) minmax(0, 1fr); }
+.backlog-head { height: auto; min-height: 26px; }
+.backlog-tools { display: flex; align-items: center; gap: 6px; }
+/* The filters by product area and each answer, on their own row under the search. */
+.backlog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* An area's search box, with S in it while it's empty (see SearchBox). */
+.search-box { position: relative; display: flex; flex: 1; min-width: 80px; }
+.search-box > .backlog-search { flex: 1; width: 100%; }
+.search-box > .kbd { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.backlog-search { flex: 1; min-width: 80px; height: 22px; padding: 0 9px; font-size: 11.5px; border-radius: 999px; }
+/* A card, on one line: its title, its status and insights, and its score at the right. */
+.backlog-card { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; text-align: left; cursor: pointer; }
+.backlog-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.backlog-card > .hover-tip-anchor { display: inline-flex; flex: none; }
+.backlog-card-title { flex: 1 1 auto; min-width: 0; margin-right: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.backlog-card > .backlog-status { flex: none; font-size: 11px; }
+.backlog-card.closed .backlog-card-title { color: var(--muted); }
+.backlog-card-count { display: inline-flex; align-items: center; gap: 3px; flex: none; font-variant-numeric: tabular-nums; }
+.bubble-icon { flex: none; }
+.bubble-icon path { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+.backlog-score { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.backlog-card-needs { display: inline-flex; align-items: center; }
+.backlog-score.partial { color: var(--muted); }
+.backlog-status { white-space: nowrap; }
+.plan-status.later { color: var(--amber); background: var(--amber-bg); }
+/* Insights: one pane of cards in rows, as many across as fit, the heading, its tools and the box to
+   add one kept at the top as it scrolls. */
+.insights-area { flex: 1; gap: 12px; }
+.insights-top { position: sticky; top: -16px; z-index: 3; display: flex; flex-direction: column; gap: 10px; margin: -16px -18px 0; padding: 16px 18px 10px; background: var(--surface); }
+.insights-top .backlog-head { flex-wrap: wrap; gap: 6px 12px; }
+.insights-top .backlog-tools { flex: 0 1 480px; margin-left: auto; }
+/* Add, a button the height of the search with N after it, opening the window that adds insights. */
+/* Solid: the text's color, its words and N in the surface's. */
+.insights-add-button { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 5px 0 9px; border: 1px solid var(--text); border-radius: 6px; background: var(--text); color: var(--surface); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; }
+.insights-add-button:hover { opacity: 0.88; }
+.insights-add-button > .kbd.outlined { color: color-mix(in srgb, var(--surface) 75%, transparent); border-color: color-mix(in srgb, var(--surface) 50%, transparent); }
+/* The window that adds insights: Process a document or One insight, then a link box and a note, or the fields. */
+.add-insights { width: min(560px, 100%); }
+.add-insights-head { align-items: center; gap: 12px; height: auto; }
+.add-insights-head h2 { margin-right: auto; }
+.add-insights-body { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.add-insights-fields { display: grid; }
+.add-insights-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 12.5px; }
+textarea.add-insights-input { resize: vertical; line-height: 1.45; }
+.add-insights-fields .backlog-label { align-self: start; padding-top: 4px; }
+.add-insights-fields .backlog-choice { flex-wrap: wrap; align-items: center; gap: 4px; }
+.add-insights-fields .link-picker { flex-basis: 100%; }
+.add-insights-note { margin: 0; line-height: 1.45; }
+.capture-key { font-size: 11px; user-select: all; overflow-wrap: anywhere; }
+/* Suggest topic and area: plain gray text the size of the buttons beside it, lit on hover. */
+.add-insights-suggest { margin-right: auto; color: var(--muted); font-size: 12px; }
+.add-insights-suggest:hover:not(:disabled) { color: var(--text); }
+.add-insights-suggest:disabled { opacity: 0.6; }
+.insight-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-items: stretch; }
+/* A card: its topic, product area and what it supports in labeled rows, its words, then its link under
+   a rule; × at its corner on hover. */
+.insight-tile { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 12px; transition: border-color 0.4s, box-shadow 0.4s; }
+.insight-tile.marked { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+/* Remove, at the foot's right, shown while the card is hovered; its outline keeps it a button. */
+.insight-tile-remove { flex: none; margin: -3px 0; padding: 1px 7px; font-size: 11px; color: var(--muted); opacity: 0; transition: opacity 0.15s; }
+.insight-tile-remove:hover { color: var(--text); }
+.insight-tile:hover .insight-tile-remove, .insight-tile-remove:focus-visible { opacity: 1; }
+/* A choice shown as its badge, which opens the menu (an opportunity's status): no
+   pill around it, and its chevron only while it's pointed at. */
+.badge-pick .filter-select, .badge-pick .filter-select:hover, .badge-pick .filter-select.open { height: auto; padding: 0; gap: 3px; border-color: transparent; background: none; box-shadow: none; }
+.badge-pick .filter-chevron { display: none; }
+.insight-tile-text { font-size: 12.5px; line-height: 1.45; }
+span.insight-tile-text { display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+/* Its foot: its link at the right (see SiteLink), under a line across the whole card. */
+.insight-tile-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin: auto -12px -10px; padding: 7px 12px; border-top: 1px solid var(--border); color: var(--muted); }
+.insight-tile-foot > .insight-tile-link { flex: 1; }
+.insight-tile-foot > .site-link { min-width: 0; }
+.insight-tile-foot .site-link-name { overflow: hidden; text-overflow: ellipsis; }
+.site-link { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; text-decoration: none; }
+.site-link:hover { color: var(--text); text-decoration: none; }
+.site-link-name { white-space: nowrap; }
+/* The site's mark at the letters' height, a pixel up, centered on the name's capitals rather than its line. */
+.site-link > .link-chip-icon { width: 12px; height: 12px; transform: translateY(-1px); }
+/* The opportunities it supports, as badges that open them; × on hover unlinks one. */
+.insight-tile-fields { position: relative; display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 4px 10px; }
+.insight-tile-fields .backlog-choice { align-items: center; gap: 4px; }
+.insight-opps { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.insight-opp { display: inline-flex; align-items: center; gap: 2px; cursor: pointer; max-width: 100%; min-width: 0; color: var(--text); }
+.insight-opps > .insight-opp { flex: 0 1 auto; }
+/* "+N" after the first opportunity: on hover (or focus) a panel of them all opens under the rows, as wide
+   as the card less a margin, over what's below. Its top edge reaches up to the row so the pointer can
+   move into it without it closing. */
+.insight-opp-more { flex: none; display: inline-flex; outline: none; }
+.insight-opp-count { color: var(--text); cursor: default; }
+.insight-opp-more:focus-visible .insight-opp-count { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
+.insight-opp-all { display: none; position: absolute; z-index: 5; top: calc(100% + 6px); left: -6px; right: -6px; flex-wrap: wrap; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
+.insight-opp-all::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
+.insight-opp-more:hover .insight-opp-all, .insight-opp-more:focus-within .insight-opp-all { display: flex; }
+.insight-opp-title { display: block; max-width: 100%; min-width: 0; padding: 0; border: none; background: none; text-align: left; font: inherit; font-size: 11px; line-height: 16px; color: inherit; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.insight-opp > .insight-opp-unlink { display: none; width: 12px; height: 16px; margin-right: -3px; padding: 0; line-height: 0; }
+.insight-opp:hover .insight-opp-unlink, .insight-opp-unlink:focus-visible { display: inline-flex; align-items: center; justify-content: center; }
+.insight-opp-add { border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); background: none; color: var(--muted); cursor: pointer; }
+.insight-opp-add:hover { color: var(--text); border-color: var(--muted); }
+.insight-opp-add { flex: none; line-height: 14px; }
+/* The + to link another takes no room until the card is pointed at, so the first opportunity gets it. */
+.insight-opp-add.another { display: none; padding: 1px 6px; }
+.insight-tile:hover .insight-opp-add.another, .insight-opp-add.another:focus-visible { display: inline-block; }
+.insight-tile-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text); }
+/* Text changed where it is (see InlineText): no box around it, a faint wash on hover and while it's
+   being changed, in the same type and place either way. */
+.inline-text { display: block; margin: -2px -4px; padding: 2px 4px; border-radius: 4px; cursor: text; white-space: pre-wrap; overflow-wrap: anywhere; transition: background 0.12s; }
+.inline-text:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.inline-text:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.inline-text.empty { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+/* On a card, an empty field and the line to link another opportunity show while it's pointed at (or focused). */
+.insight-tile .inline-text.empty { opacity: 0; transition: opacity 0.15s; }
+.insight-tile:hover .inline-text.empty, .insight-tile:focus-within .inline-text.empty { opacity: 1; }
+textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; border: none; font: inherit; color: inherit; line-height: inherit; resize: none; overflow: hidden; background: color-mix(in srgb, var(--text) 5%, transparent); outline: none; }
+/* The details: a title to edit, its status and a close button, its Jira issues, the choices in a grid
+   of label and badge with the priority score under them, the user problem, the notes, then the
+   insights it's linked to. */
+.backlog-detail { display: flex; flex-direction: column; gap: 12px; }
+.backlog-detail-head { align-items: center; height: auto; }
+.backlog-title-field { flex: 1; min-width: 0; }
+.backlog-title-field > .backlog-label { display: none; }
+.backlog-title-field > input { font-size: 15px; padding: 4px 8px; margin-left: -9px; border-color: transparent; background: transparent; }
+.backlog-title-field > input:hover { border-color: var(--border); }
+.backlog-title-field > input:focus { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); background: var(--surface); }
+.backlog-status-pick { flex: none; }
+.backlog-score-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: -8px 0 0; }
+.backlog-answers { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 6px 14px; }
+.backlog-choice { display: flex; min-width: 0; }
+.backlog-choice .multi-filter-option { gap: 6px; }
+.backlog-choice > .choice-none, .backlog-choice .backlog-score { font-size: 11px; line-height: 18px; }
+.backlog-field { display: flex; flex-direction: column; gap: 3px; }
+.backlog-field input { width: 100%; font-size: 12px; }
+.backlog-problem { font-size: 12.5px; line-height: 1.45; }
+.backlog-label { font-size: 11px; }
+.backlog-hint { margin: -6px 0 0; }
+/* Its sections, each under a folding label as a project's details' are; its notes each outlined with ×
+   to remove it, as Settings lists what Demian has learned, then a box to add one. */
+.backlog-section { display: flex; flex-direction: column; }
+.backlog-section > .fold-label { align-self: flex-start; }
+.backlog-section-label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.backlog-section-body { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.backlog-section .notes-list li { padding: 6px 6px 6px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.backlog-note { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.backlog-note-add { margin: 0; }
+/* An opportunity's supporting insights: tiles of one width, wrapping onto more rows, after a + to link
+   another or write a new one. Each tile its words, then under a line its link as the site it's on (or
+   its source), in small type; × on hover unlinks it. */
+.insight-mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding-top: 2px; }
+.insight-add-tile { display: grid; place-items: center; min-height: 84px; padding: 0; border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 10px; background: none; color: var(--muted); }
+.insight-add-tile:hover, .insight-add-tile.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.plus-icon path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.insight-mini { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.insight-mini:hover { border-color: color-mix(in srgb, var(--text) 20%, var(--border)); }
+.insight-mini-body { flex: 1; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; padding: 8px 10px; border: none; background: none; color: var(--text); text-align: left; font-size: 11.5px; line-height: 1.4; }
+.insight-mini-text { flex: 1; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; }
+.insight-mini-source { display: flex; justify-content: flex-end; padding: 5px 10px 6px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.insight-mini-source .site-link { font-size: 11px; }
+.insight-unlink { opacity: 0; transition: opacity 0.15s; }
+.insight-mini > .insight-unlink { position: absolute; top: 4px; right: 4px; background: var(--surface); }
+.insight-mini:hover > .insight-unlink, .insight-unlink:focus-visible { opacity: 1; }
+/* The user's product areas and topics, as badges: an area outlined, a topic tinted. */
+.choice-badge.area { padding: 0 6px; border: 1px solid var(--border); background: transparent; }
+.choice-badge.topic { color: var(--epic); background: color-mix(in srgb, var(--epic) 12%, transparent); }
+.choice-none { color: var(--muted); }
+.choice-pick.empty .choice-none { color: color-mix(in srgb, var(--muted) 70%, transparent); font-size: 11px; }
+.choice-group { font-size: 11px; }
+/* A box to link something: what matches shows under it, in the flow, so nothing clips it. */
+.link-picker { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.link-picker > input { width: 100%; font-size: 12px; }
+.link-picker-results { display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.link-picker-option { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 8px; border: none; border-radius: 6px; background: none; text-align: left; font-size: 12px; }
+.link-picker-option:hover, .link-picker-option:focus-visible { background: color-mix(in srgb, var(--text) 6%, transparent); outline: none; }
+.link-picker-option.create { color: var(--accent); }
+.link-picker-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.link-picker-none { padding: 5px 8px; }
 .epics-sprint-line { margin: 0; }
 /* A sprint's number beside its choice ("Current sprint 24"), in gray. */
 .segmented-note { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -2119,7 +2415,7 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
 .sprint-person-who { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .sprint-person-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* More points than one person can do in a sprint. */
-.warning-icon { flex: none; color: var(--text); }
+.warning-icon { flex: none; color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .warning-icon path { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 .sprint-person.unassigned .sprint-person-name { color: var(--muted); }
 .sprint-person-none { flex: none; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; border: 1.2px dashed color-mix(in srgb, var(--muted) 70%, transparent); }
@@ -2207,6 +2503,8 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
 .tshirt-icon { flex: none; }
 .tshirt-icon path { fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
 .detail-pane { min-width: 0; min-height: 0; overflow-y: auto; padding: 16px 18px; }
+/* A pane that's also a column keeps the column's room under its last card, to scroll it clear of the fog. */
+.column.detail-pane { padding-bottom: calc(var(--mist-height) + 24px); }
 .detail-pane + .detail-pane { border-left: 1px solid var(--border); }
 /* The Updates area's chat dock: the chat fills it, inline rather than as a window. */
 .chat-dock { padding: 0; display: flex; overflow: hidden; }
@@ -2371,6 +2669,14 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
    two titles line up whatever controls sit on the right of each. */
 .detail-split > .detail-pane > .column-header,
 .detail-split > .detail-pane > .task-list > .group-header:first-child { height: 26px; margin-top: 0; }
+/* All tasks: the pane scrolls, not its list, so the title can stick across the pane's whole width, with
+   a hairline under it once the tasks have scrolled under it (as a chat's title has). It sticks 1px past
+   the pane's edge so that edge cuts it while it's stuck (see useStuck). */
+.all-tasks-pane { overflow-y: auto; }
+.all-tasks-pane > .task-list { flex: none; min-height: auto; overflow: visible; padding-bottom: 0; }
+.detail-split > .all-tasks-pane > .task-list > .group-header:first-child { position: sticky; top: -17px; z-index: 4; height: auto; min-height: 49px; margin: -16px -18px -3px; padding: 16px 18px 6px; background: var(--surface); border-bottom: 1px solid transparent; }
+/* Stuck, it's 1px taller at the top, so its title stays where it was and the tasks don't move. */
+.detail-split > .all-tasks-pane > .task-list > .group-header.stuck { min-height: 50px; margin-bottom: -4px; padding-top: 17px; border-bottom-color: var(--border); }
 
 /* Watched topics, an area of its own laid out like Tasks: the add box and the topics (task cards, see
    CardExtension) on the left, a topic's chat on the right. */
@@ -2692,6 +2998,20 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
    context line at their foot sits as far above the chat's line as below its own. */
 .project-pane.with-chat > .project-detail-pane { padding-bottom: var(--detail-foot-gap); }
 .project-chat-pane { border-top: 1px solid var(--border); }
+/* An inbox message open beside the inbox (see InboxDetail): what they asked as its title, then who
+   sent it, where and when, right over the message itself, then its actions (gray until pointed at,
+   when they take their link color). Its chat takes the rest of the column: the message is as tall as it
+   needs, up to half the column, past which it scrolls. */
+.project-pane.inbox-pane.with-chat { grid-template-rows: fit-content(50%) minmax(0, 1fr); }
+.inbox-head { height: auto; }
+.inbox-head-title { line-height: 1.4; overflow-wrap: anywhere; }
+.inbox-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.inbox-meta .source { font-size: 11px; }
+.inbox-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.inbox-actions .link-button:not(.error) { color: var(--muted); }
+.inbox-actions .link-button:not(.error):is(:hover, :focus-visible):not(:disabled) { color: var(--accent); }
+.inbox-body { display: flex; flex-direction: column; gap: 6px; }
+.inbox-message { margin: 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The project's name, then its Chat button: a rounded outline, no fill, darker while the chat is open. */
 .detail-title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .detail-title-line h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2896,3 +3216,45 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .project-pane.with-chat > .detail-pane.epic-issues-pane { padding-bottom: 16px; }
 /* Like the badges, the path's marks stay gray in the details beside the list until you hover them. */
 .project-detail-pane:not(:hover) :is(.path-steps, .path-tracks) { --green: var(--muted); --accent: var(--muted); --red: var(--muted); --red-bg: var(--grey-bg); }
+
+/* Dashboard: a section for each group of numbers, a card for each number, as many across as fit. A
+   card: its name, last week's value large, its change from the week before, then its weeks as a thin
+   line over a faint fill, its highest and lowest week labeled at the line's right, and its first and
+   last week and average under it. */
+.dashboard-area { flex: 1; gap: 14px; }
+/* The title stays put over the cards, with a hairline under it once they've scrolled under it (as the chat's title has). */
+/* Its title lines up with the chat's beside it: the chat's padding and height, its subtitle's size, and the rule at the same height. */
+.dashboard-area > .column-header.dash-head { position: sticky; top: -16px; z-index: 4; height: auto; min-height: 43px; margin: -16px -18px 0; padding: 12px 18px 10px; background: var(--surface); border-bottom: 1px solid transparent; }
+.dash-head .dash-note { font-size: 13px; }
+/* The same height with or without a close button (a chart's chat has one), so the two rules meet. */
+.dashboard-split .chat-modal-head { min-height: 42px; }
+.dashboard-area > .column-header.dash-head.scrolled { border-bottom-color: var(--border); }
+.dash-section { display: flex; flex-direction: column; gap: 8px; }
+.dash-section-title { margin: 4px 0 0; font-weight: 500; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.dash-card { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px 8px; }
+.dashboard-split { grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); }
+.dash-card-head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.dash-chat { margin-top: -1px; }
+.dash-label { min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.dash-open { flex: none; margin-left: auto; color: var(--muted); opacity: 0; transition: opacity 0.15s; }
+.dash-card:hover .dash-open, .dash-open:focus-visible { opacity: 1; }
+.dash-value { font-size: 22px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.dash-change { font-variant-numeric: tabular-nums; }
+.dash-change .good { color: var(--green); }
+.dash-change .bad { color: var(--red); }
+.dash-plot { position: relative; height: 64px; margin-top: 8px; cursor: crosshair; outline: none; border-radius: 4px; }
+.dash-plot.empty { cursor: default; }
+.dash-plot:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+.dash-lines { position: absolute; left: 0; right: 40px; top: 6px; bottom: 6px; }
+.dash-lines svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.dash-grid-line { fill: none; stroke: color-mix(in srgb, var(--muted) 30%, transparent); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.dash-fill { fill: color-mix(in srgb, var(--accent) 9%, transparent); stroke: none; }
+.dash-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.dash-dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); transform: translate(-50%, -50%); pointer-events: none; }
+.dash-scale { position: absolute; left: calc(100% + 6px); transform: translateY(-50%); font-size: 9.5px; line-height: 1; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.dash-cross { position: absolute; top: -6px; bottom: -6px; width: 1px; background: color-mix(in srgb, var(--muted) 50%, transparent); pointer-events: none; }
+.dash-tip { position: absolute; bottom: calc(100% + 14px); top: auto; pointer-events: none; white-space: nowrap; }
+.dash-axis { display: flex; justify-content: space-between; gap: 8px; margin-right: 40px; padding-top: 4px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dash-axis > span { flex: none; white-space: nowrap; }
+.dash-axis > span:nth-child(2) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

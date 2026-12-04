@@ -26,6 +26,26 @@ export const WRITING_RULES = [
 ];
 
 /**
+ * The user's standing choice for chat replies and message drafts: strict ASD-STE100 Simplified
+ * Technical English. It decides the wording over every other writing rule and lesson; those still
+ * decide what to say.
+ */
+export function steRule(what: string): string {
+  return [
+    `Write ${what} in strict ASD-STE100 Simplified Technical English (STE).`,
+    "STE decides the wording over every other writing rule, example and lesson you're given: follow those for what to say, and STE for how to say it.",
+    'Words: use only words the STE dictionary approves, only in their approved meaning and part of speech ("start", not "commence" or "kick off"; "use", not "utilize"; "make sure", not "ensure"; "tell", not "inform"; "before", not "prior to").',
+    "Technical names and technical verbs from the work are allowed: the names of people, products, features, channels, tickets, tools and code.",
+    "Use one word for one thing, every time. No idioms, slang, phrasal verbs or abbreviations the reader may not know. Use American English spelling.",
+    'Verbs: use only the infinitive, the imperative, the simple present, the simple past and the simple future. Use a past participle only as an adjective, never after "have" or "be" to make a tense. Use the -ing form only in a technical name. Use the active voice. Say an action with its verb, not a noun made from it ("examine the log", not "do an examination of the log"). No contractions: "do not", not "don\'t".',
+    "Noun clusters: no more than three words.",
+    'Sentences: one topic in each sentence. Give an instruction or a request in the imperative, in no more than 20 words; a description in no more than 25. Keep the articles ("the", "a") and connecting words: do not remove words to make a sentence shorter. No semicolons: write two sentences. Where the format shows lists, put complex text in a vertical list.',
+    "Paragraphs: one topic in each paragraph, said in its first sentence, and no more than six sentences.",
+    "Text you quote from someone else, and the [orb] lines and blocks Orb reads, stay exactly as they are.",
+  ].join(" ");
+}
+
+/**
  * How long a task's title is. Titles are a label to recognize the task by in a list, not its
  * explanation: the explanation goes in the description.
  */
@@ -56,9 +76,9 @@ export const TASK_RULES = [
 
 /** The base lessons for a kind of prompt, as a section to add to it. */
 export function baseSection(kind: "plan" | "tasks"): string {
-  const rules = kind === "plan" ? [...PLAN_RULES, ...WRITING_RULES] : TASK_RULES;
+  const rules = kind === "plan" ? [...PLAN_RULES, ...WRITING_RULES, steRule("the words of any message you draft for the user to send")] : TASK_RULES;
   const what = kind === "plan" ? "plans and the messages in them" : "the task list";
-  return `\nHow to get ${what} right (the user's own lessons below win where they differ):\n${rules.map((r) => `- ${r}`).join("\n")}\n`;
+  return `\nHow to get ${what} right (the user's own lessons below win where they differ, except on STE):\n${rules.map((r) => `- ${r}`).join("\n")}\n`;
 }
 
 /**

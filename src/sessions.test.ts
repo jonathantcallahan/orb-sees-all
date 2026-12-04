@@ -175,6 +175,26 @@ describe("revised plans", () => {
     expect(currentPlan(lines, [])).toEqual({ plan: null, lines });
   });
 
+  it("takes the states a restated plan marks its steps with out of their titles", () => {
+    expect(parsePlan("1. Gather pain points — done\n2. [Me] Review scope with Shu — waiting\n3. Add the scope section (not started)\n4. Sign off - Legal")).toEqual([
+      { title: "Gather pain points", by: "claude" },
+      { title: "Review scope with Shu", by: "you" },
+      { title: "Add the scope section", by: "claude" },
+      { title: "Sign off - Legal", by: "claude" },
+    ]);
+  });
+
+  it("counts the states a restatement marks, so a fresh plan with its finished steps marked isn't out of order", async () => {
+    const { stepsNow, looksOutOfSync } = await import("./sessions");
+    const lines = ["[orb] step 1 started", "[orb] step 1 done", "[orb] plan", "[orb] step 3 started", "[orb] step 3 done", "[orb] step 4 waiting: review the scope with Shu"];
+    const body = "1. Gather pain points — done\n2. Summarize the plan and gaps — done\n3. Draft the scope and gates\n4. [Me] Review scope with Shu — waiting\n5. Add the scope section";
+
+    const now = stepsNow(lines, [{ header: "[orb] plan", body }], undefined, [{ title: "Analyze docs usage", by: "claude" }]);
+
+    expect(now.steps).toEqual({ 1: { state: "done" }, 2: { state: "done" }, 3: { state: "done" }, 4: { state: "waiting", note: "review the scope with Shu" } });
+    expect(looksOutOfSync(now.plan!.map((_, i) => now.steps[i + 1]))).toBe(false);
+  });
+
   it("hides plan blocks from the chat and isn't mistaken for a message to send", () => {
     expect(readableReply("Updated the plan.\n[orb] plan\n1. Draft\n[orb] end")).toBe("Updated the plan.");
     expect(parseSends([{ header: "[orb] plan", body: "1. Draft" }])).toEqual([]);
@@ -190,6 +210,20 @@ describe("blocked steps", () => {
 });
 
 describe("re-checked steps", () => {
+  it("ask the session to restate them once for each thing you've said, not again for its answer", async () => {
+    const { askToRestate } = await import("./sessions");
+
+    const asked = { alignAsked: "A\nB", alignAskedHeard: 2 };
+
+    expect([
+      askToRestate("A\nB\nC", "A\nB", undefined, 2),
+      askToRestate("B\nC", "A\nB\nC", asked, 2),
+      askToRestate("B\nC", "A\nB\nC", asked, 3),
+      askToRestate("A\nB", "X", { alignAsked: "A\nB", alignAskedHeard: 1 }, 3),
+      askToRestate("A\nB", "A\nB", undefined, 3),
+    ]).toEqual([true, false, true, false, false]);
+  });
+
   it("spots a later step moving while an earlier one isn't done", async () => {
     const { looksOutOfSync } = await import("./sessions");
     expect(looksOutOfSync([{ state: "done" }, { state: "waiting" }, { state: "started" }])).toBe(true);
@@ -352,6 +386,52 @@ describe("docs handed to Orb", () => {
     const [doc] = parseSends([{ header: "[orb] doc: Launch Test Plan", body: "# Test plan\n- Install the build\n- Check the filter" }]);
     expect(doc).toMatchObject({ kind: "doc", to: "Launch Test Plan", text: "# Test plan\n- Install the build\n- Check the filter" });
     expect(doc.step).toBeUndefined();
+  });
+});
+
+describe("doc edits handed to Orb", () => {
+  const body = "doc: https://docs.google.com/document/d/abcdefghijkl/edit\n\nReplace: Ships in Q3\nWith: Ships in Q4";
+
+  it("reads an edit block as edits to suggest for its step", () => {
+    const [edit] = parseSends([{ header: "[orb] edit step 2: Launch plan", body }]);
+
+    expect(edit).toMatchObject({ kind: "edit", step: 2, to: "Launch plan", text: body });
+  });
+
+  it("hides the edit block from the chat", () => {
+    expect(readableReply(`Here are the changes.\n[orb] edit: Launch plan\n${body}\n[orb] end`)).toBe("Here are the changes.");
+  });
+
+  it("can't suggest edits that don't name their doc", async () => {
+    const { sendProblem } = await import("./sessions");
+
+    expect(sendProblem({ kind: "edit", to: "Launch plan", text: "Replace: a\nWith: b" })).toMatch(/doc: line/);
+  });
+
+  it("tells every session how to hand edits over, and not to say editing is off", async () => {
+    const { SESSION_DISPLAY } = await import("./claude");
+
+    expect(SESSION_DISPLAY).toMatch(/never tell me editing docs is turned off[^"]*\[orb\] edit step N: <the doc's title>`/);
+  });
+
+  it("keeps edits to two docs for the same step apart", async () => {
+    const { unsentMessages } = await import("./sessions");
+    const sends = parseSends([
+      { header: "[orb] edit step 10: Bundles TDD", body: "doc: https://docs.google.com/document/d/bundles-doc-id/edit\nDelete: a" },
+      { header: "[orb] edit step 10: Upgrades TDD", body: "doc: https://docs.google.com/document/d/upgrades-doc-id/edit\nDelete: b" },
+    ]);
+
+    expect(unsentMessages(sends, { startedAt: 0 }).map((s) => s.to)).toEqual(["Bundles TDD", "Upgrades TDD"]);
+  });
+
+  it("keeps a new doc and edits to a doc of the same title apart", async () => {
+    const { unsentMessages } = await import("./sessions");
+    const sends = parseSends([
+      { header: "[orb] doc: Launch plan", body: "# Launch plan" },
+      { header: "[orb] edit: Launch plan", body },
+    ]);
+
+    expect(unsentMessages(sends, { startedAt: 0 }).map((s) => s.kind)).toEqual(["doc", "edit"]);
   });
 });
 

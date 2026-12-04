@@ -1,21 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { openPlayer, songClock, useNowPlaying, type MediaAction, type NowPlaying } from "../nowPlaying";
-
-/** Previous, play, pause and next, drawn small in the text's color. */
-const ICONS: Record<"previous" | "play" | "pause" | "next", ReactNode> = {
-  previous: <path d="M2.2 2.2h1.7v7.6H2.2zM10.2 2.3v7.4L4.6 6z" />,
-  play: <path d="M3.4 1.9v8.2L10.2 6z" />,
-  pause: <path d="M2.9 2.2h2.2v7.6H2.9zM6.9 2.2h2.2v7.6H6.9z" />,
-  next: <path d="M9.8 2.2H8.1v7.6h1.7zM1.8 2.3v7.4L7.4 6z" />,
-};
-
-function Icon({ name }: { name: keyof typeof ICONS }) {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden>
-      {ICONS[name]}
-    </svg>
-  );
-}
+import { MediaIcon as Icon } from "./common";
 
 /**
  * The player's mark, drawn in the text's color: TIDAL's four diamonds, Spotify's circle and waves,

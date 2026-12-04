@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as db from "../db";
 import { askLessOften, loadWhyLevel, loadWhyRates, saveWhyRates, WHY_EVENT, WHY_EVERY_MAX, WHY_LEVELS, type WhyRequest } from "../feedback";
@@ -8,14 +8,13 @@ import { Kbd } from "./common";
 /** How long the prompt waits for a reason before fading, unless you start typing. */
 const LINGER_MS = 8000;
 const WIDTH = 280;
-/** Between the cursor and the prompt's edge, so the prompt sits right under it. */
-const GAP = 4;
-/** About the prompt's height, to tell whether it fits below the cursor. */
-const HEIGHT = 96;
+/** The least room between the prompt and the window's edge. */
+const MARGIN = 8;
 
 /**
- * The optional "Why?" after a correction (recordCorrection): a one-line field right under the
- * cursor, focused so you can start typing (unless you've moved on to typing somewhere else). Enter
+ * The optional "Why?" after a correction (recordCorrection): a one-line field, focused so you can
+ * start typing (unless you've moved on to typing somewhere else), placed with its Dismiss right under
+ * the cursor so a second click there leaves it. Enter
  * saves the reason with the correction; Dismiss (Space), Esc, clicking away or waiting leaves it, and
  * the reason is inferred later instead. Ask less often (L) halves how often it asks about this kind of
  * change. Space and L act only while the field is empty, since a reason can hold them (see whyKey).
@@ -35,6 +34,10 @@ export function WhyPrompt() {
   const ended = useRef(false);
   // What had focus before the field took it, to hand it back when the prompt is closed from the keyboard.
   const returnTo = useRef<HTMLElement | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
+  // Where the prompt goes, measured once it's laid out (hidden until then) so Dismiss lands under the cursor.
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
 
   useEffect(() => {
     const track = (e: PointerEvent) => (pointer.current = { x: e.clientX, y: e.clientY });
@@ -44,6 +47,7 @@ export function WhyPrompt() {
       ended.current = false;
       setText("");
       setLeaving(false);
+      setAt(null);
       setAsk({ ...detail, ...pointer.current });
     };
     window.addEventListener("pointerdown", track, true);
@@ -87,10 +91,18 @@ export function WhyPrompt() {
     return () => window.clearTimeout(later);
   }, [ask?.id]);
 
+  useLayoutEffect(() => {
+    if (!ask || !form.current || !dismiss.current) return;
+    const box = form.current.getBoundingClientRect();
+    const button = dismiss.current.getBoundingClientRect();
+    const clamp = (v: number, size: number, room: number) => Math.max(MARGIN, Math.min(v, room - size - MARGIN));
+    setAt({
+      left: clamp(ask.x - (button.left + button.width / 2 - box.left), box.width, window.innerWidth),
+      top: clamp(ask.y - (button.top + button.height / 2 - box.top), box.height, window.innerHeight),
+    });
+  }, [ask]);
+
   if (!ask) return null;
-  const left = Math.max(8, Math.min(ask.x - WIDTH / 2, window.innerWidth - WIDTH - 8));
-  // Centered under the cursor, or over it when there's no room below.
-  const below = ask.y + GAP + HEIGHT < window.innerHeight;
   // Closed before the reason is written, so a blur while it's saving can't save it twice.
   const save = async (restore = false) => {
     if (ended.current) return;
@@ -126,8 +138,9 @@ export function WhyPrompt() {
   };
   return createPortal(
     <form
+      ref={form}
       className={`why-prompt${leaving ? " leaving" : ""}`}
-      style={{ left, width: WIDTH, ...(below ? { top: ask.y + GAP } : { bottom: window.innerHeight - ask.y + GAP }) }}
+      style={{ left: at?.left ?? 0, top: at?.top ?? 0, width: WIDTH, visibility: at ? undefined : "hidden" }}
       onSubmit={(e) => {
         e.preventDefault();
         save(true);
@@ -146,11 +159,11 @@ export function WhyPrompt() {
       <div className="why-actions">
         {!atLeast && (
           <button type="button" className="cta-ghost" aria-keyshortcuts={shortcuts ? "L" : undefined} onMouseDown={press(() => lessOften())}>
-            Ask less often{shortcuts && <Kbd keys="L" />}
+            Ask less often{shortcuts && <Kbd keys="L" outlined />}
           </button>
         )}
-        <button type="button" className="cta-ghost" aria-keyshortcuts={shortcuts ? "Space" : undefined} onMouseDown={press(() => close())}>
-          Dismiss{shortcuts && <Kbd keys="Space" />}
+        <button ref={dismiss} type="button" className="cta-ghost" aria-keyshortcuts={shortcuts ? "Space" : undefined} onMouseDown={press(() => close())}>
+          Dismiss{shortcuts && <Kbd keys="␣" outlined />}
         </button>
       </div>
     </form>,

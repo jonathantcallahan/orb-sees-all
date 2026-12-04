@@ -10,12 +10,15 @@ import { SessionChat, type SessionAsk } from "./TaskCard";
 
 /**
  * A chat about something that isn't a task, in the same window as a task's: the first time it opens,
- * a session starts from `prompt`; later it reopens that conversation. Messages the session hands
- * over to send show in the chat to review and send.
+ * a session starts from `prompt`; later it reopens that conversation. Given `suggest`, it waits for
+ * your first message instead, suggesting that one (Tab sends it), and starts from it. Messages
+ * the session hands over to send show in the chat to review and send.
  */
 function TopicChat({
   id,
   prompt,
+  suggest,
+  bare,
   title,
   ask,
   onSent,
@@ -23,14 +26,20 @@ function TopicChat({
   onClose,
 }: {
   id: string;
-  prompt: () => string;
+  prompt: (firstMessage?: string) => string;
+  /** Wait for your first message, suggesting this one. */
+  suggest?: string;
+  /** No header (title, close or line), for a chat that sits right under what it's about. */
+  bare?: boolean;
   title: string;
-  ask: SessionAsk;
+  /** What the chat is about, in a box at its top; null for none (the inbox's, under the message itself). */
+  ask: SessionAsk | null;
   /** A handed-over message was sent. */
   onSent?: () => void;
   /** The session wrote a new "[orb] plan" block: its lines. */
   onPlan?: (lines: string[]) => void;
-  onClose: () => void;
+  /** Closes the chat; none for one that stays put (the inbox's). */
+  onClose?: () => void;
 }) {
   const [link, setLink] = useState<SessionLink | undefined>();
   const reload = useCallback(() => {
@@ -38,10 +47,12 @@ function TopicChat({
   }, [id]);
   useEffect(() => {
     (async () => {
-      if (!(await db.getSessionLinks())[id]) await startChatSession(id, prompt(), reload);
+      if (!suggest && !(await db.getSessionLinks())[id]) await startChatSession(id, prompt(), reload);
       reload();
     })();
   }, [id]);
+  // Waiting for your first message: none sent yet, so sending one starts the session.
+  const waiting = !!suggest && !link;
   const progress = useSessionProgress(id, link, reload);
   const working = useJobStatus(`session:${id}`);
   const sentCount = link?.sentKeys?.length ?? 0;
@@ -60,7 +71,10 @@ function TopicChat({
       messages={progress?.messages ?? []}
       working={working ?? (link && !link.sessionId ? "Reading the source" : undefined)}
       toSend={progress ? unsentMessages(progress.sends, link) : []}
-      canReply={!!link?.sessionId}
+      canReply={suggest ? true : !!link?.sessionId}
+      complete={waiting ? suggest : undefined}
+      bare={bare}
+      onSend={waiting ? (message) => startChatSession(id, prompt(message), reload).then(reload, reload) : undefined}
       plain
       onClose={onClose}
       onChange={reload}
@@ -106,23 +120,28 @@ export function WatchChat({
   );
 }
 
+/** What the reply chat suggests saying first, which Tab sends. */
+export const DRAFT_SUGGESTION = "Draft a response";
+
 /**
- * An inbox item's Draft response: a session reads the message, drafts a reply in your voice and
- * refines it with you. A Slack reply comes back to review and send from the chat, after which the
- * item is marked handled; an email reply stays in the chat to copy.
+ * An inbox item's chat, open under the message: it waits for your first message, suggesting Draft a
+ * response, then a session reads the message and does what you asked, such as draft a reply in your
+ * voice and refine it with you. A Slack reply comes back to review and send from the chat, after
+ * which the item is marked handled; an email reply stays in the chat to copy.
  */
-export function ReplyChat({ reply, onClose, onSent }: { reply: ReplyTopic; onClose: () => void; onSent: () => void }) {
+export function ReplyChat({ reply, onSent }: { reply: ReplyTopic; onSent: () => void }) {
   return (
     <TopicChat
       id={reply.id}
-      prompt={() => replyPrompt(reply)}
+      prompt={(firstMessage) => replyPrompt(reply, firstMessage ?? DRAFT_SUGGESTION)}
+      suggest={DRAFT_SUGGESTION}
+      bare
       title="Reply chat"
-      ask={{ step: null, title: `Reply to ${reply.from}${reply.where ? ` in ${reply.where}` : ""}`, note: reply.summary }}
+      ask={null}
       onSent={async () => {
         await setTaskState(reply.id, { status: "done" });
         onSent();
       }}
-      onClose={onClose}
     />
   );
 }

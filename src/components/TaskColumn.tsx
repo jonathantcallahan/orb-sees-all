@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TallyMarks } from "./TallyMarks";
 import { doneToday } from "../tally";
 import { TaskChatDockProvider, type TaskChatDock } from "./chatDock";
-import { isWindows, MOD } from "../platform";
+import { appKey } from "../appKeys";
+import { isWindows } from "../platform";
 import { addManualTask, type AdhocStore, type ManualTask, type MergedTask, type Project, type StoredPlan } from "../db";
 import { assessPendingTasks } from "../jobs";
 import type { CalendarDay, ManualAssessment, Priority } from "../schema";
@@ -21,6 +22,8 @@ import { createdAt, sortTasks, type TaskSort } from "../taskDates";
 import { useJobStatus } from "../useAppData";
 import { TaskCard, type CardTask } from "./TaskCard";
 import { DropZone, TaskDragProvider, type DropZoneId, type Flip } from "./taskDrag";
+import { useStuck } from "./useStuck";
+import { rememberFocusTask } from "../focusMode";
 import { setPomodoroTask, usePomodoroActive, usePomodoroTask } from "../pomodoro";
 import { useProjectsOn } from "../features";
 
@@ -78,9 +81,11 @@ function Group({
 }) {
   // Recommended tasks first, keeping the group's order otherwise.
   const tasks = keepOrder ? unsorted : [...unsorted].sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended));
+  // Heading a pane of its own, the title sticks over the tasks (see .all-tasks-pane).
+  const [head, stuck] = useStuck<HTMLDivElement>();
   return (
     <>
-      <div className="group-header">
+      <div ref={head} className={`group-header${stuck ? " stuck" : ""}`}>
         <div className="group-title">
           <h4 className="section-title">{title}</h4>
           {titleControls}
@@ -223,15 +228,17 @@ export function TaskColumn({
 }) {
   const [draft, setDraft] = useState("");
   const withProjects = useProjectsOn();
-  // ⌘N (Ctrl+N on Windows) jumps to Add a task from anywhere.
+  // N (or ⌘N, Ctrl+N on Windows) jumps to Add a task (see appKey).
   const addTask = useRef<HTMLInputElement>(null);
+  // Today's tasks' title, with the active pomodoro task above it, sticks at the top of its box while its tasks scroll under it.
+  const [todayHead, todayStuck] = useStuck<HTMLDivElement>();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((isWindows ? e.ctrlKey : e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
-        e.preventDefault();
-        addTask.current?.focus();
-        addTask.current?.scrollIntoView({ block: "nearest" });
-      }
+      const dialogOpen = !!document.querySelector(".modal:not(.docked)");
+      if (appKey(e, { windows: isWindows, active: document.activeElement as HTMLElement | null, dialogOpen }) !== "new_task") return;
+      e.preventDefault();
+      addTask.current?.focus();
+      addTask.current?.scrollIntoView({ block: "nearest" });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -417,6 +424,10 @@ export function TaskColumn({
   // Null unless a series is running or paused.
   const pomodoroTaskId = usePomodoroTask();
   const focusTask = planned.find((t) => t.id === pomodoroTaskId && !t.done);
+  // Focus mode names it, whichever area is open (see rememberFocusTask).
+  useEffect(() => {
+    if (focusTask) rememberFocusTask(focusTask.id, focusTask.title);
+  }, [focusTask?.id, focusTask?.title]);
   const todayList = focusTask ? planned.filter((t) => t.id !== focusTask.id) : planned;
   const card = (t: (typeof planned)[number]) => (
     <TaskCard
@@ -442,17 +453,20 @@ export function TaskColumn({
   );
   const todayGroup = (
     <DropZone zone="today" className={`today-plan${planned.length || pomodoroActive ? "" : " empty"}`}>
-      {pomodoroActive && (
-        <DropZone zone="pomodoro" className={`pomodoro-task${focusTask ? "" : " empty"}`}>
-          <h4 className="section-title">Active pomodoro task</h4>
-          {focusTask ? card(focusTask) : <p className="muted small">Drag a task here to focus on it.</p>}
-        </DropZone>
-      )}
-      <h4 className="section-title today-heading">
-        Today's tasks
-        {/* The time the open tasks still need. */}
-        {remaining > 0 && <span className="today-total">{formatMinutes(remaining)}</span>}
-      </h4>
+      {/* The active pomodoro task and the title stay at the top of the box while its tasks scroll under them. */}
+      <div ref={todayHead} className={`today-head${todayStuck ? " stuck" : ""}`}>
+        {pomodoroActive && (
+          <DropZone zone="pomodoro" className={`pomodoro-task${focusTask ? "" : " empty"}`}>
+            <h4 className="section-title">Active pomodoro task</h4>
+            {focusTask ? card(focusTask) : <p className="muted small">Drag a task here to focus on it.</p>}
+          </DropZone>
+        )}
+        <h4 className="section-title today-heading">
+          Today's tasks
+          {/* The time the open tasks still need. */}
+          {remaining > 0 && <span className="today-total">{formatMinutes(remaining)}</span>}
+        </h4>
+      </div>
       {todayList.length === 0 ? <p className="muted small">Drag tasks here to plan your day.</p> : todayList.map(card)}
     </DropZone>
   );
@@ -598,8 +612,8 @@ export function TaskColumn({
           assessPendingTasks().catch(() => {});
         }}
       >
-        <input ref={addTask} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a task…" aria-label={`Add a task (${MOD}N)`} />
-        {!draft && <Kbd keys={`${MOD}N`} />}
+        <input ref={addTask} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a task…" aria-label="Add a task (N)" aria-keyshortcuts="N" />
+        {!draft && <Kbd keys="N" outlined />}
       </form>
   );
 
@@ -617,7 +631,7 @@ export function TaskColumn({
           {chatOwner ? (
             <section className="detail-pane chat-dock" ref={setChatTarget} />
           ) : (
-          <DropZone zone="rest" className="column detail-pane">
+          <DropZone zone="rest" className="column detail-pane all-tasks-pane">
             <div className="task-list">
               <Group
                 title="All tasks"

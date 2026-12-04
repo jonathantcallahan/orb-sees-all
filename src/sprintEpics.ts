@@ -13,6 +13,25 @@ export const EPICS_PROJECT_SETTING = "epics_project";
 export const sprintKey = (project: string, which: SprintChoice) => `${project}:${which}`;
 
 /**
+ * Whether a read that found no sprint should leave the last read in place: when that one's sprint is
+ * still in its dates (the current sprint not yet ended, the upcoming one not yet started). Jira's search
+ * can come back empty for a moment, and one such read shouldn't take a running sprint off the area; the
+ * next read tries again. Ready for refinement is a bucket with no dates, so it's never kept this way.
+ */
+export function keepsLastRead(which: SprintChoice, last: Pick<SprintEpics, "sprint" | "error"> | undefined, now: number): boolean {
+  const sprint = last?.error ? null : last?.sprint;
+  if (!sprint) return false;
+  const at = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
+  if (which === "current") return at(sprint.end) > now;
+  if (which === "upcoming") return at(sprint.start) > now;
+  return false;
+}
+
+/** Each sprint the Epics area shows, as its menu names it, and in a sentence. */
+export const SPRINT_LABEL: Record<SprintChoice, string> = { current: "Current sprint", upcoming: "Upcoming sprint", refinement: "Ready for refinement" };
+export const SPRINT_WORD: Record<SprintChoice, string> = { current: "current sprint", upcoming: "upcoming sprint", refinement: "Ready for refinement sprint" };
+
+/**
  * A Jira project's key from what was typed: the key itself in any case, or a link into the project (a
  * board's, "/projects/ABC/…", or an issue's, "/browse/ABC-12"). Null when it isn't one.
  */
@@ -310,6 +329,9 @@ export function leftAt(b: Chart, t: number): number {
 function byKey(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true });
 }
+
+/** The epics the sprint's list shows: a closed (done) epic only while some of its issues in the sprint are still open. */
+export const listedEpics = (epics: SprintEpic[]): SprintEpic[] => epics.filter((e) => e.category !== "done" || e.issues.some((i) => i.category !== "done"));
 
 /**
  * The sprint's epics, the most work in the sprint first: by its issues there that aren't done, then all

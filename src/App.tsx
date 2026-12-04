@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Kbd, RefreshButton, ScrambleText, Spinner, updatedText } from "./components/common";
 import { DailyReading, openUpdates } from "./components/DailyReading";
 import { ArtHeading, ArtWall } from "./components/ArtWall";
@@ -8,11 +8,14 @@ import { Mist } from "./components/Mist";
 import { ProjectFilters, useProjectFilter } from "./components/TaskFilters";
 import { UpdateButton } from "./components/UpdateButton";
 import { NowPlayingBar } from "./components/NowPlaying";
+import { FocusMode } from "./components/FocusMode";
 import { WindowButtons } from "./components/WindowButtons";
 import { SetupScreen } from "./components/SetupScreen";
+import { SignInNotice } from "./components/SignInNotice";
 import { Onboarding } from "./components/Onboarding";
 import { GlobalChat } from "./components/GlobalChat";
 import { WhyPrompt } from "./components/WhyPrompt";
+import { appKey, nextArea } from "./appKeys";
 import { isWindows, MOD } from "./platform";
 import { ProjectCard, ProjectDetail, ProjectRefresh } from "./components/ProjectCard";
 import { KindBadge } from "./components/ProjectRequirements";
@@ -21,21 +24,26 @@ import { ProjectDue } from "./components/ProjectRecord";
 import { revealTask } from "./components/TaskCard";
 import { WatchedTopics } from "./components/WatchedTopics";
 import { EpicsArea } from "./components/EpicsArea";
+import { BacklogArea } from "./components/BacklogArea";
+import { InsightsArea } from "./components/InsightsArea";
+import { DashboardArea } from "./components/DashboardArea";
 import { needsYou } from "./watched";
-import { Inbox, openReplies } from "./components/Inbox";
+import { Inbox, InboxDetail, openReplies, useInboxSelection } from "./components/Inbox";
+import { ReplyChat } from "./components/ExplainChat";
 import { ChatDockProvider, InDock, type ChatDock } from "./components/chatDock";
 import { TddChat, tddChatProject } from "./components/TddChat";
-import { useAreasOn, type Area } from "./features";
+import { keepAreasAsTheyWere, setDashboardSetUp, startWithBasicAreas, useAreasOn, type Area } from "./features";
 import { ensureProjectsUpgrade } from "./projectsUpgrade";
 import { useDetailTab, type DetailTab } from "./viewMode";
 import { Settings } from "./components/Settings";
 import { TaskColumn } from "./components/TaskColumn";
 import { TodayColumn } from "./components/TodayColumn";
-import { getNotes, getSetting, lastUpdated, markInterruptedJobs, saveSeen, setSetting } from "./db";
+import { getCaptureKey, getDashboardConfig, getNotes, getSetting, lastUpdated, markInterruptedJobs, saveSeen, setSetting } from "./db";
+import { invoke } from "@tauri-apps/api/core";
 import { seenAfter, toRecord, unreadIds, updateFacts } from "./unread";
 import { setStandingNotes } from "./claude";
 import { jiraConnection } from "./jira";
-import { assessPendingTasks, checkWatchedTopics, maybeDistill, maybeRunMorning, pollSelfDm, refreshAdhoc, refreshAll, refreshCalendar, refreshReading, refreshSprints, scanClaudeSessions } from "./jobs";
+import { assessPendingTasks, captureInsight, checkWatchedTopics, maybeDistill, maybeRunMorning, pollSelfDm, refreshAdhoc, refreshAll, refreshCalendar, refreshDashboard, refreshReading, refreshSprints, scanClaudeSessions } from "./jobs";
 import { localDate } from "./scheduler";
 import { briefingRead } from "./reading";
 import { compareProjects, matchesProjectFilter, myBlockingIds, pressure, PRIORITY_RANK, stateOf, taskPriority, type PressureTask } from "./tasks";
@@ -61,6 +69,8 @@ function useScheduler() {
     markInterruptedJobs().then(check, check);
     // Whether Demian reads Jira itself, which Epics can be on with alone.
     jiraConnection().catch(() => {});
+    // Whether a dashboard is set up, which Dashboard is on with until it's turned on or off.
+    getDashboardConfig().then((c) => setDashboardSetUp(!!c), () => {});
     // The Rust side emits a tick every minute, which reaches the webview even
     // while the window is hidden; the interval and focus check are backups.
     const interval = setInterval(check, 60_000);
@@ -139,17 +149,6 @@ export default function App() {
   /** Settings' Simulate onboarding: the same screens, with made-up results, changing nothing. */
   const [simulateOnboarding, setSimulateOnboarding] = useState(false);
   const [showChat, setShowChat] = useState(false);
-  // ⌘D (Ctrl+D on Windows) opens the Demian chat, or closes it if it's open.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((isWindows ? e.ctrlKey : e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
-        e.preventDefault();
-        setShowChat((open) => !open);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   // The menu bar's hidden "Replay onboarding".
   useEffect(() => {
     const unlisten = listen("tray-onboarding", () => setShowOnboarding((cur) => cur || "replay"));
@@ -159,14 +158,19 @@ export default function App() {
   }, []);
   // First run: walk through setup until it's done. Anyone already using the app (it knows their
   // Slack user) counts as set up.
-  // Someone already set up who upgraded: Projects is turned off if Jira or GitHub is missing (once; see
-  // projectsUpgrade).
+  // Someone already set up who upgraded keeps the areas they had, once (see keepAreasAsTheyWere), and
+  // Projects is turned off if Jira or GitHub is missing (once; see projectsUpgrade). A first run starts
+  // with Updates and Tasks.
   useEffect(() => {
     Promise.all([getSetting("setup_done"), getSetting("slack_user_id")]).then(([done, user]) => {
       if (done || user) {
         setSetting("setup_done", "1").catch(() => {});
+        keepAreasAsTheyWere();
         ensureProjectsUpgrade();
-      } else setShowOnboarding("first");
+      } else {
+        startWithBasicAreas();
+        setShowOnboarding("first");
+      }
     }, () => {});
   }, []);
   // The open area, the project the Projects area shows, and the chat open in the Updates area.
@@ -176,6 +180,38 @@ export default function App() {
   // no rail to pick from.
   const areas = useAreasOn();
   const tab: DetailTab = areas.includes(chosenTab) ? chosenTab : areas[0];
+  // D (or ⌘D, Ctrl+D on Windows) opens the Demian chat, or closes it if it's open; T shows the next
+  // area. See appKey.
+  const shownAreas = useRef({ tab, shown: [] as DetailTab[] });
+  shownAreas.current = { tab, shown: DETAIL_TABS.map(({ id }) => id).filter((id) => areas.includes(id)) };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // A dialog over the areas (a docked chat sits in a column, not over them).
+      const dialogOpen = !!document.querySelector(".modal:not(.docked)");
+      const asked = appKey(e, { windows: isWindows, active: document.activeElement as HTMLElement | null, dialogOpen });
+      if (asked !== "chat" && asked !== "next_area") return;
+      e.preventDefault();
+      if (asked === "chat") setShowChat((open) => !open);
+      else setTab(nextArea(shownAreas.current.shown, shownAreas.current.tab));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  // Text highlighted in Firefox and sent with Demian's extension becomes an insight, while Insights is
+  // on (see src-tauri/src/capture.rs and captureInsight).
+  const insightsOn = areas.includes("insights");
+  useEffect(() => {
+    if (!insightsOn) return;
+    getCaptureKey()
+      .then((key) => invoke("start_capture", { key }))
+      .catch((e) => console.warn(e));
+    const unlisten = listen<{ text: string; url: string; title: string }>("insight-captured", (e) => {
+      captureInsight(e.payload).catch(() => {});
+    });
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [insightsOn]);
   const withProjects = areas.includes("projects");
   const watchedOn = areas.includes("watched");
   const [shownProject, setShownProject] = useState<string | null>(null);
@@ -188,8 +224,20 @@ export default function App() {
   const [dockTarget, setDockTarget] = useState<HTMLElement | null>(null);
   // The Updates area's two columns, which the painting hangs across.
   const [updatesSplit, setUpdatesSplit] = useState<HTMLElement | null>(null);
+  // The inbox message open beside the inbox.
+  const openInbox = data ? openReplies(data.adhoc.replies, data.taskStates, new Set(data.adhoc.tasks.map((t) => t.id))) : [];
+  const [inboxShown, showInbox] = useInboxSelection(openInbox);
+  // A chat opened from an update takes the column from the open message, and opening a message closes it.
   const dock = useMemo(
-    () => ({ owner: dockOwner, target: dockTarget, open: setDockOwner, close: (owner: string) => setDockOwner((cur) => (cur === owner ? null : cur)) }),
+    () => ({
+      owner: dockOwner,
+      target: dockTarget,
+      open: (owner: string) => {
+        setDockOwner(owner);
+        showInbox(null);
+      },
+      close: (owner: string) => setDockOwner((cur) => (cur === owner ? null : cur)),
+    }),
     [dockOwner, dockTarget],
   );
   // The chat draws in the column itself, not into a target.
@@ -340,10 +388,11 @@ export default function App() {
         <button className={`glass-button look-${orbLook}`} onClick={() => setShowSettings(true)}>
           Settings
         </button>
-        <button className={`glass-button chat-button look-${orbLook}`} onClick={() => setShowChat(true)} title="Chat with Demian" aria-label={`Chat with Demian (${MOD}D)`}>
+        <button className={`glass-button chat-button look-${orbLook}`} onClick={() => setShowChat(true)} title="Chat with Demian" aria-label="Chat with Demian (D)" aria-keyshortcuts="D">
           Chat
-          <Kbd keys={`${MOD}D`} />
+          <Kbd keys="D" outlined />
         </button>
+        <SignInNotice look={orbLook} />
         <BottomStatus running={running} />
         <UpdateButton />
       </nav>
@@ -369,21 +418,24 @@ export default function App() {
         {/* With one area on, no icons: the rail's column only holds the calendar's hours. */}
         {areas.length > 1 && (
         <nav className="detail-rail" aria-label="Areas">
-          {DETAIL_TABS.filter(({ id }) => areas.includes(id)).map(({ id, label, rects, paths }) => {
+          {DETAIL_TABS.filter(({ id }) => areas.includes(id)).map(({ id, label, rects, paths, outline, soft }, i, shown) => {
             // A watched topic that needs you puts a dot on its area's icon.
             const dot = id === "watched" && watchedNeedYou > 0;
+            const line = i > 0 && BELOW_THE_LINE.includes(id) && !BELOW_THE_LINE.includes(shown[i - 1].id);
             return (
+              <Fragment key={id}>
+              {line && <hr className="detail-rail-line" aria-hidden />}
               <button
-                key={id}
-                className={`detail-tab${tab === id ? " on" : ""}`}
+                className={`detail-tab${soft ? ` soft ${soft}` : ""}${tab === id ? " on" : ""}`}
                 onClick={() => setTab(id)}
                 title={label}
                 aria-label={dot ? `${label}, ${watchedNeedYou} need you` : label}
                 aria-current={tab === id ? "page" : undefined}
               >
-                {viewIcon(rects, tab !== id, 18, paths)}
+                {soft ? <SoftIcon shape={soft} /> : tab !== id && outline ? viewIcon(outline.rects, true, 18, [], outline.lines) : viewIcon(rects, tab !== id, 18, paths)}
                 {dot && <span className="tab-dot" aria-hidden />}
               </button>
+              </Fragment>
             );
           })}
         </nav>
@@ -410,20 +462,54 @@ export default function App() {
                         updatesBusy={running.some((k) => k.startsWith("project:") || k === "adhoc")}
                         onChange={reload}
                       />
-                      <Inbox replies={data.adhoc.replies} states={data.taskStates} taskIds={adhocTaskIds} busy={running.includes("adhoc")} keepTitle onChange={reload} />
+                      <Inbox
+                        replies={data.adhoc.replies}
+                        states={data.taskStates}
+                        taskIds={adhocTaskIds}
+                        busy={running.includes("adhoc")}
+                        keepTitle
+                        selected={dockOwner ? null : inboxShown}
+                        onSelect={(id) => {
+                          showInbox(id);
+                          setDockOwner(null);
+                        }}
+                        onChange={reload}
+                      />
                     </>
                   )}
                 </section>
-                {/* A chat opened from an update or inbox item; with none open, a line about it, or nothing
-                    while the painting hangs. */}
-                <section className="detail-pane chat-dock" ref={setDockTarget}>
-                  {!dockOwner && !showArt && <p className="muted small chat-dock-empty">Click Explain on an Update or Draft on an Inbox item to open a chat here</p>}
-                </section>
+                {/* The open inbox message, with its chat, to draft the reply, in the rest of the column.
+                    Else a chat opened from an update; with
+                    neither, a line about them, or nothing while the painting hangs. */}
+                {(() => {
+                  const shown = dockOwner ? undefined : openInbox.find((r) => r.id === inboxShown);
+                  if (!shown)
+                    return (
+                      <section className="detail-pane chat-dock" ref={setDockTarget}>
+                        {!dockOwner && !showArt && <p className="muted small chat-dock-empty">Click a message in the Inbox to read it here, or Explain on an Update to open a chat about it</p>}
+                      </section>
+                    );
+                  return (
+                    <div className="project-pane with-chat inbox-pane">
+                      <section className="column detail-pane project-detail-pane inbox-detail-pane">
+                        <InboxDetail reply={shown} onChange={reload} />
+                      </section>
+                      <section className="detail-pane chat-dock project-chat-pane">
+                        <InDock>
+                          <ReplyChat key={shown.id} reply={shown} onSent={reload} />
+                        </InDock>
+                      </section>
+                    </div>
+                  );
+                })()}
                 {showArt && <ArtWall split={updatesSplit} />}
               </div>
             </ChatDockProvider>
           )}
           {tab === "epics" && <EpicsArea running={running} />}
+          {tab === "backlog" && <BacklogArea />}
+          {tab === "insights" && <InsightsArea />}
+          {tab === "dashboard" && <DashboardArea />}
           {tab === "watched" && watchedOn && (
             <WatchedTopics
               topics={data.watched}
@@ -570,6 +656,8 @@ export default function App() {
         </div>
       </main>
 
+      {/* Over everything but the haze and the song playing (see FocusMode). */}
+      <FocusMode />
       <Mist level={load.level} look={orbLook} />
 
       <WhyPrompt />
@@ -614,11 +702,14 @@ export default function App() {
 /**
  * The Detail view's areas, in the rail's order, each drawn like the layout icons (filled for the area
  * you're in, outlined for the others): Updates, one square split into three bands; Tasks, four small
- * squares making a larger one; Projects, a single square; Epics, a lightning bolt, as Jira marks an
- * epic; Watched topics, a square split along its diagonal. An area with something waiting on you has
- * a dot at its top right.
+ * squares making a larger one; Projects, a single square; Epics, a three by three grid of squares;
+ * Watched topics, a square split along its diagonal; Dashboard, a square split by a chart's line
+ * rising to its top right (outlined, one square with the line across it). Then, under a line across the rail, Backlog and
+ * Insights, drawn softer (see SoftIcon): a triangle and a circle fading into the background, which
+ * glow with slowly swirling color, with no box around them, when open or hovered. An area with
+ * something waiting on you has a dot at its top right.
  */
-const DETAIL_TABS: { id: DetailTab; label: string; rects: Rect[]; paths?: string[] }[] = [
+const DETAIL_TABS: { id: DetailTab; label: string; rects: Rect[]; paths?: string[]; outline?: Outline; soft?: SoftShape }[] = [
   {
     id: "updates",
     label: "Updates",
@@ -639,25 +730,82 @@ const DETAIL_TABS: { id: DetailTab; label: string; rects: Rect[]; paths?: string
     ],
   },
   { id: "projects", label: "Projects", rects: [[1, 1, 12, 12, 1.6]] },
-  // Jira's mark for an epic: a lightning bolt.
-  { id: "epics", label: "Epics", rects: [], paths: ["M8.4 1.2 2.9 8.1Q2.6 8.5 3.1 8.5H6.6L5.4 12.6Q5.3 13 5.6 12.7L11.1 5.9Q11.4 5.5 10.9 5.5H7.4L8.7 1.4Q8.8 0.9 8.4 1.2Z"] },
+  {
+    id: "epics",
+    label: "Epics",
+    rects: [1, 5.4, 9.8].flatMap((y) => [1, 5.4, 9.8].map((x): Rect => [x, y, 3.2, 3.2, 0.8])),
+  },
   {
     id: "watched",
     label: "Watched topics",
     rects: [],
-    // A square with its top right corner cut off, the corner sitting apart as a small triangle.
     // A square split along its diagonal into two halves, every corner rounded, the cut's too.
     paths: ["M3 1H11.4Q13 1 13 2.6V11Q13 11.9 12.36 11.26L2.74 1.64Q2.1 1 3 1Z", "M1 3V11.4Q1 13 2.6 13H11Q11.9 13 11.26 12.36L1.64 2.74Q1 2.1 1 3Z"],
   },
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    rects: [],
+    // Open, a square split in two by a chart's line, from its bottom left corner to its top right, up,
+    // down and up again, every corner rounded; otherwise one square with the line drawn across it.
+    outline: { rects: [[1, 1, 12, 12, 1.6]], lines: ["M1.66 11.91L5 6.4L8 9L12.33 2.08"] },
+    paths: ["M2.38 12.23L4.83 8.19Q5.19 7.59 5.72 8.05L7.65 9.73Q8.18 10.19 8.55 9.59L12.52 3.23Q13 2.47 13 3.37L13 11.4Q13 13 11.4 13L2.81 13Q1.91 13 2.38 12.23Z", "M1 10.6L1 2.6Q1 1 2.6 1L11.18 1Q12.08 1 11.6 1.76L8.19 7.22Q7.82 7.81 7.29 7.35L5.34 5.66Q4.81 5.21 4.45 5.8L1.47 10.73Q1 11.5 1 10.6Z"],
+  },
+  { id: "backlog", label: "Backlog", rects: [], soft: "triangle" },
+  { id: "insights", label: "Insights", rects: [], soft: "circle" },
 ];
 
 type Rect = [x: number, y: number, w: number, h: number, r: number];
 
+/** An icon drawn differently outlined: its blocks, and lines across them. */
+type Outline = { rects: Rect[]; lines: string[] };
+
+/** The areas below the rail's line: the opportunities and the evidence for them. */
+const BELOW_THE_LINE: DetailTab[] = ["backlog", "insights"];
+
+type SoftShape = "triangle" | "circle";
+
+/**
+ * Backlog's and Insights' icons, softer than the rest: a triangle of the rail's gray fading toward its
+ * base, or a circle of it lighter toward its edge, each blurred so it fades into what's behind it. The blur
+ * reaches past the icon's box into the tab's. The gray is the tab's, so the open area's is darker, as
+ * the others' are.
+ */
+function SoftIcon({ shape, size = 18 }: { shape: SoftShape; size?: number }) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" overflow="visible" aria-hidden>
+      <defs>
+        {shape === "triangle" ? (
+          <linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="currentColor" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0.45" />
+          </linearGradient>
+        ) : (
+          <radialGradient id={`${id}-fill`}>
+            <stop offset="0" stopColor="currentColor" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0.4" />
+          </radialGradient>
+        )}
+        <filter id={`${id}-soft`} x="-1" y="-1" width="3" height="3">
+          <feGaussianBlur stdDeviation={shape === "triangle" ? 1.6 : 1.9} />
+        </filter>
+      </defs>
+      {shape === "triangle" ? (
+        <path d="M5.92 1.62Q7 -0.3 8.08 1.62L12.82 9.99Q13.9 11.9 11.7 11.9H2.3Q0.1 11.9 1.18 9.99Z" fill={`url(#${id}-fill)`} filter={`url(#${id}-soft)`} />
+      ) : (
+        <circle cx="7" cy="7" r="6.4" fill={`url(#${id}-fill)`} filter={`url(#${id}-soft)`} />
+      )}
+    </svg>
+  );
+}
+
 /**
  * A rail icon: filled for the area you're in; for the others, outlines drawn inside each block's
- * edge (inset by half the stroke), so neighboring blocks keep their gaps.
+ * edge (inset by half the stroke), so neighboring blocks keep their gaps. `lines` are drawn as lines
+ * of the outline's width, open or not.
  */
-function viewIcon(rects: Rect[], outlined: boolean, size = 14, paths: string[] = []) {
+function viewIcon(rects: Rect[], outlined: boolean, size = 14, paths: string[] = [], lines: string[] = []) {
   // The outline is 1 screen pixel whatever size the icon is drawn at.
   const stroke = 14 / size;
   const inset = outlined ? stroke / 2 : 0;
@@ -688,6 +836,9 @@ function viewIcon(rects: Rect[], outlined: boolean, size = 14, paths: string[] =
           strokeLinejoin="round"
         />
       ))}
+      {lines.map((d, i) => (
+        <path key={`l${i}`} d={d} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinejoin="round" strokeLinecap="round" />
+      ))}
     </svg>
   );
 }
@@ -717,6 +868,7 @@ const REFRESH_AREAS: { label: string | ((on: Area[]) => string); jobs: string[];
   { label: "Daily briefing", areas: ["updates"], jobs: ["reading"], logged: "reading", run: refreshReading },
   { label: "Epics", areas: ["epics"], jobs: ["sprint:"], logged: "sprint", run: refreshSprints },
   { label: "Watched topics", areas: ["watched"], jobs: ["watch:"], logged: "watch", run: checkWatchedTopics },
+  { label: "Dashboard", areas: ["dashboard"], jobs: ["dashboard:"], logged: "dashboard", run: () => refreshDashboard() },
 ];
 
 /** When a line of Refresh's menu was last updated: just the time today, else the date and time. */
