@@ -9,3 +9,8 @@ export function nextOpen(listed: string[], open: string[], gone: string): string
   const still = (id: string) => open.includes(id);
   return listed.slice(at + 1).find(still) ?? listed.slice(0, at).reverse().find(still) ?? null;
 }
+
+/** The message open as the inbox comes into view: the one already open if it's still there, else the first, or none. */
+export function openOnShow(open: string[], selected: string | null): string | null {
+  return selected && open.includes(selected) ? selected : (open[0] ?? null);
+}

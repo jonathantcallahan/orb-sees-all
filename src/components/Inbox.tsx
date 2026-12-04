@@ -4,7 +4,7 @@ import { assessPendingTasks } from "../jobs";
 import type { QuickReply } from "../schema";
 import { stateOf, type TaskState } from "../tasks";
 import { formatWhen } from "../scheduler";
-import { nextOpen } from "../inbox";
+import { nextOpen, openOnShow } from "../inbox";
 import { isMovedUpdate } from "../inboxMoves";
 import { CloseIcon, ExternalLink, Spinner } from "./common";
 
@@ -74,8 +74,12 @@ export function openReplies(replies: QuickReply[], states: Map<string, TaskState
   });
 }
 
-/** Which inbox message is open beside the inbox; when it leaves the inbox, the next opens (see nextOpen). */
-export function useInboxSelection(open: QuickReply[]): [string | null, (id: string | null) => void] {
+/**
+ * Which inbox message is open beside the inbox. Each time the inbox comes into view (`shown`), its
+ * first message opens unless one already is (see openOnShow); when the open one leaves the inbox, the
+ * next opens (see nextOpen).
+ */
+export function useInboxSelection(open: QuickReply[], shown: boolean): [string | null, (id: string | null) => void] {
   const [selected, select] = useState<string | null>(null);
   const order = useRef<string[]>([]);
   const ids = open.map((r) => r.id);
@@ -84,6 +88,9 @@ export function useInboxSelection(open: QuickReply[]): [string | null, (id: stri
     if (selected && !ids.includes(selected)) select(nextOpen(order.current, ids, selected));
     order.current = ids;
   }, [key]);
+  useEffect(() => {
+    if (shown) select(openOnShow(ids, selected));
+  }, [shown]);
   return [selected, select];
 }
 

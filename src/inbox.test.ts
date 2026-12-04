@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextOpen } from "./inbox";
+import { nextOpen, openOnShow } from "./inbox";
 import { adhocPrompt } from "./prompts";
 import type { QuickReply } from "./schema";
 import { DEFAULT_TASK_STATE, workedOn, type TaskState } from "./tasks";
@@ -31,6 +31,10 @@ describe("the inbox: messages a reply alone settles", () => {
 });
 
 describe("the message open beside the inbox", () => {
+  it("is the first as Updates opens, unless one is open already", () => {
+    expect([openOnShow(["a", "b"], null), openOnShow(["a", "b"], "b"), openOnShow(["a", "b"], "gone"), openOnShow([], null)]).toEqual(["a", "b", "a", null]);
+  });
+
   it("opens the next message once the open one leaves the inbox", () => {
     expect(nextOpen(["a", "b", "c"], ["a", "c"], "b")).toBe("c");
   });

@@ -224,9 +224,9 @@ export default function App() {
   const [dockTarget, setDockTarget] = useState<HTMLElement | null>(null);
   // The Updates area's two columns, which the painting hangs across.
   const [updatesSplit, setUpdatesSplit] = useState<HTMLElement | null>(null);
-  // The inbox message open beside the inbox.
+  // The inbox message open beside the inbox: the first, as Updates opens, unless one already is.
   const openInbox = data ? openReplies(data.adhoc.replies, data.taskStates, new Set(data.adhoc.tasks.map((t) => t.id))) : [];
-  const [inboxShown, showInbox] = useInboxSelection(openInbox);
+  const [inboxShown, showInbox] = useInboxSelection(openInbox, tab === "updates" && !!data);
   // A chat opened from an update takes the column from the open message, and opening a message closes it.
   const dock = useMemo(
     () => ({
