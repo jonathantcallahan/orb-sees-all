@@ -3,7 +3,7 @@ import { JiraLinkMark } from "./JiraIcons";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { MOD } from "../platform";
-import { adoptAsTaskNote, claudeSessionUrl, resumeSessionUrl, sessionPrompt, taskChatPrompt } from "../openInClaude";
+import { adoptAsTaskNote, claudeSessionUrl, GET_STARTED, resumeSessionUrl, sessionPrompt, taskChatPrompt } from "../openInClaude";
 import { clearAssessment, clearTaskCheck, hideMergedNote, markCorrectionApplied, markNotDuplicate, mergeTasks, separateTasks, setDueOverride, setPriorityOverride, saveDescriptionOverride, setTaskState, updateManualTask, type MergedTask, type StoredPlan, type StoredTaskCheck } from "../db";
 import { assessPendingTasks, checkTask, continueTaskSession, planTask, recheckSessionSteps, sendHandoff, startTaskChat, stopTaskSession, STOPPED_BY_YOU } from "../jobs";
 import type { Assessment, Automation, FollowUp, ManualAssessment, Priority, ProjectPriority } from "../schema";
@@ -15,7 +15,7 @@ import { formatWhen, localDate } from "../scheduler";
 import { TaskChangeCards } from "./ActionRow";
 import { CloseIcon, ComposeModal, ExternalLink, HoverTip, Kbd, RefreshButton, Reveal, ScrambleText, Spinner, SPINNER_FRAMES, StepCircle, UnreadDot, useScrambled } from "./common";
 import { describeDocEdit, googleDocId, parseDocEdit } from "../docEdits";
-import { chatView, connectableSessions, connectSession, disconnectSession, humanKey, rankSessions, readableReply, saveDraftEdit, sendDestination, sendProblem, withEdit, linkSession, markStepDone, planFinished, stepState, stepsNeedRecheck, unsentMessages, useSessionProgress, type ChatMessage, type ChatTurn, type PendingSend, type RecentSession, type SessionLink, type SessionProgress, type StepProgress } from "../sessions";
+import { chatView, connectableSessions, connectSession, disconnectSession, humanKey, rankSessions, readableReply, saveDraftEdit, sendDestination, sendProblem, withEdit, linkSession, markStepDone, planFinished, planNotStarted, stepState, stepsNeedRecheck, unsentMessages, useSessionProgress, type ChatMessage, type ChatTurn, type PendingSend, type RecentSession, type SessionLink, type SessionProgress, type StepProgress } from "../sessions";
 import { LinkChips } from "./LinkChips";
 import { useTaskDrag } from "./taskDrag";
 import { InDock, useInDock, useTaskChatDock } from "./chatDock";
@@ -2141,6 +2141,8 @@ export function TaskCard({
         toSend={toSend}
         canReply={!!sessionLink?.sessionId || fresh}
         placeholder={fresh ? "Ask about this task, change its plan, or tell Claude to go ahead…" : undefined}
+        // With a plan that hasn't started, the empty box suggests getting started, which Tab sends.
+        complete={planNotStarted(outlineSteps.map((st) => st.progress)) ? GET_STARTED : undefined}
         empty={
           fresh && sessionLink?.lastError ? (
             <div className="chat-empty small muted">Claude couldn't start: {sessionLink.lastError}. Send a message to try again.</div>

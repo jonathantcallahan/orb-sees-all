@@ -6,7 +6,7 @@ vi.mock("./db", () => ({ getSessionLinks: async () => links }));
 
 const { parseProgress, parsePlan, currentPlan, readableReply, parseSends, rankSessions, connectableSessions } = await import("./sessions");
 const { invoke } = await import("@tauri-apps/api/core");
-const { taskChatPrompt, sessionMarker, resumeSessionUrl } = await import("./openInClaude");
+const { taskChatPrompt, sessionMarker, resumeSessionUrl, GET_STARTED } = await import("./openInClaude");
 
 describe("session progress", () => {
   it("keeps each step's latest report", () => {
@@ -40,6 +40,25 @@ describe("session progress", () => {
     // Nothing done at all isn't finished.
     expect(planFinished([{ state: "skipped" }], 0)).toBe(false);
     expect(planFinished([], 0)).toBe(false);
+  });
+
+  it("sees a plan whose steps haven't begun as not started", async () => {
+    const { planNotStarted } = await import("./sessions");
+
+    expect(planNotStarted([undefined, undefined])).toBe(true);
+  });
+
+  it("sees a plan with a step begun or marked done as started", async () => {
+    const { planNotStarted } = await import("./sessions");
+
+    expect(planNotStarted([{ state: "started" }, undefined])).toBe(false);
+    expect(planNotStarted([undefined, { state: "done" }])).toBe(false);
+  });
+
+  it("doesn't see a plan with no steps as one to start", async () => {
+    const { planNotStarted } = await import("./sessions");
+
+    expect(planNotStarted([])).toBe(false);
   });
 
   it("puts the marker first and asks for progress lines in a task's chat", () => {
@@ -136,6 +155,21 @@ describe("starting a task chat", () => {
     expect(p).toContain("answer my message below");
     expect(p).not.toContain("Open with a short take");
     expect(readableMessages([{ role: "user", text: p }])).toEqual([{ role: "user", text: "Can we do Thursday instead?" }]);
+  });
+
+  it("goes ahead with the plan when your first message is Get started", () => {
+    const p = taskChatPrompt({ id: "t-9", title: "Book the venue" }, "", [{ title: "Call the venue", by: "claude" }], GET_STARTED);
+
+    expect(p).toContain("Go ahead now: carry out the plan as stated above.");
+    expect(p).not.toContain("answer my message below");
+    expect(p.endsWith(`\nMy message: ${GET_STARTED}`)).toBe(true);
+  });
+
+  it("answers Get started as a message when there's no plan to go ahead with", () => {
+    const p = taskChatPrompt({ id: "t-9", title: "Book the venue" }, "", [], GET_STARTED);
+
+    expect(p).not.toContain("Go ahead now");
+    expect(p).toContain("answer my message below");
   });
 
   it("keeps your whole message when the rest of the prompt is long", async () => {

@@ -141,10 +141,13 @@ function workInstructions(): string[] {
  * first, then carries it out once they tell it to go ahead in the chat. Throughout, the steps on
  * the card follow the chat: the session restates the plan whenever what's agreed changes it.
  */
+/** What Tab sends in a task's chat while its plan hasn't started: telling Claude to go ahead. */
+export const GET_STARTED = "Get started on the plan";
+
 /**
  * The opening of a task's chat. With `firstMessage` (the chat starts when you send your first
  * message, never just by opening it), Claude answers that first; it's quoted last, so the chat shows
- * it as your message.
+ * it as your message. Get started as the first message goes ahead with the plan straight away.
  */
 export function taskChatPrompt(task: SessionTask, suggestion: string, steps: StartStep[], firstMessage?: string): string {
   const lines = [
@@ -161,9 +164,12 @@ export function taskChatPrompt(task: SessionTask, suggestion: string, steps: Sta
     lines.push("", "There's no plan for it yet. Start by asking me whether I'd like you to plan the steps. If I do, work them out with me: the steps, and which are mine and which are yours.");
   }
   if (task.id) lines.push(...progressInstructions());
+  const goAhead = steps.length > 0 && firstMessage?.trim() === GET_STARTED;
   lines.push(
     "",
-    firstMessage?.trim()
+    goAhead
+      ? "Go ahead now: carry out the plan as stated above."
+      : firstMessage?.trim()
       ? "Talk the plan through with me first: answer my message below. Until I tell you to go ahead, look things up only as far as you need to answer my questions about the plan, and don't start the steps."
       : "Talk the plan through with me first. Open with a short take on it, a few sentences, and ask what I'd like to change. Until I tell you to go ahead, look things up only as far as you need to answer my questions about the plan, and don't start the steps.",
     // Without a task, there's no planner following along (and no [orb] reports).

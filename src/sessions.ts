@@ -522,6 +522,11 @@ export function planFinished(states: (StepProgress | undefined)[], unsent: numbe
   );
 }
 
+/** Whether a task's plan is there but not started yet: it has steps, and none has begun or been marked done. */
+export function planNotStarted(states: (StepProgress | undefined)[]): boolean {
+  return states.length > 0 && states.every((s) => !s);
+}
+
 const SEND = /^\[orb\]\s*send(?:\s+step\s+(\d+))?\s+to\s+(.+?)\s*:?\s*$/i;
 
 /** A short, stable key for a message's destination and text. */
