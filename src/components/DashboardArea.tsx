@@ -142,9 +142,9 @@ function linkOf(m: DashboardMetric, data: Record<string, MetricData>): string | 
 }
 
 /**
- * A metric's card: its name (what it is, on hover) and Chat button, the latest week's or day's value,
- * its change from the one before (green when it's good news, red when it isn't), and its weeks or days
- * as a line, with the average under it.
+ * A metric's card: its name (what it is, on hover) and Chat button, the latest week's or day's value
+ * with the average of them all under it, its change from the one before (green when it's good news,
+ * red when it isn't), and its weeks or days as a line.
  */
 function MetricCard({
   metric,
@@ -197,6 +197,7 @@ function MetricCard({
         )}
       </header>
       <div className="dash-value">{formatShort(last, metric.unit)}</div>
+      {avg !== null && <div className="dash-avg small muted">{`${counted}-${interval === "day" ? "day" : "wk"} avg ${formatShort(avg, metric.unit)}`}</div>}
       <div className="dash-change small">
         {change !== null ? (
           <>
@@ -219,7 +220,6 @@ function MetricCard({
       <TrendLine label={metric.label} unit={metric.unit} interval={interval} at={at} values={values} />
       <div className="dash-axis">
         <span>{shortDate(at[0])}</span>
-        <span>{avg !== null && `${counted}-${interval === "day" ? "day" : "wk"} avg ${formatShort(avg, metric.unit)}`}</span>
         <span>{shortDate(at[at.length - 1])}</span>
       </div>
     </article>
