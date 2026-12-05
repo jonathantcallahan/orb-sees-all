@@ -434,22 +434,30 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-plan.drop { border-color: var(--muted); background: color-mix(in srgb, var(--text) 10%, transparent); }
 /* Its title, with the active pomodoro task above it, sticks at the top of the box while its tasks
    scroll under them, the box's top with them, and draws a hairline once it's stuck (as a chat's title
-   has). Laid out where it was: the padding it adds is taken back by its margins. Stuck 1px past the
-   edge (see useStuck), it's 2px taller at the top (1px more under the box's border), so it stays where
-   it was. */
-.today-plan > .today-head { position: sticky; top: -1px; z-index: 3; display: flex; flex-direction: column; gap: 7px; margin: -10px -10px -7px; padding: 10px 10px 6px; border-radius: 11px 11px 0 0; border-bottom: 1px solid transparent; }
-.today-plan > .today-head.stuck { margin-bottom: -9px; padding-top: 12px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); border-bottom-color: var(--border); }
+   has). Laid out where it was: the padding it adds is taken back by its margins. Stuck 2px past the
+   edge (1px for useStuck to see it cut, 1px under the cover in the Tasks pane), it's 3px taller at the
+   top, so its title stays where it was. */
+.today-plan > .today-head { position: sticky; top: -2px; z-index: 3; display: flex; flex-direction: column; gap: 7px; margin: -10px -10px -7px; padding: 10px 10px 6px; border-radius: 11px 11px 0 0; border-bottom: 1px solid transparent; }
+.today-plan > .today-head.stuck { margin-bottom: -10px; padding-top: 13px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); border-bottom-color: var(--border); }
 .today-plan.drop > .today-head.stuck { background: color-mix(in srgb, var(--text) 10%, var(--surface)); }
 /* Stuck, it's the box's top: the pane's background outside the box's rounded corners (out to its
-   border) and in a strip above it, so the tasks scrolling under it never show at the corners or in a
-   sliver above it. */
+   border), which start where its top shows, 2px down, so the tasks scrolling under it never show at
+   the corners. The corners' columns are filled above that too, in case WebKit draws it a little low. */
 .today-plan > .today-head.stuck::before {
-  content: ""; position: absolute; left: -1px; right: -1px; top: -4px; height: 16px; pointer-events: none;
+  content: ""; position: absolute; left: -1px; right: -1px; top: 0; height: 14px; pointer-events: none;
   background:
     radial-gradient(circle at 100% 100%, transparent 11.5px, var(--surface) 12px) left bottom / 12px 12px no-repeat,
     radial-gradient(circle at 0 100%, transparent 11.5px, var(--surface) 12px) right bottom / 12px 12px no-repeat,
-    linear-gradient(var(--surface), var(--surface)) top / 100% 4px no-repeat;
+    linear-gradient(var(--surface), var(--surface)) left top / 12px 2px no-repeat,
+    linear-gradient(var(--surface), var(--surface)) right top / 12px 2px no-repeat;
 }
+/* In the Tasks pane, the pane's background from Add a task over the top 1px of the tasks under it.
+   WebKit can clip the stuck title a device pixel lower than the tasks scrolling under it, where the
+   list's top falls between device pixels, and that row of tasks showed above the title. The list's
+   1px of padding keeps Today's box, its dashed border included, clear of the cover. The 10px is the
+   column's gap. */
+.today-pane > .add-task::after { content: ""; position: absolute; left: -4px; right: -4px; top: 100%; height: 11px; z-index: 4; pointer-events: none; background: var(--surface); }
+.today-pane > .task-list { padding-top: 1px; }
 /* Room for a card being dragged in (taskDrag.tsx sets --drop-room), opening as the cards make way for it.
    Each list's own: Active pomodoro task, inside Today's box, mustn't take on the room opened in Today
    (it would grow too, push Today's cards from under the pointer and snap the drag back to itself). */

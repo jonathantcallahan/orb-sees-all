@@ -622,7 +622,7 @@ export function TaskColumn({
       <TaskChatDockProvider value={chatDock}>
       <TaskDragProvider onDrop={moveTask}>
         <div className="detail-split">
-          <section className="column detail-pane">
+          <section className="column detail-pane today-pane">
             {header}
             {addBox}
             <div className="task-list">{todayGroup}</div>
