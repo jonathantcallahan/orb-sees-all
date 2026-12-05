@@ -216,7 +216,11 @@ function MetricCard({
           <span className="muted">No {interval} before to compare</span>
         )}
       </div>
-      {avg !== null && <div className="dash-avg small muted">{`${counted}-${interval === "day" ? "day" : "wk"} avg ${formatShort(avg, metric.unit)}`}</div>}
+      {avg !== null && (
+        <div className="dash-avg small">
+          <span className="muted">{`${counted}-${interval === "day" ? "day" : "wk"} avg`}</span> {formatShort(avg, metric.unit)}
+        </div>
+      )}
       <TrendLine label={metric.label} unit={metric.unit} interval={interval} at={at} values={values} />
       <div className="dash-axis">
         <span>{shortDate(at[0])}</span>

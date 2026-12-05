@@ -3240,8 +3240,8 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .dash-open { flex: none; margin-left: auto; color: var(--muted); opacity: 0; transition: opacity 0.15s; }
 .dash-card:hover .dash-open, .dash-open:focus-visible { opacity: 1; }
 .dash-value { font-size: 22px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-/* The average over the chart's days or weeks, small under the change. */
-.dash-avg { font-variant-numeric: tabular-nums; }
+/* The average over the chart's days or weeks, small under the change: the figure in the text color. */
+.dash-avg { color: var(--text); font-variant-numeric: tabular-nums; }
 .dash-change { font-variant-numeric: tabular-nums; }
 .dash-change .good { color: var(--green); }
 .dash-change .bad { color: var(--red); }
