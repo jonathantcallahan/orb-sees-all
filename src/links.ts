@@ -78,7 +78,7 @@ const PRODUCT_NAME: Record<Exclude<LinkKind, "web">, string> = {
 };
 
 /**
- * The name of the site a link is on: the product's for one Demian knows ("Jira"), else the site's own
+ * The name of the site a link is on: the product's for one Mochi knows ("Jira"), else the site's own
  * name from its address, capitalized ("Reddit" for www.reddit.com/r/…, "Qualtrics" for
  * company.qualtrics.com). Null for something that isn't an address.
  */

@@ -5,7 +5,7 @@ import { setJiraDirect } from "./features";
 export { useJiraDirect } from "./features";
 
 /**
- * Demian's own connection to Jira Cloud: with a site, an email and an API token (kept in the Keychain,
+ * Mochi's own connection to Jira Cloud: with a site, an email and an API token (kept in the Keychain,
  * see src-tauri/src/jira.rs), the Epics area reads sprints and issues through Jira's REST API, and the
  * chats' change cards are applied the same way, without a Claude run. Without one, both go through
  * Claude and its Jira connector, as before. The chats themselves always do.
@@ -119,7 +119,7 @@ export async function jiraSettings(): Promise<{ site: string; email: string }> {
 /** Whether a token is saved for an email. */
 export const hasJiraToken = (email: string) => (email.trim() ? invoke<boolean>("jira_has_token", { email }).catch(() => false) : Promise.resolve(false));
 
-/** Demian's own connection to Jira, when a site, an email and a token are all set; null when not (Claude reads it then). */
+/** Mochi's own connection to Jira, when a site, an email and a token are all set; null when not (Claude reads it then). */
 export async function jiraConnection(): Promise<Jira | null> {
   const { site, email } = await jiraSettings();
   const origin = siteOrigin(site);
@@ -129,7 +129,7 @@ export async function jiraConnection(): Promise<Jira | null> {
   return ok ? jiraClient(origin!, email.trim()) : null;
 }
 
-/** Saves the site and email, and the token when one's given (to the Keychain), then checks again whether Demian reads Jira itself. */
+/** Saves the site and email, and the token when one's given (to the Keychain), then checks again whether Mochi reads Jira itself. */
 export async function saveJiraSettings(s: { site: string; email: string; token?: string }): Promise<void> {
   await db.setSetting(JIRA_SITE_SETTING, s.site.trim());
   await db.setSetting(JIRA_EMAIL_SETTING, s.email.trim());

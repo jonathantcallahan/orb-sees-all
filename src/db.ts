@@ -25,7 +25,7 @@ export type ProjectState = "tracked" | "suggested" | "ignored" | "merged";
 
 export interface Project {
   /**
-   * The project's id, which only identifies it: Demian's own "p:<id>" (see newProjectId), or for a
+   * The project's id, which only identifies it: Mochi's own "p:<id>" (see newProjectId), or for a
    * project from before, the channel it was first found in or "jira:<key>". Never a channel to read:
    * its channels can move, so reach them with primaryChannel and readChannels.
    */
@@ -46,7 +46,7 @@ export interface Project {
   shared_channels: SharedChannel[];
   /** A ship date the user set, overriding the one refreshes read (see shipTarget). */
   ship_choice: ShipChoice | null;
-  /** A TDD Demian drafted for it, waiting for the user to review and create it (see draftProjectTdd). */
+  /** A TDD Mochi drafted for it, waiting for the user to review and create it (see draftProjectTdd). */
   doc_draft?: DocDraft | null;
   local_repos: string[];
   gh_repos: string[];
@@ -56,7 +56,7 @@ export interface Project {
   last_error: string | null;
   /** What the project is, as the user means it (see ProjectFocus); null until they say. */
   focus: ProjectFocus | null;
-  /** A status the user set (through the Demian chat), when, and why; see projectStatus. */
+  /** A status the user set (through the Mochi chat), when, and why; see projectStatus. */
   status_override: StatusOverride | null;
   /** Project or workstream, as the user set it; null leaves it to refreshes (see projectKind). */
   kind_choice: KindChoice | null;
@@ -98,7 +98,7 @@ export interface LinkedDoc {
   at: string;
 }
 
-/** A project's requirements doc: one the user linked or had Demian draft and create, never one it picked. */
+/** A project's requirements doc: one the user linked or had Mochi draft and create, never one it picked. */
 export interface ProjectDocs {
   doc: LinkedDoc | null;
 }
@@ -267,7 +267,7 @@ export async function setShipChoice(projectId: string, date: string | null) {
   else await deleteRow("project_ship", projectId);
 }
 
-/** A requirements doc Demian drafted for a project, in Markdown, with what it drew on. */
+/** A requirements doc Mochi drafted for a project, in Markdown, with what it drew on. */
 export interface DocDraft {
   at: string;
   title: string;
@@ -471,7 +471,7 @@ export async function oldMapDependencies(projectId: string): Promise<{ from: str
 // ---- the people record: one row per person, keyed by their Slack id (or name), across projects
 
 /**
- * Someone Demian has seen on the user's projects: their face, and their part in each project they're
+ * Someone Mochi has seen on the user's projects: their face, and their part in each project they're
  * on (role, how central, what they're doing on it now), kept up to date by each project's refresh.
  */
 export interface PersonRecord {
@@ -502,7 +502,7 @@ export async function recordPeople(projectId: string, people: ProfilePerson[], a
   for (const key of remove) await deleteRow("people", key);
 }
 
-/** Changes the project's path as it's stored, without a refresh: after Demian applied a plan change in Jira. */
+/** Changes the project's path as it's stored, without a refresh: after Mochi applied a plan change in Jira. */
 export async function updatePath(projectId: string, change: (path: PathToShip) => PathToShip) {
   const project = await getProject(projectId);
   const path = project?.snapshot?.path;
@@ -629,7 +629,7 @@ export async function getSetting(key: string): Promise<string | null> {
   return rows[0]?.value ?? null;
 }
 
-/** The key Demian's Firefox extension pairs with (see src-tauri/src/capture.rs): made once, then kept. */
+/** The key Mochi's Firefox extension pairs with (see src-tauri/src/capture.rs): made once, then kept. */
 export const CAPTURE_KEY_SETTING = "capture_key";
 export async function getCaptureKey(): Promise<string> {
   const key = await getSetting(CAPTURE_KEY_SETTING);
@@ -829,7 +829,7 @@ export const saveEpicChildren = (key: string, children: EpicChildren) => putRow(
 export type StoredSprintEpics = SprintEpics & { at: string };
 export const getSprintEpics = () => getRows<StoredSprintEpics>("sprint_epics");
 export const saveSprintEpics = (key: string, sprint: SprintEpics) => putRow("sprint_epics", key, { ...sprint, at: nowIso() });
-/** Puts back a read Demian brought up to date itself after a change it made in Jira, keeping when it was read. */
+/** Puts back a read Mochi brought up to date itself after a change it made in Jira, keeping when it was read. */
 export const patchSprintEpics = (key: string, sprint: StoredSprintEpics) => putRow("sprint_epics", key, sprint);
 export const patchEpicChildren = (key: string, children: StoredEpicChildren) => putRow("epic_children", key, children);
 export const saveProjectTracking = (projectId: string, tracking: ProjectTracking) => putRow("project_tracking", projectId, tracking);
@@ -1475,7 +1475,7 @@ export interface ProjectFocus {
   aliases: string[];
   /** Context entries the user wrote or edited; refreshes keep to them. */
   context: string[];
-  /** Entries Demian wrote that the user removed; refreshes leave them out. */
+  /** Entries Mochi wrote that the user removed; refreshes leave them out. */
   removed: string[];
   /** When the user last changed any of it. */
   updated_at?: string;

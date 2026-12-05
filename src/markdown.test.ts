@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown, pieceKeys, tableCells } from "./markdown";
 
-const doc = `> **Draft.** Demian wrote this.
+const doc = `> **Draft.** Mochi wrote this.
 
 # [TDD] Notifications
 

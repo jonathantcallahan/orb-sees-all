@@ -41,7 +41,7 @@ describe("unread dots", () => {
     expect(unreadAfter(input(), input())).toEqual([]);
   });
 
-  it("dots a task Demian found, but not one you added or a project you track", () => {
+  it("dots a task Mochi found, but not one you added or a project you track", () => {
     expect(unreadAfter(input({ adhoc: [], manual: [] }), input({ adhoc: [{ id: "s2" }], manual: [{ id: "m2" }] }))).toEqual(["s2"]);
     const { facts, mine } = updateFacts(input({ manual: [{ id: "m2" }] }));
     expect(toRecord(facts, mine, { C1: [], p1: [], s1: [], w1: [] }, true)).toEqual(["m2"]);

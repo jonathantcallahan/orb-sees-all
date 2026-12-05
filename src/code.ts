@@ -29,7 +29,7 @@ export function githubReposOf(p: Project): string[] {
 /**
  * The code a project's questions can be answered from: the checkouts mapped in Settings, then
  * for each of its GitHub repos your own clone of it if you have one (found by its origin remote,
- * see find_checkouts), else Demian's mirror if that's on disk. Nothing waits on GitHub: a repo with
+ * see find_checkouts), else Mochi's mirror if that's on disk. Nothing waits on GitHub: a repo with
  * neither is cloned in the background (see fetchMirrors), for the next run. With `cloneNew` false
  * it isn't fetched at all.
  */

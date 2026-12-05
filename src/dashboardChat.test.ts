@@ -40,7 +40,7 @@ describe("the Dashboard's chats", () => {
     ]);
   });
 
-  it("are Demian chats", () => {
+  it("are Mochi chats", () => {
     expect([DASHBOARD_CHAT, chartChatKey("revenue")].every((k) => k.startsWith("global:"))).toBe(true);
   });
 

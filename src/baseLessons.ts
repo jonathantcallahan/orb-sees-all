@@ -1,5 +1,5 @@
 /**
- * What Demian knows about good plans, tasks and messages from the start, for everyone: lessons that
+ * What Mochi knows about good plans, tasks and messages from the start, for everyone: lessons that
  * first came from one user's corrections but hold for anyone. They sit beneath each user's own
  * lessons (which are about their colleagues and habits, and win where the two differ).
  */
@@ -62,7 +62,7 @@ export const TITLE_MAX = 55;
 /**
  * When two tasks are the same work, so one should fold into the other instead of both staying on
  * the list. One definition for every place that judges it: refreshes, the double check, the chat,
- * #demian messages and the merge pass.
+ * #mochi messages and the merge pass.
  */
 export const SAME_WORK_RULE =
   "Two tasks are the same work when doing one would finish, or mostly finish, the other: the same request, deliverable, decision or conversation, for the same people, however differently it's worded and wherever it came from (a note the user wrote, a Slack thread, an email, a project channel, meeting prep). A meeting topic and the to-do it's about are the same work (\"Discuss the export tool's scope with Sam\" and \"Broader support for the export tool\"), and so are a note and the request it records (\"Grow the beta group\" and \"Set criteria for adding people to #beta\"). Related work that would still be left to do once the other is done is separate.";

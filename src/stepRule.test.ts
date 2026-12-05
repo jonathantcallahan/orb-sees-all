@@ -13,7 +13,7 @@ describe("one rule for how long a step is", () => {
       // A task chat restating its plan, and every session's plan block.
       taskChatPrompt({ id: "manual:a", title: "x" }, "", [{ title: "Draft the Jira ticket", by: "claude" }]),
       SESSION_DISPLAY,
-      // The Demian chat's set_task_plan.
+      // The Mochi chat's set_task_plan.
       globalActionDocs(),
       recheckStepsPrompt({ task: "x", steps: [{ title: "Draft the Jira ticket", by: "claude", state: "todo" }], conversation: [] }),
     ];

@@ -1,5 +1,5 @@
-//! macOS: hears everything playing except Demian itself, through a Core Audio tap (macOS 14.2 and
-//! later). The tap is private (only Demian sees it) and doesn't mute anything. Its audio comes in
+//! macOS: hears everything playing except Mochi itself, through a Core Audio tap (macOS 14.2 and
+//! later). The tap is private (only Mochi sees it) and doesn't mute anything. Its audio comes in
 //! through a private aggregate device, as any input would, and goes straight to the analysis
 //! thread; nothing is kept.
 //!
@@ -81,7 +81,7 @@ pub struct Capture {
 }
 
 impl Capture {
-    /// Taps all audio but Demian's own, handing mono samples to `consumer`'s other end.
+    /// Taps all audio but Mochi's own, handing mono samples to `consumer`'s other end.
     pub fn start() -> Result<(Capture, rtrb::Consumer<f32>), String> {
         unsafe {
             let pid = std::process::id() as i32;
@@ -90,7 +90,7 @@ impl Capture {
             let description = CATapDescription::initStereoGlobalTapButExcludeProcesses(CATapDescription::alloc(), &excluded);
             let uuid = NSUUID::new();
             description.setUUID(&uuid);
-            description.setName(&NSString::from_str("Demian listening"));
+            description.setName(&NSString::from_str("Mochi listening"));
             description.setPrivate(true);
             description.setMuteBehavior(CATapMuteBehavior::Unmuted);
             let mut tap: AudioObjectID = 0;
@@ -109,7 +109,7 @@ impl Capture {
             let output_uid = string_property(output, kAudioDevicePropertyDeviceUID)?;
             let yes = || object(NSNumber::new_bool(true));
             let description = dict(vec![
-                (kAudioAggregateDeviceNameKey, object(NSString::from_str("Demian listening"))),
+                (kAudioAggregateDeviceNameKey, object(NSString::from_str("Mochi listening"))),
                 (kAudioAggregateDeviceUIDKey, object(NSUUID::new().UUIDString())),
                 (kAudioAggregateDeviceMainSubDeviceKey, object(output_uid.clone())),
                 (kAudioAggregateDeviceIsPrivateKey, yes()),
@@ -158,7 +158,7 @@ impl Capture {
                     sum * gain
                 }));
             });
-            let queue = DispatchQueue::new("app.demian.listening", None);
+            let queue = DispatchQueue::new("app.mochi.listening", None);
             let status = AudioDeviceCreateIOProcIDWithBlock(NonNull::from(&mut built.proc_id), built.aggregate, Some(&queue), RcBlock::as_ptr(&block) as AudioDeviceIOBlock);
             if status != 0 {
                 return Err(format!("couldn't read from the listening device ({status})"));

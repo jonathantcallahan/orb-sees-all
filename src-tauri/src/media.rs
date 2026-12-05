@@ -2,10 +2,10 @@
 //!
 //! On macOS the song comes from the system's Now Playing (what Control Center shows: TIDAL, Spotify,
 //! Music, a browser tab), read through MediaRemote. Since macOS 15.4 only Apple's own programs may
-//! read it, so Demian asks osascript, which may, to run a short JavaScript that reads it (and sends
+//! read it, so Mochi asks osascript, which may, to run a short JavaScript that reads it (and sends
 //! play/pause and skips to the same player). That isn't a public interface: if a macOS update closes
-//! it, the read fails and Demian falls back to asking Spotify and Music themselves through their
-//! AppleScript (macOS asks you once per player to let Demian control it; see
+//! it, the read fails and Mochi falls back to asking Spotify and Music themselves through their
+//! AppleScript (macOS asks you once per player to let Mochi control it; see
 //! NSAppleEventsUsageDescription in Info.plist). Elsewhere, nothing is ever playing.
 
 /// Reads Now Playing: prints the song as NowPlaying's JSON, nothing when there's no song, and fails
@@ -243,7 +243,7 @@ pub async fn media_control(app: String, system: bool, action: MediaAction) -> Re
         let (language, script) = if system {
             ("JavaScript", system_send(action.command()))
         } else {
-            let Some(player) = PLAYERS.iter().find(|p| p.name == app) else { return Err(format!("Not a player Demian knows: {app}")) };
+            let Some(player) = PLAYERS.iter().find(|p| p.name == app) else { return Err(format!("Not a player Mochi knows: {app}")) };
             ("AppleScript", format!("with timeout of 3 seconds\ntell application \"{}\" to {}\nend timeout", player.name, action.verb()))
         };
         return tauri::async_runtime::spawn_blocking(move || osascript(language, &script).map(|_| ())).await.map_err(|e| e.to_string())?;

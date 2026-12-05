@@ -12,8 +12,8 @@ interface Code {
 }
 
 /**
- * A project's chat: one ongoing conversation per project, a Demian chat (it proposes the same changes)
- * that centers on that project. Its key starts like the Demian chat's, so it's treated as one.
+ * A project's chat: one ongoing conversation per project, a Mochi chat (it proposes the same changes)
+ * that centers on that project. Its key starts like the Mochi chat's, so it's treated as one.
  */
 export const PROJECT_CHAT = "global:project:";
 export const projectChatKey = (projectId: string) => `${PROJECT_CHAT}${projectId}`;
@@ -24,7 +24,7 @@ export const projectOfChat = (key: string) => (key.startsWith(PROJECT_CHAT) ? ke
 const TIE_NOTE: Record<PlacedMark<unknown>["tie"], string> = {
   linked: " (the ticket links it)",
   named: " (its name has the key; the ticket doesn't link it)",
-  found: " (Demian reads it as this work; nothing links it)",
+  found: " (Mochi reads it as this work; nothing links it)",
 };
 
 /**

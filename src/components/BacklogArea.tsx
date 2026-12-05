@@ -133,7 +133,7 @@ export function useBacklogData() {
   return { data, saveItem, addItem, saveInsight, addInsight, removeInsight };
 }
 
-/** The Jira site's origin, for links to issues on it; null until known, or when Demian doesn't read Jira itself. */
+/** The Jira site's origin, for links to issues on it; null until known, or when Mochi doesn't read Jira itself. */
 function useJiraSite(): string | null {
   const [site, setSite] = useState<string | null>(null);
   useEffect(() => {
@@ -146,7 +146,7 @@ function useJiraSite(): string | null {
 const STATUS_LOOK: Record<string, string> = { Done: "done", "On roadmap": "in_progress", "Review again later": "later" };
 
 /**
- * The Backlog area: opportunities that aren't in Jira yet, kept in Demian and nowhere else. On the
+ * The Backlog area: opportunities that aren't in Jira yet, kept in Mochi and nowhere else. On the
  * left, a card for each, the open ones by default, highest score first: its title, status, how many
  * insights support it and its score. Clicking one shows everything about it on the right, to change: its
  * status, product area and answers, the user problem it solves, its notes, and the insights that

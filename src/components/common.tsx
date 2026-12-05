@@ -283,7 +283,7 @@ export function ComposeModal({
   );
 }
 
-/** The green dot after the name of a task, project or topic Demian found something new about, until you open it. */
+/** The green dot after the name of a task, project or topic Mochi found something new about, until you open it. */
 export function UnreadDot() {
   return <span className="unread-dot" role="img" aria-label="Updated" />;
 }

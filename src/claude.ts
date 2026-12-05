@@ -136,10 +136,10 @@ export const TOOLS = {
     "get_meeting_attachment",
     "list_meeting_folders",
   ].map((t) => `${GRANOLA}${t}`),
-  /** Reading the user's own DM, for #demian messages. */
+  /** Reading the user's own DM, for #mochi messages. */
   selfDmRead: [`${SLACK}slack_read_channel`],
   /**
-   * Answering the #demian messages once Demian has acted on them: a reaction, and a reply in the
+   * Answering the #mochi messages once Mochi has acted on them: a reaction, and a reply in the
    * message's thread with what it did. Only ever in the user's DM with themselves.
    */
   selfDmReply: [`${SLACK}slack_add_reaction`, `${SLACK}slack_send_message`],
@@ -160,14 +160,14 @@ export const TOOLS = {
   /** Creating a calendar event, used only for an invite the user reviewed and clicked Create on. */
   eventCreate: [`${GCAL}create_event`, `${GCAL}suggest_time`],
   /**
-   * Searching the web, for chats (a task's, the Demian chat, a watched topic's), not background jobs.
+   * Searching the web, for chats (a task's, the Mochi chat, a watched topic's), not background jobs.
    * It reads search results and sends nothing but the query. Fetching pages (WebFetch) stays off
    * everywhere: a run reads Slack and email, and a page's address is somewhere words planted in those
    * could send what the run has read.
    */
   webSearch: ["WebSearch"],
   /**
-   * Making a change to Jira that Demian proposed in a project's plan, used only for one the user
+   * Making a change to Jira that Mochi proposed in a project's plan, used only for one the user
    * reviewed and clicked Apply or Create on: creating an epic or initiative, putting issues and epics
    * in their parents, making a story-sized epic a story.
    */
@@ -201,7 +201,7 @@ export const TOOLS = {
  * Settings for every run: the claude.ai login (a gateway login would hide the connectors), and file
  * tools kept to the run's own folders and the code folders it's given. Without that, a run looking
  * for code could search the whole home folder, and reading folders like Music, Photos or Desktop
- * makes macOS ask the user to let Demian in.
+ * makes macOS ask the user to let Mochi in.
  */
 const RUN_SETTINGS = JSON.stringify({
   env: { ANTHROPIC_BASE_URL: "", ANTHROPIC_AUTH_TOKEN: "" },
@@ -210,7 +210,7 @@ const RUN_SETTINGS = JSON.stringify({
 
 /**
  * Folders below home that macOS guards: it asks the user before an app reads them, and blames the
- * app that started whatever read them, so a chat's command counts as Demian.
+ * app that started whatever read them, so a chat's command counts as Mochi.
  */
 const GUARDED_FOLDERS = String.raw`Library|Desktop|Documents|Downloads|Music|Movies|Pictures|Library/(Containers|Group[\ ]+Containers|Mail|Messages|Safari|Mobile[\ ]+Documents|CloudStorage)`;
 
@@ -228,13 +228,13 @@ const SCAN_PATTERNS = [
   String.raw`(^|[^[:alnum:]_-])(find|fd|du|rg|grep|mdfind|locate|tree)[[:space:]]([^;&|]*[[:space:]])?/([[:space:]]|$)`,
 ];
 
-/** Running the program inside an app bundle, which makes the app Demian's for macOS. */
+/** Running the program inside an app bundle, which makes the app Mochi's for macOS. */
 const APP_PATTERN = String.raw`\.app/Contents/MacOS/`;
 
 const SCAN_REFUSED =
-  "Demian blocked this: it reaches the whole home folder, the whole disk, or a folder macOS guards (Desktop, Documents, Downloads, Music, Movies, Pictures, Library and the app data in it). Touching those from a Demian chat makes macOS ask the user to let Demian in. Search a specific project folder, or the folders this chat was given; if you need a file somewhere else, ask the user for its exact path.";
+  "Mochi blocked this: it reaches the whole home folder, the whole disk, or a folder macOS guards (Desktop, Documents, Downloads, Music, Movies, Pictures, Library and the app data in it). Touching those from a Mochi chat makes macOS ask the user to let Mochi in. Search a specific project folder, or the folders this chat was given; if you need a file somewhere else, ask the user for its exact path.";
 const APP_REFUSED =
-  "Demian blocked this: it starts an app by running the program inside its .app bundle, and macOS then asks the user to let Demian into everything that app touches (contacts, calendars, files). Do not start apps or browsers from a chat; if something needs checking in one, ask the user.";
+  "Mochi blocked this: it starts an app by running the program inside its .app bundle, and macOS then asks the user to let Mochi into everything that app touches (contacts, calendars, files). Do not start apps or browsers from a chat; if something needs checking in one, ask the user.";
 
 /** Text as one sh word, in single quotes. */
 function shQuote(text: string): string {
@@ -264,7 +264,7 @@ function guardHook(keys: string[]): string {
  * A chat's settings: the same login, but reads outside its folders aren't blocked. Like any other
  * use of a tool it wasn't given, auto mode's check decides each one, or the chat asks you (see
  * runSessionTurn). On macOS, a hook first refuses commands and searches that would sweep the home
- * folder or start an app (see guardHook): macOS charges what a chat touches to Demian, and asks
+ * folder or start an app (see guardHook): macOS charges what a chat touches to Mochi, and asks
  * the user about each guarded folder it reaches.
  */
 export function chatRunSettings(mac: boolean): string {
@@ -500,7 +500,7 @@ interface Suggestion {
 /**
  * The allow rules among Claude Code's suggestions for an ask, kept to this run (the CLI suggests
  * saving some to the folder's settings file, which would outlast the chat): what "Always" applies
- * now, while Demian keeps their rule strings with the chat for its later turns (see allowRules).
+ * now, while Mochi keeps their rule strings with the chat for its later turns (see allowRules).
  */
 export function allowSuggestions(suggestions: unknown): { apply: Suggestion[]; rules: string[] } {
   const list = Array.isArray(suggestions) ? (suggestions as Suggestion[]) : [];
@@ -509,7 +509,7 @@ export function allowSuggestions(suggestions: unknown): { apply: Suggestion[]; r
   return { apply, rules: [...new Set(rules)] };
 }
 
-/** What Demian writes back to Claude Code for an ask (a stream-json control_response line). */
+/** What Mochi writes back to Claude Code for an ask (a stream-json control_response line). */
 export function askResponse(requestId: string, input: unknown, answer: AskAnswer, apply: Suggestion[]): string {
   const response =
     answer === "deny"
@@ -970,7 +970,7 @@ export async function runSessionTurn(
     CHAT_RUN_SETTINGS,
     "--permission-mode",
     opts.permissionMode ?? CHAT_PERMISSION_MODE,
-    // Permission asks come to Demian as control requests on stdout, answered on stdin.
+    // Permission asks come to Mochi as control requests on stdout, answered on stdin.
     "--permission-prompt-tool",
     "stdio",
     "--model",
@@ -1019,7 +1019,7 @@ export async function runSessionTurn(
       }
       if (parsed.type === "control_request" && parsed.request_id) {
         if (parsed.request?.subtype === "can_use_tool") void answerAsk(parsed.request_id, parsed.request);
-        // Nothing else is asked of Demian; say so rather than leave Claude Code waiting.
+        // Nothing else is asked of Mochi; say so rather than leave Claude Code waiting.
         else void io?.write(`${JSON.stringify({ type: "control_response", response: { subtype: "error", request_id: parsed.request_id, error: "Not supported here" } })}\n`).catch(() => {});
         return;
       }

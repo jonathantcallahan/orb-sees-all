@@ -24,7 +24,7 @@ import { sizeFieldJql, sizeOf } from "./sizes";
 import { sprintNumber } from "./sprintEpics";
 
 /**
- * The Epics area's reads, and the chats' changes to an issue, done through Demian's own connection to
+ * The Epics area's reads, and the chats' changes to an issue, done through Mochi's own connection to
  * Jira (see jira.ts) rather than a Claude run: the same results the prompts ask Claude for
  * (sprintEpicsPrompt, epicChildrenPrompt, issuesByKeyPrompt, changeJiraIssuePrompt), from a handful of
  * REST requests.

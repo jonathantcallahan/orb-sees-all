@@ -1,6 +1,6 @@
 /**
  * Edits to an existing Google Doc that a chat hands over ("[orb] edit …" … "[orb] end"), for the
- * user to review. Demian adds them to the doc as suggestions, which change nothing until someone
+ * user to review. Mochi adds them to the doc as suggestions, which change nothing until someone
  * accepts them. The block's text, after its title line:
  *
  *     doc: https://docs.google.com/document/d/<id>/edit

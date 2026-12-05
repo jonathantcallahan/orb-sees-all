@@ -1,6 +1,6 @@
 /**
- * The user's corrections, recorded so Demian learns from them. Every place the user changes what
- * Demian found (a description, a priority, a dismissal, a merge, a plan, a message, a project) calls
+ * The user's corrections, recorded so Mochi learns from them. Every place the user changes what
+ * Mochi found (a description, a priority, a dismissal, a merge, a plan, a message, a project) calls
  * recordCorrection, which logs it and offers an optional "Why?" (WhyPrompt). Reasons left blank are
  * inferred later, when the corrections are distilled into lessons (distillLessons in jobs).
  */
@@ -101,7 +101,7 @@ export const label = {
   sessionNotTask: (title: string) => `Dismissed ${quote(title)}, made from a Claude session`,
 };
 
-// ---- what Demian has learned, for the prompts
+// ---- what Mochi has learned, for the prompts
 
 /** Where a lesson applies; each prompt reads the scopes that fit it (see lessonsFor). */
 export const LESSON_SCOPES = ["global", "projects", "tasks", "priority", "plans", "writing"] as const;
@@ -121,7 +121,7 @@ export function describeFeedback(f: db.Feedback): string | null {
       case "priority_change": {
         const to = str(field(f.after, "priority")) || "automatic";
         const was = str(field(f.before, "priority"));
-        return `Set "${title}" to ${to} priority${was && was !== to ? ` (Demian had ${was})` : ""}.`;
+        return `Set "${title}" to ${to} priority${was && was !== to ? ` (Mochi had ${was})` : ""}.`;
       }
       case "dismiss":
         return `Dismissed "${title}" as not a task for them.`;
@@ -137,7 +137,7 @@ export function describeFeedback(f: db.Feedback): string | null {
         return `Rewrote a drafted message before sending. Draft: "${short(str(field(f.before, "text")), 200)}". Sent: "${short(str(field(f.after, "text")), 200)}".`;
       case "session_unlink":
         return field(f.before, "created")
-          ? `Dismissed "${title}", the task Demian made from their Claude Code session "${str(field(f.before, "session"))}": that session isn't work they track as a task.`
+          ? `Dismissed "${title}", the task Mochi made from their Claude Code session "${str(field(f.before, "session"))}": that session isn't work they track as a task.`
           : `Disconnected their Claude Code session "${str(field(f.before, "session"))}" from "${title}": the session isn't that task's work.`;
       case "channel_unlink":
         return `Unlinked #${str(field(f.before, "channel"))} from "${str(field(f.before, "project"))}": it isn't part of this project.`;

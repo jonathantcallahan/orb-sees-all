@@ -150,7 +150,7 @@ export function EpicsArea({ running }: { running: string[] }) {
     read(epicJob, () => (isGathered(shown.key) ? loadIssuesByKey(shownKey, shown.issues.map((i) => i.key), project) : loadEpicChildren(shown.key, project)));
   };
 
-  // Whether Demian reads Jira itself: then what's shown is read again after minutes, not an hour.
+  // Whether Mochi reads Jira itself: then what's shown is read again after minutes, not an hour.
   const direct = useJiraDirect();
   useEffect(() => {
     jiraConnection().catch(() => {});

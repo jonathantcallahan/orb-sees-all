@@ -1,4 +1,4 @@
-# Demian
+# Mochi
 
 A desktop app for macOS and Windows that pulls your day together from Slack, Gmail, Google Calendar, Google Drive, Zoom and Jira. Each project gets a status, blockers and your tasks. It also keeps a task list built from DMs, mentions and email, plus today's meetings with prep. Every weekday morning it refreshes itself.
 
@@ -13,30 +13,30 @@ Everything the app stores stays on your machine. It's a SQLite database in `~/Li
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/setup), signed in with that account. The app walks you through installing it.
 - Optional: the [GitHub CLI](https://cli.github.com) (`gh`), signed in. Projects needs it, along with the Atlassian Rovo connector
 
-## 1. Install Demian
+## 1. Install Mochi
 
 ### macOS
 
-1. Download `Demian_<version>_universal.dmg` from the [latest release](https://github.com/jonathantcallahan/orb-sees-all/releases/latest).
-2. Open the `.dmg` and drag **Demian** into **Applications**.
+1. Download `Mochi_<version>_universal.dmg` from the [latest release](https://github.com/jonathantcallahan/orb-sees-all/releases/latest).
+2. Open the `.dmg` and drag **Mochi** into **Applications**.
 3. The app isn't signed by Apple yet, so macOS blocks it the first time ("damaged", or "can't be opened"). Open Terminal, paste this and press Return:
 
    ```bash
-   xattr -dr com.apple.quarantine "/Applications/Demian.app"
+   xattr -dr com.apple.quarantine "/Applications/Mochi.app"
    ```
 
-   Then open Demian normally. You only need this once; updates install without it.
+   Then open Mochi normally. You only need this once; updates install without it.
 
 ### Windows
 
-1. Download `Demian_<version>_x64-setup.exe` from the [latest release](https://github.com/jonathantcallahan/orb-sees-all/releases/latest) and run it.
+1. Download `Mochi_<version>_x64-setup.exe` from the [latest release](https://github.com/jonathantcallahan/orb-sees-all/releases/latest) and run it.
 2. If SmartScreen warns you, choose **More info**, then **Run anyway**.
 
 **Updates:** the app checks GitHub for a new version at launch and every few hours. When one is out, an **Update to x.y.z** button appears in the header. Click it, and the app downloads the update and restarts.
 
 ## 2. First run
 
-On first launch, Demian walks you through three steps, checking each as you go. Each step has a button that does it for you, the command to paste if you'd rather, and **Check again**.
+On first launch, Mochi walks you through three steps, checking each as you go. Each step has a button that does it for you, the command to paste if you'd rather, and **Check again**.
 
 1. **Install Claude Code.** On macOS, in Terminal:
 
@@ -56,7 +56,7 @@ On first launch, Demian walks you through three steps, checking each as you go. 
    claude auth login --claudeai
    ```
 
-   On Windows, Claude's installer puts `claude.exe` in `%USERPROFILE%\.local\bin` but may leave that folder off your PATH (it says so under "Setup notes"), so PowerShell answers "'claude' is not recognized". Demian finds it there anyway, and its **Sign in** button runs it by its full path. To sign in by hand, run it by its full path:
+   On Windows, Claude's installer puts `claude.exe` in `%USERPROFILE%\.local\bin` but may leave that folder off your PATH (it says so under "Setup notes"), so PowerShell answers "'claude' is not recognized". Mochi finds it there anyway, and its **Sign in** button runs it by its full path. To sign in by hand, run it by its full path:
 
    ```powershell
    & "$env:USERPROFILE\.local\bin\claude.exe" auth login --claudeai
@@ -81,9 +81,9 @@ On first launch, Demian walks you through three steps, checking each as you go. 
    | Zoom | Meeting summaries | Optional |
    | Atlassian Rovo | Jira tickets and epics, filing the tickets you approve, and requirements docs in Confluence | Optional; Projects needs it |
 
-   Without Atlassian Rovo, Claude simply has no Jira or Confluence. Demian reads them only through JQL and CQL searches: Rovo's own search, which spends your organization's Rovo credits, is turned off in its runs.
+   Without Atlassian Rovo, Claude simply has no Jira or Confluence. Mochi reads them only through JQL and CQL searches: Rovo's own search, which spends your organization's Rovo credits, is turned off in its runs.
 
-Then Demian learns your role from your work and starts the first refresh. You can run the checks again any time from **Settings → Check setup**.
+Then Mochi learns your role from your work and starts the first refresh. You can run the checks again any time from **Settings → Check setup**.
 
 **If you route Claude Code through a gateway** (`ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` in `~/.claude/settings.json`): a gateway login replaces the claude.ai login and turns off the connectors in your own Claude Code sessions. The app clears both for its own runs, so it works as long as Claude Code has also been signed in with your Claude account (step 2).
 
@@ -107,11 +107,11 @@ To change things later:
    That takes a few minutes. Later refreshes only read what's new.
 3. **Projects** (in the Danger zone):
    - Projects needs Atlassian Rovo and `gh`, and Settings → **Features** turns it on once they're set up.
-   - Channels named `#tmp-*` go straight onto the board, and a project can also come from its Jira epics. Other channels and epics that look like projects are kept as suggestions: Settings → **Projects** lists them, and the Demian chat can track one.
+   - Channels named `#tmp-*` go straight onto the board, and a project can also come from its Jira epics. Other channels and epics that look like projects are kept as suggestions: Settings → **Projects** lists them, and the Mochi chat can track one.
    - Settings → **Projects** lists each project's channels. You can unlink a channel or merge two projects there.
    - A project's pull requests and branches are the ones on GitHub that name its Jira tickets, read with `gh`.
 4. **Epics** (in the Danger zone): one Jira project's current or upcoming sprint, or its Ready for refinement sprint, by epic. Type the project's key (or paste a link to its board) the first time you open it. Clicking an epic lists all of its issues and who each is assigned to, the ones in the sprint first. It's in the Danger zone: Settings → **Features** turns it on once Atlassian Rovo or a direct Jira connection is set up.
-   - Settings → **Jira** can connect Demian to Jira directly: your Jira Cloud site, the email you sign in to Atlassian with, and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens), which is kept in the Keychain (Credential Manager on Windows). Then the Epics tab reads sprints and issues through Jira's REST API in a moment, without a Claude run, and the changes you apply from its chats are made the same way. The chats themselves still go through Claude and Rovo.
+   - Settings → **Jira** can connect Mochi to Jira directly: your Jira Cloud site, the email you sign in to Atlassian with, and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens), which is kept in the Keychain (Credential Manager on Windows). Then the Epics tab reads sprints and issues through Jira's REST API in a moment, without a Claude run, and the changes you apply from its chats are made the same way. The chats themselves still go through Claude and Rovo.
 5. **Updates:** **Mark as read** puts the Daily briefing away until the next one is written. Once today's briefing is read, every update is read and the inbox is empty, a painting hangs across the area (never during a full refresh, or before the day's briefing is written): a public-domain painting from the [Cleveland Museum of Art's Open Access collection](https://openaccess-api.clevelandart.org/), a new one each day, in a floating frame, white in the light theme and black in the dark. Hover over its title and click ↻ for another, or click the painting to open it on the museum's site.
 
 Each refresh is a Claude Code run (except the Epics tab's reads with a direct Jira connection), and it counts toward your claude.ai plan's usage. Settings shows the cost of recent refreshes.
@@ -132,7 +132,7 @@ pnpm install-app
 
 `pnpm install-app` does four things:
 
-- builds `Demian.app`;
+- builds `Mochi.app`;
 - copies it to `/Applications`, replacing any older copy;
 - quits the version that's running;
 - opens the new one.

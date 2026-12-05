@@ -97,7 +97,7 @@ export function KindBadge({ project, onChange }: { project: Project; onChange: (
 
 /**
  * Linking a project's guiding doc, the Requirements section's line while it has none: a field to paste
- * its link, or Draft a TDD to have Demian write one with you. Demian doesn't pick one itself.
+ * its link, or Draft a TDD to have Mochi write one with you. Mochi doesn't pick one itself.
  */
 export function DocLinker({
   project,
@@ -193,8 +193,8 @@ function WarningIcon() {
 }
 
 /**
- * Beside Link a doc: have Demian draft a TDD from what's known about the project, then work on it
- * with Demian in its chat, which takes the place of the project's details (see TddChat), and create it
+ * Beside Link a doc: have Mochi draft a TDD from what's known about the project, then work on it
+ * with Mochi in its chat, which takes the place of the project's details (see TddChat), and create it
  * in Google Drive, where it becomes the project's requirements doc. Elsewhere it opens as a window.
  */
 function TddDraftAction({ project, onChange }: { project: Project; onChange: () => void }) {
@@ -221,7 +221,7 @@ function TddDraftAction({ project, onChange }: { project: Project; onChange: () 
           Review the TDD draft
         </button>
       ) : (
-        <button className="link-button small" title="Demian drafts a TDD from the project's tickets, channels and meetings, then works on it with you" onClick={start}>
+        <button className="link-button small" title="Mochi drafts a TDD from the project's tickets, channels and meetings, then works on it with you" onClick={start}>
           Draft a TDD
         </button>
       )}
@@ -405,7 +405,7 @@ export function Requirements({ project, onChange, inPlan = false }: { project: P
         </span>
       </div>
       {stored?.unreadable ? (
-        <p className="error small">Demian can't read this doc: {stored.unreadable}</p>
+        <p className="error small">Mochi can't read this doc: {stored.unreadable}</p>
       ) : stored?.error && !rows.length ? (
         <p className="error small">Reading it failed: {stored.error}</p>
       ) : !stored || (!stored.readAt && !rows.length) ? (

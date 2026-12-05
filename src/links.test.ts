@@ -68,7 +68,7 @@ describe("withoutChannels", () => {
 });
 
 describe("the name of a link's site", () => {
-  it("is the product's for one Demian knows", () => {
+  it("is the product's for one Mochi knows", () => {
     expect(siteName("https://example.atlassian.net/browse/PAY-1")).toBe("Jira");
     expect(siteName("https://docs.google.com/spreadsheets/d/abc/edit")).toBe("Google Sheets");
   });

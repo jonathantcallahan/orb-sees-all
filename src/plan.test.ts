@@ -308,7 +308,7 @@ describe("creating a proposed epic in Jira", () => {
   });
 });
 
-describe("initiatives and changes Demian proposes to Jira", () => {
+describe("initiatives and changes Mochi proposes to Jira", () => {
   const initiative = (id: string, over: Record<string, unknown> = {}) => ({ id, what: `Initiative ${id}`, summary: null, jira: null, realign: null, requirements: [], ...over });
 
   it("reads a path with initiatives, and one from before without them", () => {
@@ -347,7 +347,7 @@ describe("initiatives and changes Demian proposes to Jira", () => {
     expect(proposedMove(item("A", "next", { key: "WEB-2", jira_parent: null }), step({ epic: null }))).toBeNull();
     expect(proposedMove(item("A", "next", { key: null, jira_parent: null }), inEpic)).toBeUndefined();
     expect(proposedMove(item("A", "next", { key: "WEB-5", jira_parent: null, realign: { from: "epic", reason: "" } }), inEpic)).toBeUndefined();
-    // A path from before Demian knew where tickets are proposes nothing.
+    // A path from before Mochi knew where tickets are proposes nothing.
     expect(proposedMove({ key: "WEB-2", realign: null }, inEpic)).toBeUndefined();
   });
 
@@ -594,7 +594,7 @@ describe("the dependencies view", () => {
       ["t1", "Proposed: Launch", null],
       ["epic:2", "Proposed: Docs", null],
     ]);
-    // Links only between work on the plan; one to a ticket-less task is Demian's assumption.
+    // Links only between work on the plan; one to a ticket-less task is Mochi's assumption.
     expect(map.links.map((l) => `${l.from}>${l.to}:${l.source}`)).toEqual(["OPS-2>OPS-3:jira", "OPS-3>t1:assumed"]);
   });
 
@@ -648,8 +648,8 @@ describe("tasks and older dependencies in the dependencies view", () => {
     const text = projectPrompt({ ...base, dependencies: [{ from: "PAY-1", to: "PAY-2", reason: "Review first" }] });
     expect(text).toContain("moves: the ids of the work on the path");
     expect(text).toContain('"due": "YYYY-MM-DD"|null, "moves": [string]}]');
-    expect(text).toContain("Dependencies Demian read earlier between these tickets (the first has to finish before the second): PAY-1 before PAY-2 (Review first).");
-    expect(projectPrompt(base)).not.toContain("Dependencies Demian read earlier");
+    expect(text).toContain("Dependencies Mochi read earlier between these tickets (the first has to finish before the second): PAY-1 before PAY-2 (Review first).");
+    expect(projectPrompt(base)).not.toContain("Dependencies Mochi read earlier");
   });
 });
 

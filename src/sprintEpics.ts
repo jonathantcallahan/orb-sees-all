@@ -47,7 +47,7 @@ export const STALE_MS = 60 * 60_000;
 
 export const isStale = (at: string | undefined, now = Date.now(), ms = STALE_MS) => !at || !(now - Date.parse(at) < ms);
 
-/** How old a read is before it's read again when Demian reads Jira itself (see jira.ts): it takes a moment and costs nothing. */
+/** How old a read is before it's read again when Mochi reads Jira itself (see jira.ts): it takes a moment and costs nothing. */
 export const DIRECT_STALE_MS = 5 * 60_000;
 
 export type SprintEpic = SprintEpics["epics"][number];

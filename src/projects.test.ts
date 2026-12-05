@@ -29,7 +29,7 @@ describe("planDiscovery", () => {
       [],
       ids(),
     );
-    // Each gets an id of Demian's own, not its channel's.
+    // Each gets an id of Mochi's own, not its channel's.
     expect(plan.newProjects).toEqual([
       { id: "p:000000000001", name: "Refunds", tracked: true, reason: "Refund flow" },
       { id: "p:000000000002", name: "Search v2", tracked: false, reason: "Search rewrite" },

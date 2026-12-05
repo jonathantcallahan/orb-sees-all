@@ -48,17 +48,17 @@ const AREA_ROWS: { area: Area; label: string; hint: string }[] = [
   {
     area: "backlog",
     label: "Backlog",
-    hint: "Opportunities that aren't in Jira yet, to sort, search and score, each with the insights that support it. They're kept in Demian, on this computer. Turning it off hides them; they're kept.",
+    hint: "Opportunities that aren't in Jira yet, to sort, search and score, each with the insights that support it. They're kept in Mochi, on this computer. Turning it off hides them; they're kept.",
   },
   {
     area: "insights",
     label: "Insights",
-    hint: "What users said and what the numbers show: quotes and datapoints, each supporting opportunities in the Backlog. Kept in Demian, on this computer. Turning it off hides them; they're kept.",
+    hint: "What users said and what the numbers show: quotes and datapoints, each supporting opportunities in the Backlog. Kept in Mochi, on this computer. Turning it off hides them; they're kept.",
   },
   {
     area: "watched",
     label: "Watched topics",
-    hint: "Things to keep an eye on, with what to do if something happens or doesn't by a date. Demian checks them every refresh. Turning it off hides them and stops the checks; the topics are kept.",
+    hint: "Things to keep an eye on, with what to do if something happens or doesn't by a date. Mochi checks them every refresh. Turning it off hides them and stops the checks; the topics are kept.",
   },
   {
     area: "dashboard",
@@ -76,7 +76,7 @@ function dmHint(every: SelfDmEvery, state: SelfDmState | null, areas: Area[]): s
     projects && "creates or changes a project",
     (projects || tasks) && `adds context to a ${projects && tasks ? "project or task" : projects ? "project" : "task"}`,
   ].filter(Boolean);
-  const what = `Send yourself a Slack message with #demian in it and Demian does what it says: ${does.length ? `${does.join(", ")}, and anything else` : "anything"} its chat can do. It replies in the message's thread with what it did. Nothing else in your DM is read.`;
+  const what = `Send yourself a Slack message with #mochi in it and Mochi does what it says: ${does.length ? `${does.join(", ")}, and anything else` : "anything"} its chat can do. It replies in the message's thread with what it did. Nothing else in your DM is read.`;
   if (every === "off" || !state) return what;
   if (state.lastError) return `${what} Last check failed: ${state.lastError}`;
   const today = state.day === localDate(new Date());
@@ -241,14 +241,14 @@ function listeningHint(listening: ListeningState): ReactNode {
   if (listening.state === "error") return `Artemis moves with the music playing on your Mac, but can't hear it right now (${listening.detail ?? "unknown error"}). She keeps trying.`;
   return (
     <>
-      Artemis moves with whatever is playing on your Mac. macOS asks once to let Demian hear it; it only measures the sound as it plays, and nothing is recorded or
-      sent anywhere. If she stays still while music plays, allow Demian under System Settings › Privacy &amp; Security › System Audio Recording.
+      Artemis moves with whatever is playing on your Mac. macOS asks once to let Mochi hear it; it only measures the sound as it plays, and nothing is recorded or
+      sent anywhere. If she stays still while music plays, allow Mochi under System Settings › Privacy &amp; Security › System Audio Recording.
     </>
   );
 }
 
 /**
- * The key that pairs Demian's Firefox extension with this Mac (see src-tauri/src/capture.rs), to paste
+ * The key that pairs Mochi's Firefox extension with this Mac (see src-tauri/src/capture.rs), to paste
  * in the extension's settings, with a button that copies it.
  */
 function CaptureKeyRow() {
@@ -260,7 +260,7 @@ function CaptureKeyRow() {
   return (
     <SettingRow
       label="Firefox extension"
-      hint="Send to Demian adds text you highlight in Firefox to Insights, with the page's link, and suggests its topic, area and opportunities. Paste this key in the extension's settings to pair it with Demian. Demian only takes what carries it, sent from this Mac."
+      hint="Send to Mochi adds text you highlight in Firefox to Insights, with the page's link, and suggests its topic, area and opportunities. Paste this key in the extension's settings to pair it with Mochi. Mochi only takes what carries it, sent from this Mac."
       note={key ? <code className="capture-key">{key}</code> : null}
     >
       <button
@@ -313,7 +313,7 @@ async function knownJiraSite(): Promise<string> {
 const failure = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * Demian's own connection to Jira (see jira.ts): the site, the Atlassian account's email and an API
+ * Mochi's own connection to Jira (see jira.ts): the site, the Atlassian account's email and an API
  * token, which is kept in the Keychain. With all three, the Epics area reads Jira itself, and the
  * changes applied from its chats are made the same way, rather than through Claude.
  */
@@ -421,7 +421,7 @@ function JiraConnection() {
         </SettingRow>
         <SettingRow
           label="API token"
-          hint="With a site, email and token, Demian reads the Epics tab straight from Jira, and makes the changes you apply from its chats there too: in a moment, and without a Claude run. Without them, Claude reads Jira through its connector. The token stays in your Keychain."
+          hint="With a site, email and token, Mochi reads the Epics tab straight from Jira, and makes the changes you apply from its chats there too: in a moment, and without a Claude run. Without them, Claude reads Jira through its connector. The token stays in your Keychain."
           note={tokenNote}
         >
           {saved ? (
@@ -615,7 +615,7 @@ export function Settings({
   onOrbLookChange: (look: OrbLook) => void;
   onClose: () => void;
   onSaved: () => void;
-  /** Opened from the Demian chat's View learnings: scrolled to what Demian knows and has learned, unfolded. */
+  /** Opened from the Mochi chat's View learnings: scrolled to what Mochi knows and has learned, unfolded. */
   showLearnings?: boolean;
 }) {
   const listening = useListeningStatus();
@@ -623,7 +623,7 @@ export function Settings({
   const areas = useAreasOn();
   const connectors = useProjectConnectors();
   const direct = useJiraDirect();
-  // With Projects off without Jira and GitHub, or Epics off without Jira (Claude's or Demian's own; as
+  // With Projects off without Jira and GitHub, or Epics off without Jira (Claude's or Mochi's own; as
   // Settings opens, or once you turn one off), check them, so its switch can be turned on as soon as they're set up (it's left
   // off until they are). A check from the last few minutes stands: each costs a turn. Check setup
   // checks again whenever you ask.
@@ -695,7 +695,7 @@ export function Settings({
   const [lessons, setLessons] = useState<db.Lesson[]>([]);
   const [lessonsOpen, setLessonsOpen] = useState(showLearnings);
   const learnings = useRef<HTMLDivElement>(null);
-  // Once what Demian knows has loaded, bring it into view.
+  // Once what Mochi knows has loaded, bring it into view.
   useEffect(() => {
     if (showLearnings && (notes.length || lessons.length)) learnings.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [showLearnings, notes.length > 0 || lessons.length > 0]);
@@ -739,7 +739,7 @@ export function Settings({
           <section className="settings-section">
             <h4>Morning refresh</h4>
             <div className="settings-group">
-              <SettingRow label="Refresh at" hint="Demian reads your channels, inbox and calendar then, and on launch if it missed it.">
+              <SettingRow label="Refresh at" hint="Mochi reads your channels, inbox and calendar then, and on launch if it missed it.">
                 <input
                   type="time"
                   className="time-input"
@@ -852,7 +852,7 @@ export function Settings({
               </SettingRow>
               <SettingRow
                 label="Ask why after a change"
-                hint="After you change a task or project, Demian can ask why, so it learns the reason."
+                hint="After you change a task or project, Mochi can ask why, so it learns the reason."
               >
                 <Segmented
                   label="Ask why after a change"
@@ -869,15 +869,15 @@ export function Settings({
                   ]}
                 />
               </SettingRow>
-              {/* Everything Demian has learned, in one list: what you told the chat, then the lessons from your corrections. */}
+              {/* Everything Mochi has learned, in one list: what you told the chat, then the lessons from your corrections. */}
               {notes.length + lessons.length > 0 && (
                 <div className="setting-row stacked" ref={learnings}>
                   {/* The (?) sits between the label and the arrow, outside the toggle: a button can't hold another control. */}
                   <div className="setting-text setting-label learned-toggle">
                     <button className="setting-toggle" onClick={() => setLessonsOpen(!lessonsOpen)} aria-expanded={lessonsOpen}>
-                      What Demian has learned <span className="timestamp">{notes.length + lessons.length}</span>
+                      What Mochi has learned <span className="timestamp">{notes.length + lessons.length}</span>
                     </button>
-                    <InfoTip label="About What Demian has learned">
+                    <InfoTip label="About What Mochi has learned">
                       What you told the chat and lessons from your corrections, used in every refresh, plan and message. Click a lesson to reword it.
                     </InfoTip>
                     <button className="setting-toggle" tabIndex={-1} aria-hidden onClick={() => setLessonsOpen(!lessonsOpen)}>

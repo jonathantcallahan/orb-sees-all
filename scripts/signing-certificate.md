@@ -1,10 +1,10 @@
 # The macOS signing certificate
 
-Demian's Mac builds are signed with a self-signed certificate named **Demian Code Signing**. It isn't Apple's: Gatekeeper still treats the app as unidentified, so a downloaded copy still needs the `xattr` step in the README.
+Mochi's Mac builds are signed with a self-signed certificate named **Demian Code Signing** (Mochi's old name, kept: a new certificate would make macOS ask its privacy questions again). It isn't Apple's: Gatekeeper still treats the app as unidentified, so a downloaded copy still needs the `xattr` step in the README.
 
 It's there because macOS remembers your answers to its privacy prompts (files in Documents, Downloads, Music, Photos and the like; controlling Spotify and Music) by the app's signature. An ad hoc signature changes with every build, so macOS asked again after every update. A certificate's signature names the certificate instead (`certificate leaf = H"…"`), which stays the same from one build to the next.
 
-The hardened runtime is off (`bundle.macOS.hardenedRuntime` in `src-tauri/tauri.conf.json`). It's only needed for Apple's notarization, and it would block Demian's Apple Events to Spotify and Music without an extra entitlement.
+The hardened runtime is off (`bundle.macOS.hardenedRuntime` in `src-tauri/tauri.conf.json`). It's only needed for Apple's notarization, and it would block Mochi's Apple Events to Spotify and Music without an extra entitlement.
 
 ## Where it's kept
 

@@ -3,14 +3,14 @@ import { localDate } from "./scheduler";
 
 /**
  * Instructions from the user's own Slack DM. They use it as a scratchpad, so only a message they
- * tagged #demian is for Demian; it checks the DM every few minutes and reads only what's new since
- * the last check. A tagged message can ask for anything the global chat can do (see GlobalAction).
- * Once the workspace has a channel named #demian, Slack turns the typed tag into a link to it
- * (`<#C0123ABCD|demian>`), so that counts as the tag too.
+ * tagged #mochi (or #demian, from when Mochi was called Demian) is for Mochi; it checks the DM every
+ * few minutes and reads only what's new since the last check. A tagged message can ask for anything
+ * the global chat can do (see GlobalAction). Once the workspace has a channel by that name, Slack
+ * turns the typed tag into a link to it (`<#C0123ABCD|mochi>`), so that counts as the tag too.
  */
-export const SELF_DM_TAG = /#demian\b|<#[A-Z0-9]+\|demian>/i;
-/** The tag as a channel link, written back as #demian so the message reads as typed, not as a pointer to that channel. */
-const TAG_LINK = /<#[A-Z0-9]+\|demian>/gi;
+export const SELF_DM_TAG = /#(?:mochi|demian)\b|<#[A-Z0-9]+\|(?:mochi|demian)>/i;
+/** The tag as a channel link, written back as typed (#mochi), not as a pointer to that channel. */
+const TAG_LINK = /<#[A-Z0-9]+\|(mochi|demian)>/gi;
 
 /** How often to check, in seconds, or off. */
 export type SelfDmEvery = "300" | "off";
@@ -35,7 +35,7 @@ export interface SelfDmState {
   day: string | null;
   runs: number;
   usd: number;
-  /** Checks in a row that read #demian messages but couldn't work out what they ask (see SELF_DM_TRIES). */
+  /** Checks in a row that read #mochi messages but couldn't work out what they ask (see SELF_DM_TRIES). */
   tries: number;
   /** Checks in a row that couldn't read the DM at all (see SELF_DM_MISSES). */
   misses: number;
@@ -71,7 +71,7 @@ export function unreadReason(reply: string): string {
   return reason.length > 240 ? `${reason.slice(0, 239)}…` : reason;
 }
 
-/** After this many failed tries at the same messages, they're skipped, so one Demian can't read isn't retried forever. */
+/** After this many failed tries at the same messages, they're skipped, so one Mochi can't read isn't retried forever. */
 export const SELF_DM_TRIES = 3;
 
 export const emptySelfDmState = (): SelfDmState => ({ cursor: null, seen: [], lastError: null, day: null, runs: 0, usd: 0, tries: 0, misses: 0 });
@@ -109,7 +109,7 @@ export function takeFromPoll(state: SelfDmState, poll: SelfDmPoll, oldest: strin
       const v = tsValue(m.ts, now);
       return v != null && v > from && !seen.has(m.ts) && SELF_DM_TAG.test(m.text) && m.text.replace(SELF_DM_TAG, "").trim() !== "";
     })
-    .map((m) => ({ ...m, text: m.text.replace(TAG_LINK, "#demian") }));
+    .map((m) => ({ ...m, text: m.text.replace(TAG_LINK, (_, name: string) => `#${name.toLowerCase()}`) }));
   let cursor = tsValue(state.cursor, now) ?? null;
   for (const ts of [poll.latest_ts, ...messages.map((m) => m.ts)]) {
     const v = tsValue(ts, now);
@@ -132,7 +132,7 @@ export function takeFromPoll(state: SelfDmState, poll: SelfDmPoll, oldest: strin
   return { messages, state: next };
 }
 
-/** What happened to one #demian message: each change, applied or not, in a line; or the question it raised. */
+/** What happened to one #mochi message: each change, applied or not, in a line; or the question it raised. */
 export interface SelfDmOutcome {
   ts: string;
   changes: { ok: boolean; line: string }[];

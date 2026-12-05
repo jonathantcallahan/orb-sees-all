@@ -90,7 +90,7 @@ describe("remembered preferences", () => {
   });
 });
 
-describe("one list of changes for the chat and #demian messages", () => {
+describe("one list of changes for the chat and #mochi messages", () => {
   it("documents every change the planner can apply, the new ones included", async () => {
     const { globalActionDocs } = await import("./openInClaude");
     const { GlobalAction } = await import("./schema");

@@ -489,7 +489,7 @@ export async function createProjectDoc(projectId: string, title: string, markdow
 }
 
 /**
- * The status key of a change Demian proposed in a project's plan being made in Jira (read with
+ * The status key of a change Mochi proposed in a project's plan being made in Jira (read with
  * useJobStatus): one at a time per project.
  */
 export const planApplyKey = (projectId: string) => `plan-apply:${projectId}`;
@@ -522,7 +522,7 @@ function applyInJira<T extends { sent: boolean; error?: string | null }>(
 }
 
 /**
- * Creates an epic Demian proposed, as the user reviewed it, in Jira (see createEpicPrompt): then it's
+ * Creates an epic Mochi proposed, as the user reviewed it, in Jira (see createEpicPrompt): then it's
  * one of the project's epics, and the path shows it as created, with the stories the user ticked in it.
  */
 export function createProposedEpic(
@@ -539,7 +539,7 @@ export function createProposedEpic(
 }
 
 /**
- * Creates a story or task Demian proposed, as the user reviewed it, in Jira (see createItemPrompt):
+ * Creates a story or task Mochi proposed, as the user reviewed it, in Jira (see createItemPrompt):
  * work in no ticket (by its id or title), or the story for a requirement no issue delivers (by the
  * requirement, in the epic of that name). Then the path shows its ticket, in its epic when it went in one.
  */
@@ -595,7 +595,7 @@ export function applyStory(projectId: string, change: { key: string; into: strin
  */
 export async function changeJiraIssue(a: Extract<GlobalAction, { type: "change_jira_issue" }>): Promise<JiraIssueChanged> {
   const key = a.key.trim().toUpperCase();
-  // Made through Demian's own connection to Jira when there is one (see jira.ts), else by Claude.
+  // Made through Mochi's own connection to Jira when there is one (see jira.ts), else by Claude.
   const jira = await jiraConnection();
   return track(
     `jira:${key}`,
@@ -803,7 +803,7 @@ export async function parseWatchedEntry(text: string): Promise<WatchedEntry> {
 
 /**
  * Watches a topic from what the user wrote: it's added at once (titled with their words), then
- * Demian fills in its fields from them and checks it. If filling in fails, it stays as written.
+ * Mochi fills in its fields from them and checks it. If filling in fails, it stays as written.
  * Filling in is one quick call with no tools, so it takes no slot in the queue: a refresh under way
  * doesn't keep the card on "Generating title…".
  */
@@ -861,7 +861,7 @@ export function suggestInsightPlace(text: string, source: string): Promise<{ top
 }
 
 /**
- * Adds what the user highlighted on a page and sent from Demian's Firefox extension as an insight, at
+ * Adds what the user highlighted on a page and sent from Mochi's Firefox extension as an insight, at
  * the top of the list, with the page as its link and its title as the source; then fills in its topic,
  * product area and opportunities from a suggestion (see suggestInsightPlace). The same words already
  * there aren't added again.
@@ -889,7 +889,7 @@ export async function captureInsight(c: { text: string; url: string; title: stri
  * Finds user insights at a link the user gave and adds them to the Insights area, newest at the top,
  * each with its topic, product area and the opportunities it supports where those are clear. A doc,
  * Drive file, Confluence page, Slack thread or Jira issue is read in a run with just the tools to read
- * it; any other page Demian fetches itself (the address given, nothing else), and its text goes to a
+ * it; any other page Mochi fetches itself (the address given, nothing else), and its text goes to a
  * run with no tools at all. Either way no run has a way to send what it reads anywhere. One already
  * there, by its words, isn't added again. Returns how many were added.
  */
@@ -1081,10 +1081,10 @@ let selfDmBusy = false;
 let selfDmLastRun = 0;
 
 /**
- * Checks the user's own Slack DM for messages tagged #demian and does what each asks: anything the
+ * Checks the user's own Slack DM for messages tagged #mochi and does what each asks: anything the
  * global chat can do (add a task, watch a topic, create or change a project, add context, ...),
  * applied at once through applyAction, since tagging the message is the instruction. Then each
- * message gets a reaction and a reply in its thread with what was done, or a question when Demian
+ * message gets a reaction and a reply in its thread with what was done, or a question when Mochi
  * couldn't tell. The read only reads, and the reply text is the app's own account of what happened,
  * posted as written. Runs outside the job queue and the status line, since it runs every few
  * minutes: it never holds up a refresh, and the refresh log gets an entry only when it acts on
@@ -1141,7 +1141,7 @@ export async function pollSelfDm(now = new Date()): Promise<void> {
       });
     } catch (e) {
       // Tried again next check, from the same place; after a few failures in a row the messages are
-      // skipped, so a message Demian can't work out isn't retried forever. (A failed read doesn't count.)
+      // skipped, so a message Mochi can't work out isn't retried forever. (A failed read doesn't count.)
       const error = (e as Error).message;
       const tries = state.tries + 1;
       if (tries < SELF_DM_TRIES) {
@@ -1561,7 +1561,7 @@ const DOC_REMINDER =
 const SESSION_TOOLS = [...TOOLS.slackRead, ...TOOLS.gmailRead, ...TOOLS.calendarRead, ...TOOLS.driveRead, ...TOOLS.jiraRead, ...TOOLS.zoomRead, ...TOOLS.amplitudeRead, ...TOOLS.webSearch];
 /**
  * A chat's tools on a turn you started (your message, or a button you pressed): the Amplitude
- * experiment and flag tools too, which can change what real users see. A turn Demian starts itself
+ * experiment and flag tools too, which can change what real users see. A turn Mochi starts itself
  * (after a send, a recheck, code it added) doesn't get them, as no one's there to have asked.
  */
 export const sessionTools = (byUser: boolean) => (byUser ? [...SESSION_TOOLS, ...TOOLS.amplitudeExperiments] : SESSION_TOOLS);
@@ -1600,13 +1600,13 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
       await db.updateSessionLink(taskId, { lastError: null });
       try {
         const global = taskId.startsWith("global:");
-        // A project's chat: the Demian chat, centered on that project (see projectChat.ts).
+        // A project's chat: the Mochi chat, centered on that project (see projectChat.ts).
         const chatProjectId = projectOfChat(taskId);
         const watched = taskId.startsWith(WATCH_CHAT) ? await db.getWatchedTopic(taskId.slice(WATCH_CHAT.length)) : null;
         // A TDD draft's chat works on the draft's file, written from the draft as it stands now.
         const tddFor = taskId.startsWith(TDD_CHAT) ? taskId.slice(TDD_CHAT.length) : null;
         const draftPath = tddFor ? await tddDraftFile(tddFor) : null;
-        /** A task's own chat, with a plan to keep current (not the Demian chat, a watched topic, or a chat about something else). */
+        /** A task's own chat, with a plan to keep current (not the Mochi chat, a watched topic, or a chat about something else). */
         const taskChat = !global && !watched && !link?.topic;
         // Once the plan has moved on from the opening prompt's (the session restated it, or Orb
         // re-checked it), the session sees the list the card shows, with where each step stands, so
@@ -1620,9 +1620,9 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
           .join("\n");
         // Sessions carry out plans and write messages for the user, so they get those lessons too.
         const lessons = await lessonsFor(["plans", "writing"]);
-        // The code they can read: the task's project's, or for the Demian chat every project's that's
+        // The code they can read: the task's project's, or for the Mochi chat every project's that's
         // already on hand (it spans them all, so it doesn't clone).
-        // A task filed under no project gets the same as the Demian chat, so a question only the code
+        // A task filed under no project gets the same as the Mochi chat, so a question only the code
         // answers never finds it missing.
         const own = chatProjectId
           ? ((await db.listProjects()).find((p) => p.channel_id === chatProjectId) ?? null)
@@ -1643,7 +1643,7 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
         // doesn't show (see turnNote).
         const parts: TurnPart[] = [
           { key: "notes", text: notesPrompt() },
-          // A Demian chat begun with an older list of the changes it can propose is given the current one.
+          // A Mochi chat begun with an older list of the changes it can propose is given the current one.
           { key: "docs", text: global && hasOldActionDocs(link) ? updatedActionDocs() : "" },
           {
             key: "planner",
@@ -2137,7 +2137,7 @@ export async function startProjectChat(project: db.Project, message: string, onT
 /** Continues a task's working session with the user's answer to what it asked. */
 /**
  * The chat's next turn. `byUser` when you started it (your message, or a button you pressed); a turn
- * Demian starts itself gets fewer tools (see sessionTools).
+ * Mochi starts itself gets fewer tools (see sessionTools).
  */
 export async function continueTaskSession(taskId: string, message: string, byUser = false): Promise<void> {
   // One turn at a time: a turn still running would swallow this one (the queue dedupes by key), so wait it out.
@@ -2148,7 +2148,7 @@ export async function continueTaskSession(taskId: string, message: string, byUse
 
 /**
  * A Google Doc as read_doc gives it (all its tabs), read by a run that does nothing else. Claude Code
- * saves a big doc to a file instead of passing it back, and Demian reads that file.
+ * saves a big doc to a file instead of passing it back, and Mochi reads that file.
  */
 async function readGoogleDoc(docId: string, status: (s: string) => void): Promise<{ doc: unknown; costUsd: number }> {
   const read = watchTool("read_doc");
@@ -2182,7 +2182,7 @@ async function readGoogleDoc(docId: string, status: (s: string) => void): Promis
 }
 
 /**
- * Suggests edits the user reviewed in a Google Doc. Demian works out where each one goes from the
+ * Suggests edits the user reviewed in a Google Doc. Mochi works out where each one goes from the
  * doc as it is now, so the run that makes them only passes the requests on.
  */
 async function suggestDocEdits(title: string, edit: DocEdit, status: (s: string) => void): Promise<ClaudeResult<z.infer<typeof SentMessage>>> {
@@ -2212,7 +2212,7 @@ async function suggestDocEdits(title: string, edit: DocEdit, status: (s: string)
  * Posts a Slack message a working session handed over, as the user wrote or approved it, then
  * records it as sent (finishing its step) and tells the session so it carries on. With `draft`, a
  * Slack message is saved as a draft in its conversation instead, for the user to send from Slack:
- * Demian's part is done all the same.
+ * Mochi's part is done all the same.
  */
 export function sendHandoff(taskId: string, send: PendingSend, text: string, draft = false): Promise<void> {
   return track(`handoff:${taskId}`, (status) =>
@@ -2326,7 +2326,7 @@ const keptIssues = (data: EpicChildren, field: string | null | undefined): EpicC
   issues: data.issues.map((i) => ({ ...i, type: i.type ?? null, due: i.due ?? null, size: field ? (i.size ?? null) : null })),
 });
 
-// The Epics area's reads go through Demian's own connection to Jira when one is set up (see jira.ts): a
+// The Epics area's reads go through Mochi's own connection to Jira when one is set up (see jira.ts): a
 // few requests, done in a moment, without waiting for a free slot among Claude's runs. Otherwise Claude
 // reads Jira for them, through its connector.
 

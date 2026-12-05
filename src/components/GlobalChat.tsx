@@ -54,7 +54,7 @@ function examplePrompts(projects: Project[], areas: Area[]): string[] {
 }
 
 /**
- * The global chat, opened from the corner beside Refresh all: tell Demian what it has wrong or
+ * The global chat, opened from the corner beside Refresh all: tell Mochi what it has wrong or
  * missing, and it proposes changes (split or add a project, a standing correction, a refresh) to
  * apply one by one. One ongoing conversation, kept across restarts. View learnings opens what it has
  * learned, in Settings.
@@ -82,7 +82,7 @@ export function GlobalChat({
   useEffect(reload, [key]);
   const progress = useSessionProgress(key ?? "", key ? link : undefined, reload);
   const working = useJobStatus(`session:${key}`);
-  // How many things Demian has learned (what it knows plus its lessons), beside View learnings.
+  // How many things Mochi has learned (what it knows plus its lessons), beside View learnings.
   const [learnings, setLearnings] = useState(0);
   useEffect(() => {
     Promise.all([db.getNotes(), db.listLessons()]).then(([notes, lessons]) => setLearnings(notes.length + lessons.length), () => {});
@@ -98,8 +98,8 @@ export function GlobalChat({
   return (
     <SessionChat
       taskId={key}
-      title="Demian"
-      subtitle="Ask Demian to adjust your workspace"
+      title="Mochi"
+      subtitle="Ask Mochi to adjust your workspace"
       ask={null}
       plain
       messages={progress?.messages ?? []}
@@ -107,7 +107,7 @@ export function GlobalChat({
       toSend={progress ? unsentMessages(progress.sends, link) : []}
       canReply
       // Example prompts only until the conversation starts; then an ordinary reply box.
-      placeholder={started ? "Reply to Demian…" : hints}
+      placeholder={started ? "Reply to Mochi…" : hints}
       headAction={
         <button className="link-button more-link learnings-link" onClick={onViewLearnings}>
           View learnings{learnings > 0 && <span className="timestamp"> {learnings}</span>}

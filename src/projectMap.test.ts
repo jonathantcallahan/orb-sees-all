@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { itemLinks, layoutMap, normalizeMap } from "./projectMap";
 import { ProjectMap } from "./schema";
 
-// Recency review score's tickets as Jira links them, plus a launch Demian assumes.
+// Recency review score's tickets as Jira links them, plus a launch Mochi assumes.
 const ticket = (key: string, title: string, status = "next", track: string | null = "Backend") => ({ id: key, title, status, owner: "Kim", track, jira: { key, link: `https://example.atlassian.net/browse/${key}` } });
 const raw = {
   items: [
@@ -50,7 +50,7 @@ describe("a project's map of tasks and dependencies", () => {
     expect(m.links.map((l) => `${l.from}>${l.to}:${l.source}`)).toEqual(["PAY-8615>t1:assumed", "PAY-8612>PAY-8614:jira"]);
   });
 
-  it("reads an item without a ticket as Demian's assumption, and a ticket's key in capitals", () => {
+  it("reads an item without a ticket as Mochi's assumption, and a ticket's key in capitals", () => {
     const m = normalizeMap(ProjectMap.parse({ items: [{ id: "x", title: "X", jira: { key: " pay-1 " } }, { id: "t2", title: "Sign-off", jira: "none" }] }));
     expect(m.items[0].jira).toEqual({ key: "PAY-1", link: null });
     expect(m.items[1].jira).toBeNull();

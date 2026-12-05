@@ -18,7 +18,7 @@ export type TopicProject = { id: string; name: string };
 const STATE_LABEL: Record<"not_needed" | "acted", string> = { not_needed: "Not needed", acted: "Task created" };
 
 /**
- * Topics the user asked Demian to keep an eye on, in their own area, laid out like Tasks: the add
+ * Topics the user asked Mochi to keep an eye on, in their own area, laid out like Tasks: the add
  * box and the topics on the left, a topic's chat on the right while one is open (Discuss). Each
  * topic is a task card (TaskCard with a CardExtension): its status (Watching, Human or Done),
  * description and step box work as a task's do, with its conditional actions as the steps; it has
@@ -120,9 +120,9 @@ function TopicCard({
   topic: WatchedTopic;
   state: TaskState;
   projects: TopicProject[];
-  /** Demian is checking where it stands. */
+  /** Mochi is checking where it stands. */
   checking: boolean;
-  /** Demian is still filling it in from what the user wrote. */
+  /** Mochi is still filling it in from what the user wrote. */
   filling: boolean;
   onViewTask?: (id: string) => void;
   onChange: () => void;
@@ -156,7 +156,7 @@ function TopicCard({
     steps,
     heading: "Conditional actions",
     role: busy ?? (steps.length ? `${steps.length} ${steps.length === 1 ? "action" : "actions"}` : "None"),
-    empty: <p className="muted small watched-none">None: Demian just keeps track of where it stands. Discuss it to add one.</p>,
+    empty: <p className="muted small watched-none">None: Mochi just keeps track of where it stands. Discuss it to add one.</p>,
     // Checks run on their own (every refresh, and after a change); the ↻ at the top checks them all now, a card's own ↻ just that one.
     actions: ({ discuss, chatOpen }) => (
       <button className="cta-ghost" disabled={chatOpen} onClick={discuss}>
@@ -224,7 +224,7 @@ function UpdatesBox({ updates }: { updates: WatchedTopic["history"] }) {
   );
 }
 
-/** A conditional action's line: the condition and its date set off as badges, since they decide when Demian acts. */
+/** A conditional action's line: the condition and its date set off as badges, since they decide when Mochi acts. */
 function ActionLine({ outcome: o }: { outcome: WatchedOutcome }) {
   return (
     <>
@@ -315,7 +315,7 @@ function useCyclingExample(active: boolean): string {
 /**
  * The add box, like Tasks' Add a task: write what to watch in your own words ("If Legal hasn't
  * signed off on the Acme contract by Friday, chase them") and press Return. It goes straight into
- * Topics and is watched from then on; Demian fills in its title, details, project and conditional
+ * Topics and is watched from then on; Mochi fills in its title, details, project and conditional
  * actions from what you wrote.
  */
 function AddTopic({ onAdded }: { onAdded: (id: string) => void }) {

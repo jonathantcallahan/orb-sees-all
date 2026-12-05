@@ -43,7 +43,7 @@ const POLL_MS = 4000;
 const TOOLS_LIMIT_MS = 120_000;
 
 /**
- * First run (and the menu bar's Replay onboarding): a black screen with Demian at its center. Its
+ * First run (and the menu bar's Replay onboarding): a black screen with Mochi at its center. Its
  * name scrambles into being underneath. Installing Claude Code and signing in are checked quietly:
  * a step that's already done is just ticked off in the guide's progress, and it opens on the first
  * one that needs you. Checking the tools takes a few seconds, so that has its line. Where a step needs
@@ -118,7 +118,7 @@ export function Onboarding({
   /** The first run, not a replay: only then does Start settle the Projects upgrade check. */
   firstRun?: boolean;
 }) {
-  const [line, setLine] = useState("Demian");
+  const [line, setLine] = useState("Mochi");
   const [greeting, setGreeting] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [ready, setReady] = useState(false);
@@ -208,7 +208,7 @@ export function Onboarding({
           return show({ text: "Get started", stage: "login", recheck: "Check sign-in again", guide: "login", apiKey: true, stillNot: stillNot("login") });
         const missing = (r.connectors ?? []).filter((c) => c.required && c.state !== "connected");
         if (missing.length) return show({ text: "Get started", stage: "tools", guide: "connectors", connectors: r.connectors });
-        // Everything needed is there. Once, say what else Demian can use, so it isn't a secret.
+        // Everything needed is there. Once, say what else Mochi can use, so it isn't a secret.
         const extra = (r.connectors ?? []).filter((c) => !c.required && c.state !== "connected");
         if (extra.length && !optionalShown.current) {
           optionalShown.current = true;
@@ -291,7 +291,7 @@ export function Onboarding({
         <PressureBlob pressure={CALM} look="crystal" />
       </div>
       <div className="onboarding-line">
-        <ScrambleText text={problem ? problem.text : line} from="◇◆░▒▓※∂" duration={problem ? 500 : greeting ? GREETING_MS : run.n === 0 && line === "Demian" ? 3200 : 500} />
+        <ScrambleText text={problem ? problem.text : line} from="◇◆░▒▓※∂" duration={problem ? 500 : greeting ? GREETING_MS : run.n === 0 && line === "Mochi" ? 3200 : 500} />
         {problem?.guide && <StepStack at={problem.guide} />}
       </div>
       {problem?.guide && (

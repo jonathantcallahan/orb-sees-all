@@ -25,7 +25,7 @@ const SPIN = { calm: 0.05, stressed: 1.1 };
 /** How far the orb turns toward the cursor, in radians (about 35 degrees). */
 const FACE_ANGLE = 0.6;
 
-/** The orb looks a user can pick in Settings: Demian (crystal), Roth (glass), Ophelia (porcelain), Oren (film), Penelope (resin), Edith (opal), Ephedra (aura), Artemis (frost, the listening orb), Moss (prism), Kitten (a gem with a star in it) and Gaia (earth). */
+/** The orb looks a user can pick in Settings: Mochi (crystal), Roth (glass), Ophelia (porcelain), Oren (film), Penelope (resin), Edith (opal), Ephedra (aura), Artemis (frost, the listening orb), Moss (prism), Kitten (a gem with a star in it) and Gaia (earth). */
 export type OrbLook = "crystal" | "glass" | "porcelain" | "film" | "resin" | "opal" | "aura" | "frost" | "prism" | "kitten" | "earth";
 
 /** Mote colors for each look while Orb works: bright on a dark page, deeper on a light one. */
@@ -205,7 +205,7 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
     // Edith, a stone, barely turns: about a tenth of their pace.
     // Artemis turns slowly too, about a sixth of their pace, so the music, not the spin, moves her.
     // Moss, a standing crystal, turns at about a fifth of their pace.
-    // Demian turns at half the molten pace, so he drifts rather than spins; Oren, a bubble, at a quarter.
+    // Mochi turns at half the molten pace, so he drifts rather than spins; Oren, a bubble, at a quarter.
     // Kitten, a gem, turns at a little over half the molten pace: about once every six minutes when calm.
     // Gaia turns at about a fifth of that pace, about once every 28 minutes when calm.
     const spinScale =

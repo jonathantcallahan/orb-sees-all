@@ -5,7 +5,7 @@ import { formatRemaining, usePomodoro, type PomodoroNow } from "../pomodoro";
 import { PomodoroField } from "./PomodoroField";
 
 /**
- * The pomodoro's focus mode: the block's field of dots across Demian's window, steady where it's
+ * The pomodoro's focus mode: the block's field of dots across Mochi's window, steady where it's
  * done and waving above, the edge moving up the page as the block runs, and at the bottom left, in
  * Settings' place, a small Focus (or Break) badge, the time left and a line of encouragement, and in
  * the middle of the bottom row the task you're focusing on. In a break the dots take drifting pastel

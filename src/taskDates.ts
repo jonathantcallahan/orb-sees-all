@@ -1,7 +1,7 @@
 /**
  * When a task came to be, for sorting All tasks by date created. Tasks you add record it; a task from
  * a Slack message dates from the message (its permalink carries the time); anything else (a project
- * or email task) from when Demian first saw it, recorded as it turns up.
+ * or email task) from when Mochi first saw it, recorded as it turns up.
  */
 
 /** The time a Slack permalink points at (…/p1700000000000100 → 1700000000.000100), or null. */

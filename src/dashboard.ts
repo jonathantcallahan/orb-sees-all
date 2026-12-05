@@ -2,7 +2,7 @@
  * The Dashboard area's numbers: a set of metrics in sections, each read week by week or day by day
  * from Amplitude, Sentry or BigQuery (through U-Know) by a background run, and shown as the latest
  * week's or day's value with the trailing ones as a line (see DashboardArea). What the dashboard holds,
- * and how each number is read, is the user's own setup, kept in Demian's database and nowhere else;
+ * and how each number is read, is the user's own setup, kept in Mochi's database and nowhere else;
  * this file only knows its shape.
  *
  * Weeks run Monday to Sunday, UTC, and are named by their Monday ("2026-11-23"); days run midnight to

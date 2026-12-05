@@ -27,7 +27,7 @@ export function ActionRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const result = link?.applied?.[item.key];
-  // Once applied (or turned down) it's done here; what Demian learned lives in Settings (View learnings).
+  // Once applied (or turned down) it's done here; what Mochi learned lives in Settings (View learnings).
   if (link?.dismissedKeys?.includes(item.key) || result) return null;
   const summary = describe(item);
   const apply = async () => {

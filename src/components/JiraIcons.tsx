@@ -10,7 +10,7 @@ import { ExternalLink, HoverTip } from "./common";
  * type's mark before it (see JiraKey).
  */
 
-/** An initiative's mark: Jira's orange stack, outlined for one Demian proposes. */
+/** An initiative's mark: Jira's orange stack, outlined for one Mochi proposes. */
 export function InitiativeIcon({ proposed = false, size = 14 }: { proposed?: boolean; size?: number }) {
   return (
     <svg className={`plan-icon initiative${proposed ? " proposed" : ""}`} width={size} height={size} viewBox="0 0 14 14" aria-hidden>
@@ -20,7 +20,7 @@ export function InitiativeIcon({ proposed = false, size = 14 }: { proposed?: boo
   );
 }
 
-/** An epic's mark: Jira's purple lightning bolt, outlined for one Demian proposes. */
+/** An epic's mark: Jira's purple lightning bolt, outlined for one Mochi proposes. */
 export function EpicIcon({ proposed = false, size = 14 }: { proposed?: boolean; size?: number }) {
   return (
     <svg className={`plan-icon epic${proposed ? " proposed" : ""}`} width={size} height={size} viewBox="0 0 14 14" aria-hidden>

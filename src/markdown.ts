@@ -1,5 +1,5 @@
 /**
- * A small Markdown reader for docs Demian writes (a TDD draft): headings, paragraphs, quotes, lists
+ * A small Markdown reader for docs Mochi writes (a TDD draft): headings, paragraphs, quotes, lists
  * (nested by indent), tables, code and rules. Inline marks stay in the text; the view renders them
  * (see Markdown.tsx).
  */

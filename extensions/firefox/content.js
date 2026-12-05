@@ -1,4 +1,4 @@
-// A small "Send to Demian" button by text the user highlights. It sends nothing until it's clicked,
+// A small "Send to Mochi" button by text the user highlights. It sends nothing until it's clicked,
 // and only a real click counts: the page can't press it for the user. Its styles are set through the
 // DOM rather than a style sheet, so a page's content security policy can't strip them.
 
@@ -10,7 +10,7 @@
   };
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
 
-  const host = document.createElement("demian-send");
+  const host = document.createElement("mochi-send");
   host.style.cssText = "all: initial; position: absolute; z-index: 2147483647; display: none;";
   const root = host.attachShadow({ mode: "closed" });
 
@@ -23,7 +23,7 @@
   });
   const dot = document.createElement("span");
   Object.assign(dot.style, { width: "8px", height: "8px", borderRadius: "50%", background: "#7b61ff", flex: "none" });
-  button.append(dot, "Send to Demian");
+  button.append(dot, "Send to Mochi");
 
   const note = document.createElement("span");
   Object.assign(note.style, {
@@ -72,7 +72,7 @@
 
   function showResult(result) {
     const ok = Boolean(result && result.ok);
-    note.textContent = ok ? "Sent to Demian" : (result && result.error) || "Couldn't send it to Demian.";
+    note.textContent = ok ? "Sent to Mochi" : (result && result.error) || "Couldn't send it to Mochi.";
     bad = !ok;
     showingNote = true;
     paint();
@@ -119,7 +119,7 @@
     paint();
     let result;
     try {
-      result = await browser.runtime.sendMessage({ type: "demian-send", text: pending });
+      result = await browser.runtime.sendMessage({ type: "mochi-send", text: pending });
     } catch {
       result = { ok: false, error: "Couldn't reach the extension. Reload the page and try again." };
     }
@@ -128,7 +128,7 @@
 
   // What came of sending from the context menu.
   browser.runtime.onMessage.addListener((message) => {
-    if (!message || message.type !== "demian-sent") return;
+    if (!message || message.type !== "mochi-sent") return;
     const s = selected();
     if (!s && !host.isConnected) return;
     if (!host.isConnected) document.documentElement.appendChild(host);

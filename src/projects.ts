@@ -29,7 +29,7 @@ export interface ProjectEpicLink {
 }
 
 /**
- * A new project's id, Demian's own: "p:3f9a1c2e". A project is Demian's record of a body of work;
+ * A new project's id, Mochi's own: "p:3f9a1c2e". A project is Mochi's record of a body of work;
  * its channels and epics are sources it reads, which can move, be shared or be unlinked, so its id
  * never comes from one. (Projects from before were keyed by their first channel, or "jira:<key>";
  * those ids stay, and mean nothing more than this one.)
@@ -262,7 +262,7 @@ export function nameFromChannel(channel: string): string {
  * from the last refresh; else one derived from the channel.
  */
 export function projectName(p: Pick<Project, "name" | "snapshot"> & { channel_id?: string; focus?: { pinned_name: string | null } | null }): string {
-  // A project with an id of Demian's own (or found from its epic) already has a proper name, not a channel's.
+  // A project with an id of Mochi's own (or found from its epic) already has a proper name, not a channel's.
   const named = !!p.channel_id && /^(jira|p):/.test(p.channel_id);
   return p.focus?.pinned_name || p.snapshot?.name || (named ? p.name : nameFromChannel(p.name));
 }
@@ -318,16 +318,16 @@ function union<T>(next: T[], prev: T[], key: (t: T) => string, max: number): T[]
  * empty goal never replaces a known one.
  */
 /**
- * A project's context as the user sees it: their own entries, then Demian's (from its refreshes)
+ * A project's context as the user sees it: their own entries, then Mochi's (from its refreshes)
  * that they haven't removed or rewritten. Each knows whose it is.
  */
-export function projectContext(p: Pick<Project, "profile" | "focus">): { text: string; by: "you" | "demian" }[] {
+export function projectContext(p: Pick<Project, "profile" | "focus">): { text: string; by: "you" | "mochi" }[] {
   const mine = p.focus?.context ?? [];
   const removed = new Set((p.focus?.removed ?? []).map(norm));
   const have = new Set(mine.map(norm));
   const legacy = [p.profile?.focus, p.profile?.out_of_scope && `Not part of it: ${p.profile.out_of_scope}`].filter((t): t is string => !!t?.trim());
-  const demians = (p.profile?.context?.length ? p.profile.context : legacy).filter((t) => t.trim() && !removed.has(norm(t)) && !have.has(norm(t)));
-  return [...mine.map((text) => ({ text, by: "you" as const })), ...demians.map((text) => ({ text, by: "demian" as const }))];
+  const found = (p.profile?.context?.length ? p.profile.context : legacy).filter((t) => t.trim() && !removed.has(norm(t)) && !have.has(norm(t)));
+  return [...mine.map((text) => ({ text, by: "you" as const })), ...found.map((text) => ({ text, by: "mochi" as const }))];
 }
 
 export function mergeProfile(prev: ProjectProfile | null, next: ProjectProfile, pinnedAliases: string[] = []): ProjectProfile {

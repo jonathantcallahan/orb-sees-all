@@ -331,7 +331,7 @@ export function withItemMoved<P extends Path>(path: P, key: string, into: string
 /**
  * Where an issue would move from, when the plan puts it somewhere other than Jira has it: the epic
  * it's in now (null for none). Undefined when it's where Jira has it, has no ticket, or it's a
- * story-sized epic (that's a change of its own), or for a path from before Demian knew.
+ * story-sized epic (that's a change of its own), or for a path from before Mochi knew.
  */
 export function proposedMove(item: Pick<PathItem, "key" | "jira_parent" | "realign">, step: Pick<PathStep, "epic">): string | null | undefined {
   if (!item.key || item.realign || item.jira_parent === undefined) return undefined;
@@ -513,7 +513,7 @@ export function initiativeSpan(steps: Pick<PathStep, "start" | "date" | "items">
  * in the plan's order (an epic with nothing under it is a block of its own), and a line from each piece
  * of work to what waits on it. The same work as the plan, seen by the order it has to happen in, with
  * the user's own tasks on the project beside the work they move forward. `proposed`: the lanes of
- * epics Demian proposes, which aren't in Jira yet.
+ * epics Mochi proposes, which aren't in Jira yet.
  */
 export function planMap(
   path: Path,
@@ -547,7 +547,7 @@ export function planMap(
           status: step.status,
           track: lane,
           jira: step.epic ? { key: step.epic.key, link: step.epic.link ?? null } : null,
-          reason: step.epic ? null : "An epic Demian proposes, with nothing under it yet.",
+          reason: step.epic ? null : "An epic Mochi proposes, with nothing under it yet.",
           date: step.date ?? null,
         });
         continue;
@@ -557,7 +557,7 @@ export function planMap(
         items.push({
           id,
           title: item.title,
-          detail: item.realign ? `An epic in Jira that Demian reads as a single issue's worth of work${item.realign.reason ? `: ${item.realign.reason}` : "."}` : "",
+          detail: item.realign ? `An epic in Jira that Mochi reads as a single issue's worth of work${item.realign.reason ? `: ${item.realign.reason}` : "."}` : "",
           owner: item.assignee ?? null,
           status: item.status,
           track: lane,

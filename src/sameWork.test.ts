@@ -15,7 +15,7 @@ describe("one rule for the same work", () => {
       adhocPrompt({ userId: "U1", previous: [], previousReplies: [], projectChannels: [], lastRefreshedAt: null, now: new Date(2026, 10, 4), index }),
       checkTaskPrompt({ task: { title: "x", description: null, source: "Slack", link: null, requester: null, due: null, priority: null }, otherTasks: [], userId: null }),
       globalActionDocs(),
-      selfDmActionsPrompt([{ ts: "1793000000.000100", text: "Book the venue #demian" }], ""),
+      selfDmActionsPrompt([{ ts: "1793000000.000100", text: "Book the venue #mochi" }], ""),
       sameWorkPrompt(index),
     ];
     for (const p of prompts) expect(p).toContain(SAME_WORK_RULE);

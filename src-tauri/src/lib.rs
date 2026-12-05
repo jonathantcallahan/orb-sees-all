@@ -391,7 +391,7 @@ fn cancel_all_runs(runs: tauri::State<'_, runs::Runs>) {
     runs.kill_all();
 }
 
-/// The first time the window is closed on Windows: a notice that Demian keeps running in the tray.
+/// The first time the window is closed on Windows: a notice that Mochi keeps running in the tray.
 #[cfg(windows)]
 fn tell_once_still_running(app: &AppHandle) {
     let Ok(dir) = app.path().app_data_dir() else { return };
@@ -405,7 +405,7 @@ fn tell_once_still_running(app: &AppHandle) {
     let _ = app
         .notification()
         .builder()
-        .title("Demian is still running")
+        .title("Mochi is still running")
         .body("It keeps refreshing in the background. Click the tray icon to open it, or right-click it to quit.")
         .show();
 }
@@ -771,7 +771,7 @@ fn open_setup_terminal(step: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         use std::os::unix::fs::PermissionsExt;
-        let file = std::env::temp_dir().join(format!("demian-{step}.command"));
+        let file = std::env::temp_dir().join(format!("mochi-{step}.command"));
         std::fs::write(&file, format!("#!/bin/zsh -l\nclear\n{script}\n")).map_err(|e| e.to_string())?;
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
         let out = Command::new("open").args(["-a", "Terminal"]).arg(&file).output().map_err(|e| e.to_string())?;
@@ -808,7 +808,7 @@ fn shell_invocation(path: &str, leading_args: &[String], windows: bool) -> Strin
     if windows { format!("& {}", parts.join(" ")) } else { parts.join(" ") }
 }
 
-/// The command that signs Claude Code in, by the path Demian found it at, so it works even where
+/// The command that signs Claude Code in, by the path Mochi found it at, so it works even where
 /// its folder isn't on PATH (a fresh Windows install). Plain `claude …` when it isn't installed.
 fn login_command() -> String {
     match resolve("claude", &search_path()) {
@@ -1019,14 +1019,14 @@ pub fn run() {
         .manage(listen::Listening::default())
         .manage(runs::Runs::default())
         .setup(|app| {
-            let open = MenuItem::with_id(app, "open", "Open Demian", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Open Mochi", true, None::<&str>)?;
             let refresh = MenuItem::with_id(app, "refresh", "Refresh all", true, None::<&str>)?;
             let onboarding = MenuItem::with_id(app, "onboarding", "Replay onboarding", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &refresh, &onboarding, &quit])?;
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Demian")
+                .tooltip("Mochi")
                 .menu(&menu)
                 // On macOS a menu-bar icon opens its menu; on Windows a left click on a tray icon
                 // opens the app, and the menu is on right click.
@@ -1092,7 +1092,7 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building Demian");
+        .expect("error while building Mochi");
 
     app.run(|_app, _event| {
         // Quitting ends every run with it, and whatever each one started, so nothing keeps working
@@ -1140,7 +1140,7 @@ fn set_round_icon() {
         // Safety: a valid image, set on the main thread.
         unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
     }
-    // The app around the running program (Demian.app/Contents/MacOS/Demian). In development the
+    // The app around the running program (Mochi.app/Contents/MacOS/Mochi). In development the
     // program isn't in one.
     let Some(app) = std::env::current_exe().ok().and_then(|exe| exe.ancestors().nth(3).map(Path::to_path_buf)) else { return };
     if !app.extension().is_some_and(|ext| ext == "app") {
@@ -1197,7 +1197,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn pipes_a_long_multiline_prompt_on_stdin_and_cleans_up_the_system_prompt_file() {
-        let dir = std::env::temp_dir().join(format!("demian-cli-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mochi-cli-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let prompt = format!("line one\n100% & ^ \"quoted\"\n{}", "x".repeat(200_000));
         let mut args: Vec<String> = vec![];

@@ -1,5 +1,5 @@
 /**
- * The Backlog area's opportunities: ideas that aren't in Jira yet, kept in Demian's own database and
+ * The Backlog area's opportunities: ideas that aren't in Jira yet, kept in Mochi's own database and
  * nowhere else. Each is scored by how it answers five questions (the effort, how many users it reaches,
  * the KPI it moves, how sure we are, and how bad the problem is), each answer worth some points. The
  * answers and their points are the user's own (see BacklogScoring), with generic ones until they have

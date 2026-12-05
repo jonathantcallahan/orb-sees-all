@@ -33,8 +33,8 @@ describe("strict ASD-STE100 for chat replies and message drafts", () => {
     expect(prompt).toContain(steRule("the words of any message you draft for the user to send"));
   });
 
-  it("is asked of the questions Demian asks in the #demian thread", () => {
-    expect(selfDmActionsPrompt([{ ts: "1.0", text: "#demian x" }], "")).toContain(steRule("each question"));
+  it("is asked of the questions Mochi asks in the #mochi thread", () => {
+    expect(selfDmActionsPrompt([{ ts: "1.0", text: "#mochi x" }], "")).toContain(steRule("each question"));
   });
 
   it("is how the default reminder and update request read", () => {
@@ -45,7 +45,7 @@ describe("strict ASD-STE100 for chat replies and message drafts", () => {
     for (const t of texts) expect(t).not.toMatch(NOT_STE);
   });
 
-  it("is how Demian says it couldn't tell what a #demian message asks", () => {
+  it("is how Mochi says it couldn't tell what a #mochi message asks", () => {
     const [reply] = selfDmReplies([{ ts: "1.0", changes: [], question: null }]);
 
     expect(reply.text).not.toMatch(NOT_STE);

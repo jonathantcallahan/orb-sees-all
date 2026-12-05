@@ -251,7 +251,7 @@ export function DailyReading({
               ))}
             </div>
           ) : (
-            <p className="muted small">{busy ? "Demian is preparing your briefing…" : "No briefing yet today. It's written after Refresh all."}</p>
+            <p className="muted small">{busy ? "Mochi is preparing your briefing…" : "No briefing yet today. It's written after Refresh all."}</p>
           )}
         </Reveal>
       </section>

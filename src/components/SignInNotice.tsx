@@ -30,9 +30,9 @@ export function SignInNotice({ look }: { look: string }) {
         Claude is signed out
       </button>
       <span className="card menu-card refresh-menu signin-card small" role="note">
-        <span>Claude Code's sign-in expired, so Demian can't read or refresh anything. In {TERMINAL}, run this and approve it in your browser:</span>
+        <span>Claude Code's sign-in expired, so Mochi can't read or refresh anything. In {TERMINAL}, run this and approve it in your browser:</span>
         <Command text={command} />
-        <span className="muted">Demian checks again when you come back to it.</span>
+        <span className="muted">Mochi checks again when you come back to it.</span>
       </span>
     </span>
   );

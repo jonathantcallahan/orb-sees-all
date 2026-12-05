@@ -42,7 +42,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
 
-      # Signs the macOS app with Demian's own certificate (self-signed, so not Apple's), which lets
+      # Signs the macOS app with Mochi's own certificate (self-signed, so not Apple's), which lets
       # macOS keep the user's answers to its privacy prompts across updates. Tauri's own import
       # (APPLE_CERTIFICATE) only takes Apple certificates, so it goes in a keychain here and Tauri
       # gets just the identity's name. See scripts/signing-certificate.md.
@@ -66,6 +66,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           rm "$RUNNER_TEMP/signing.p12"
+          # The certificate keeps Mochi's old name, Demian: a new one would make macOS ask again.
           security find-identity -p codesigning "$KEYCHAIN" | grep '"Demian Code Signing"' >/dev/null
           echo "APPLE_SIGNING_IDENTITY=Demian Code Signing" >> "$GITHUB_ENV"
 
@@ -76,16 +77,16 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.event_name == 'push' && github.ref_name || format('windows-test-{0}', github.run_number) }}
-          releaseName: ${{ github.event_name == 'push' && format('Demian {0}', github.ref_name) || format('Windows test build {0}', github.run_number) }}
+          releaseName: ${{ github.event_name == 'push' && format('Mochi {0}', github.ref_name) || format('Windows test build {0}', github.run_number) }}
           releaseBody: |
-            **macOS:** open the `.dmg` and drag Demian into Applications. The app isn't signed by Apple yet, so before opening it the first time, open Terminal, paste this and press Return:
+            **macOS:** open the `.dmg` and drag Mochi into Applications. The app isn't signed by Apple yet, so before opening it the first time, open Terminal, paste this and press Return:
 
             ```bash
-            xattr -dr com.apple.quarantine "/Applications/Demian.app"
+            xattr -dr com.apple.quarantine "/Applications/Mochi.app"
             ```
 
             **Windows:** run the `-setup.exe`. If SmartScreen warns you, choose **More info**, then **Run anyway**.
 
-            On first launch, Demian walks you through installing Claude Code, signing it in and connecting your accounts. See the [README](https://github.com/jonathantcallahan/orb-sees-all#readme) for the details.
+            On first launch, Mochi walks you through installing Claude Code, signing it in and connecting your accounts. See the [README](https://github.com/jonathantcallahan/orb-sees-all#readme) for the details.
           releaseDraft: ${{ github.event_name != 'push' }}
           args: ${{ matrix.args }}

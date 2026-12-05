@@ -1,4 +1,4 @@
-//! The listening orb's ears: while it's showing, Demian hears what's playing on the Mac (not its
+//! The listening orb's ears: while it's showing, Mochi hears what's playing on the Mac (not its
 //! own sounds) and sends the orb a few numbers about it, about sixty times a second, as soon as it hears it. No audio is
 //! kept or sent anywhere; it's reduced to those numbers as it arrives.
 //!

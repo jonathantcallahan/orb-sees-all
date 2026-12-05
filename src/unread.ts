@@ -1,8 +1,8 @@
 /**
- * Unread dots: a task, project or watched topic that Demian found something new about shows a green
+ * Unread dots: a task, project or watched topic that Mochi found something new about shows a green
  * dot beside its name until you open it.
  *
- * What counts as new is kept as a set of facts per item, each a short key for something Demian
+ * What counts as new is kept as a set of facts per item, each a short key for something Mochi
  * found: a task's sources and refreshed description and double check, a project's status and recent
  * updates, a topic's updates. An item is unread when it has a fact you haven't seen, or when it's
  * new since dots began and you didn't add it yourself. Opening it marks its facts seen.

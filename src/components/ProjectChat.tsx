@@ -23,7 +23,7 @@ function examplePrompts(project: Project): string[] {
 
 /**
  * A project's chat, under its details: ask about the project (its record, people, plan and the work
- * itself) and have Demian change what it knows, with each change as a card to apply. One ongoing
+ * itself) and have Mochi change what it knows, with each change as a card to apply. One ongoing
  * conversation per project, kept across restarts.
  */
 export function ProjectChat({ project, projects, onClose, onApplied }: { project: Project; projects: Project[]; onClose: () => void; onApplied: () => void }) {

@@ -19,7 +19,7 @@ export const INSTALL_CLAUDE = isWindows ? "irm https://claude.ai/install.ps1 | i
 export const LOGIN_CLAUDE = "claude auth login --claudeai";
 
 /**
- * The sign-in command to show for pasting: Claude Code by the full path Demian found it at, so it
+ * The sign-in command to show for pasting: Claude Code by the full path Mochi found it at, so it
  * works where its folder isn't on PATH (a fresh Windows install leaves .local\bin off it, and
  * `claude` then isn't recognized). LOGIN_CLAUDE until that's known, or if Claude Code isn't found.
  */

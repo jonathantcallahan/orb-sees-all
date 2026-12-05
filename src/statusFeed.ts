@@ -24,7 +24,7 @@ export function stepMs(waiting: number): number {
 }
 
 /**
- * A chat's own work: a turn in a task's chat, the Demian chat, Explain or Draft (session:…), or
+ * A chat's own work: a turn in a task's chat, the Mochi chat, Explain or Draft (session:…), or
  * sending what one handed over (handoff:…). The chat shows that itself, so the bottom line doesn't.
  */
 export function isChatJob(key: string): boolean {

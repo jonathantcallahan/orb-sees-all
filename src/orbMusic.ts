@@ -2,7 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 
 /**
- * The listening orb's side of the music: what Demian hears (src-tauri/src/listen), and how that
+ * The listening orb's side of the music: what Mochi hears (src-tauri/src/listen), and how that
  * turns into the orb's motion.
  *
  * What's heard is all relative (0.5 means "as usual for this music"), so loud and quiet tracks move
@@ -43,7 +43,7 @@ type Message = ({ kind: "features" } & Heard) | { kind: "status"; state: Listeni
 
 type Source = (onHeard: (heard: Heard) => void, onStatus: (status: ListeningState) => void) => () => void;
 
-/** Demian's own ears: the Rust listener, over a channel. */
+/** Mochi's own ears: the Rust listener, over a channel. */
 const tauriSource: Source = (onHeard, onStatus) => {
   let stopped = false;
   const start = () => {

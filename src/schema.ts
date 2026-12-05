@@ -92,7 +92,7 @@ export type ProjectKind = z.infer<typeof ProjectKind>;
 /**
  * That a Jira issue sits in the plan at a different level than Jira has it, because of what it
  * effectively is (see the work levels in prompts.ts): an epic that's an initiative's worth of work, or
- * a story's. Why, in a sentence. Demian can make Jira match (see applyInitiative, applyStory).
+ * a story's. Why, in a sentence. Mochi can make Jira match (see applyInitiative, applyStory).
  */
 export const Realign = z.object({ from: z.literal("epic").catch("epic"), reason: z.string().default("") });
 export type Realign = z.infer<typeof Realign>;
@@ -104,7 +104,7 @@ export const PathItem = z.object({
   title: z.string(),
   /**
    * Its Jira issue type ("Story", "Task", "Bug", "Spike", "Collaboration"…): Jira's for a ticket, the
-   * one Demian proposes for work in no ticket.
+   * one Mochi proposes for work in no ticket.
    */
   type: z.string().nullish().catch(null),
   status: z.enum(["done", "in_progress", "next", "blocked"]).catch("next"),
@@ -137,7 +137,7 @@ export const PathItem = z.object({
   suggested_code: z.array(z.string()).default([]).catch([]),
   /**
    * The work it waits on, by id (a key, or a "t" id): "jira" for a Blocks link in Jira between two
-   * tickets, "assumed" for Demian's reading of the order, with why.
+   * tickets, "assumed" for Mochi's reading of the order, with why.
    */
   waits_on: z
     .array(z.object({ id: z.string(), source: z.enum(["jira", "assumed"]).catch("assumed"), reason: z.string().nullish() }))
@@ -149,7 +149,7 @@ export type PathItem = z.infer<typeof PathItem>;
 /**
  * One epic on a project's way to shipping: a project in Linear's sense, one finishable outcome a
  * small team ships in weeks (usually two to six), done when it's out and working for the people it's
- * for. A Jira epic of the project, or one Demian proposes for work no epic covers. Its items are its
+ * for. A Jira epic of the project, or one Mochi proposes for work no epic covers. Its items are its
  * issues (stories, tasks, bugs).
  * (Older paths' steps were stages of the work, with no epic or items.)
  */
@@ -165,7 +165,7 @@ export const PathStep = z.object({
    * "Publisher UI", "Legal"); none when the project moves as one strand. See pathTracks.
    */
   track: z.string().nullish().catch(null),
-  /** The Jira epic it is; null for an epic Demian proposes, which isn't in Jira yet. */
+  /** The Jira epic it is; null for an epic Mochi proposes, which isn't in Jira yet. */
   epic: z.object({ key: z.string(), link: z.string().nullish() }).nullish().catch(null),
   /** What it delivers, in a sentence. */
   summary: z.string().nullish().catch(null),
@@ -186,7 +186,7 @@ export type PathStep = z.infer<typeof PathStep>;
 
 /**
  * A strategic goal a project's epics roll up to, across teams, over quarters: an Initiative in Jira,
- * a Jira epic that's an initiative's worth of work (realign), or one Demian proposes.
+ * a Jira epic that's an initiative's worth of work (realign), or one Mochi proposes.
  */
 export const PathInitiative = z.object({
   /** Stable across refreshes: "i1", "i2"…, or its Jira key. */
@@ -194,7 +194,7 @@ export const PathInitiative = z.object({
   what: z.string(),
   /** What moves when it's done, in a sentence. */
   summary: z.string().nullish().catch(null),
-  /** Its issue in Jira; none when Demian proposes it. */
+  /** Its issue in Jira; none when Mochi proposes it. */
   jira: z.object({ key: z.string(), link: z.string().nullish() }).nullish().catch(null),
   /** For a Jira epic that's an initiative's worth of work: that, and why. */
   realign: Realign.nullish().catch(null),
@@ -233,11 +233,11 @@ export const PathToShip = z.object({
 export type PathToShip = z.infer<typeof PathToShip>;
 
 /**
- * One piece of work on a project's map of tasks and dependencies: a Jira ticket, or a task Demian
+ * One piece of work on a project's map of tasks and dependencies: a Jira ticket, or a task Mochi
  * assumes is part of the work though nothing in Jira is tracking it yet.
  */
 export const MapItem = z.object({
-  /** The Jira key, or "t1", "t2"… for a task Demian assumes. */
+  /** The Jira key, or "t1", "t2"… for a task Mochi assumes. */
   id: z.string(),
   /** A few words, shown on its block: "Classify job", "Wire the UI to the PIM APIs". */
   title: z.string(),
@@ -248,9 +248,9 @@ export const MapItem = z.object({
   status: z.enum(["done", "in_progress", "next", "blocked"]).catch("next"),
   /** The path's track it belongs to (see PathStep.track). */
   track: z.string().nullish().catch(null),
-  /** Its Jira ticket; none for a task Demian assumes. */
+  /** Its Jira ticket; none for a task Mochi assumes. */
   jira: z.object({ key: z.string(), link: z.string().nullish() }).nullish().catch(null),
-  /** For an assumed task: why Demian thinks it's part of the work. */
+  /** For an assumed task: why Mochi thinks it's part of the work. */
   reason: z.string().nullish(),
   /** Its due date, YYYY-MM-DD. */
   date: z.string().nullish(),
@@ -261,18 +261,18 @@ export type MapItem = z.infer<typeof MapItem>;
 
 /**
  * That one piece of work waits on another: `from` has to finish before `to`. "jira" when a Jira
- * Blocks link between their tickets says so; "assumed" when it's Demian's reading of the work.
+ * Blocks link between their tickets says so; "assumed" when it's Mochi's reading of the work.
  */
 export const MapLink = z.object({
   from: z.string(),
   to: z.string(),
   source: z.enum(["jira", "assumed"]).catch("assumed"),
-  /** For an assumed link: why Demian thinks the one waits on the other. */
+  /** For an assumed link: why Mochi thinks the one waits on the other. */
   reason: z.string().nullish(),
 });
 export type MapLink = z.infer<typeof MapLink>;
 
-/** A TDD Demian drafted for a project, for the user to review before it's created in their Drive. */
+/** A TDD Mochi drafted for a project, for the user to review before it's created in their Drive. */
 export const TddDraft = z.object({
   title: z.string(),
   markdown: z.string(),
@@ -632,7 +632,7 @@ export const GlobalAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("add_project_repos"), project_id: z.string(), local: z.array(z.string()).default([]), github: z.array(z.string()).default([]) }),
   /** Context entries in the user's words about a project; refreshes keep to them. */
   z.object({ type: z.literal("add_project_context"), project_id: z.string(), entries: z.array(z.string()).min(1) }),
-  /** Removes context entries (Demian's or the user's) from a project; refreshes leave them out. */
+  /** Removes context entries (Mochi's or the user's) from a project; refreshes leave them out. */
   z.object({ type: z.literal("remove_project_context"), project_id: z.string(), entries: z.array(z.string()).min(1) }),
   /** The project's status as the user sees it; "auto" goes back to what refreshes find. */
   z.object({ type: z.literal("set_project_status"), project_id: z.string(), status: z.enum(["blocked", "at_risk", "on_track", "idle", "auto"]), reason: z.string().nullish() }),
@@ -847,7 +847,7 @@ export const StoryApplied = z.object({
 });
 export type StoryApplied = z.infer<typeof StoryApplied>;
 
-/** A run that only reads a Google Doc for Demian (see readDocPrompt): the doc itself comes from its transcript. */
+/** A run that only reads a Google Doc for Mochi (see readDocPrompt): the doc itself comes from its transcript. */
 export const DocRead = z.object({ read: z.boolean().catch(true) });
 
 /** The topic, product area and opportunities suggested for an insight being added (see insightPlacePrompt). */
@@ -978,18 +978,18 @@ export const SessionScan = z.object({
 });
 export type SessionScan = z.infer<typeof SessionScan>;
 
-/** One check of the user's own Slack DM: the newest message seen, and the #demian messages among the new ones, as written. */
+/** One check of the user's own Slack DM: the newest message seen, and the #mochi messages among the new ones, as written. */
 export const SelfDmPoll = z.object({
   /** Why the DM couldn't be read (the Slack connector wasn't connected yet, the read failed); null when it was. */
   unreachable: z.string().nullish(),
   latest_ts: z.string().nullish(),
-  /** Each message exactly as written, so the #demian tag can be checked. */
+  /** Each message exactly as written, so the #mochi tag can be checked. */
   messages: z.array(z.object({ ts: z.string(), text: z.string() })).default([]),
 });
 export type SelfDmPoll = z.infer<typeof SelfDmPoll>;
 
 /**
- * What each #demian message asks Demian to do: changes to the planner (GlobalActions, each checked
+ * What each #mochi message asks Mochi to do: changes to the planner (GlobalActions, each checked
  * on its own as it's applied, so one malformed change doesn't throw out the rest), or a question
  * for the user when it can't tell.
  */
@@ -999,7 +999,7 @@ export const SelfDmActions = z.object({
     .default([]),
 });
 
-/** The #demian messages Demian reacted to and replied under. */
+/** The #mochi messages Mochi reacted to and replied under. */
 export const SelfDmReplied = z.object({ done: z.array(z.string()).default([]) });
 export type SelfDmActions = z.infer<typeof SelfDmActions>;
 

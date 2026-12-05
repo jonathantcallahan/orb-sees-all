@@ -434,7 +434,7 @@ describe("Amplitude experiments and flags in chats", () => {
     expect(SESSION_DISPLAY).toContain("only do that when I've asked for that exact change in this chat");
   });
 
-  it("gives them only on a turn you started, never one Demian starts by itself", async () => {
+  it("gives them only on a turn you started, never one Mochi starts by itself", async () => {
     const { TOOLS } = await import("./claude");
     const { sessionTools } = await import("./jobs");
     expect(sessionTools(true)).toEqual(expect.arrayContaining(TOOLS.amplitudeExperiments));
@@ -451,7 +451,7 @@ describe("chats: auto mode, and asks answered in the chat", () => {
   };
   const after = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
 
-  /** A chat run that prints `lines`, recording what Demian writes back on its stdin. */
+  /** A chat run that prints `lines`, recording what Mochi writes back on its stdin. */
   function fakeChat(lines: object[]) {
     const writes: string[] = [];
     const waiting: boolean[] = [];
@@ -486,7 +486,7 @@ describe("chats: auto mode, and asks answered in the chat", () => {
     },
   };
 
-  it("runs in auto mode with asks coming to Demian, or asks about everything when told to", async () => {
+  it("runs in auto mode with asks coming to Mochi, or asks about everything when told to", async () => {
     const run = vi.fn<CliRunner>(async () => reply("ok"));
     await runSessionTurn({ prompt: "p", tools: [] }, run);
     await runSessionTurn({ prompt: "p", tools: [], permissionMode: "default" }, run);

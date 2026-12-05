@@ -625,7 +625,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .pomodoro-block.break { --pom-tint: var(--green); }
 .day-grid:not(:hover) .pomodoro-block { --pom-tint: var(--muted); }
 .pomodoro-field { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--pom-tint); }
-/* Focus mode: the block's dots across Demian's whole window, over everything but the haze
+/* Focus mode: the block's dots across Mochi's whole window, over everything but the haze
    (.mist-fade, after it at the same level, and .mist) and the song playing. At the bottom left, in
    Settings' place and like it over the haze, the timer as the calendar shows it (see .pomodoro). */
 .focus-mode {
@@ -1324,7 +1324,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .duplicate-actions { display: flex; gap: 10px; }
 .duplicate-note .link-button { color: inherit; }
 .duplicate-note .link-button.more-link { color: var(--muted); }
-/* What Demian (or you) merged into this task: just so, not a warning, so in grey; Separate undoes it. */
+/* What Mochi (or you) merged into this task: just so, not a warning, so in grey; Separate undoes it. */
 .duplicate-note.merged-note { background: var(--grey-bg); color: var(--muted); }
 .duplicate-note.merged-note + .duplicate-note.merged-note { margin-top: 4px; }
 .merged-note .duplicate-actions { align-items: center; }
@@ -1789,7 +1789,7 @@ button.now-playing-app:focus-visible { outline: 2px solid var(--accent); outline
 /* Claude Code signed out: a warning beside Chat, and above it, pointed at, the command to sign in again. */
 .signin-notice { display: inline-flex; align-items: center; gap: 5px; }
 .signin-card { width: 300px; gap: 8px; padding: 10px 12px; line-height: 1.45; color: var(--text); }
-/* Settings in glass to match the orb: clear with a faint rainbow edge for Demian, frosted for Roth,
+/* Settings in glass to match the orb: clear with a faint rainbow edge for Mochi, frosted for Roth,
    glossy white for Ophelia, soap-film clear for Oren, milky frosted for Penelope, polished over opal for Edith, a soft glow for Ephedra.
    Its text is the refresh wheel's gray. */
 .glass-button {
@@ -1879,7 +1879,7 @@ button.now-playing-app:focus-visible { outline: 2px solid var(--accent); outline
 .today-weekday { color: var(--text); }
 .today-date { margin-left: 2px; }
 
-/* Onboarding: Demian alone on black, its line of text beneath, and Start at the end. */
+/* Onboarding: Mochi alone on black, its line of text beneath, and Start at the end. */
 .onboarding {
   position: fixed; inset: 0; z-index: 100; background: #000; color: #ededeb;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -1902,7 +1902,7 @@ button.now-playing-app:focus-visible { outline: 2px solid var(--accent); outline
 .notes-list .icon-button { line-height: 0; padding: 2px; opacity: 0.6; }
 .notes-list .icon-button:hover { opacity: 1; }
 
-/* The Demian chat, beside Settings: the same glass button, reading Chat with its shortcut. */
+/* The Mochi chat, beside Settings: the same glass button, reading Chat with its shortcut. */
 .chat-button { display: inline-flex; align-items: center; gap: 6px; padding-right: 9px; }
 .chat-modal-head-actions { display: flex; align-items: center; gap: 10px; }
 /* Something Claude Code asks before using a tool: a handoff card, with the command in full. */
@@ -2052,7 +2052,7 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
   color: color-mix(in srgb, var(--muted) 60%, transparent);
 }
 .composer-suggest .kbd { flex: none; }
-/* A collapsible Settings row (What Demian has learned), closed at first. */
+/* A collapsible Settings row (What Mochi has learned), closed at first. */
 .setting-toggle { all: unset; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
 .setting-toggle .setting-label { display: flex; align-items: center; gap: 6px; }
 .setting-toggle .disclosure { color: var(--muted); transition: transform 0.2s ease; }
@@ -2316,7 +2316,7 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 .backlog-label { font-size: 11px; }
 .backlog-hint { margin: -6px 0 0; }
 /* Its sections, each under a folding label as a project's details' are; its notes each outlined with ×
-   to remove it, as Settings lists what Demian has learned, then a box to add one. */
+   to remove it, as Settings lists what Mochi has learned, then a box to add one. */
 .backlog-section { display: flex; flex-direction: column; }
 .backlog-section > .fold-label { align-self: flex-start; }
 .backlog-section-label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
@@ -2663,7 +2663,7 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 /* When a task's plan was made, or its investigation corrected: shown while that box is hovered. */
 .hover-stamp { transition: opacity 0.15s ease; }
 :is(.automation, .check-result):not(:hover) .hover-stamp { opacity: 0; }
-/* The Demian chat's View learnings, the size of the chat's title beside it. */
+/* The Mochi chat's View learnings, the size of the chat's title beside it. */
 .learnings-link { font-size: 13px; }
 /* Tasks beside All tasks: both heading rows are one fixed height from the panes' top edge, so the
    two titles line up whatever controls sit on the right of each. */
@@ -2685,7 +2685,7 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 .watched-group-title { margin: 12px 0 6px; }
 .watched-none { margin: 0; }
 /* A conditional action is a plan step; its condition and date are small badges (they decide when
-   Demian acts), amber while it's ready, and its state or Create and open task sits at the end. */
+   Mochi acts), amber while it's ready, and its state or Create and open task sits at the end. */
 /* The same size as the step's text and on its baseline, so it reads as part of the sentence; the
    vertical padding makes it taller without changing the line's height (inline padding doesn't). */
 .step-badge { padding: 1px 5px; border-radius: 3px; font-size: inherit; line-height: inherit; vertical-align: baseline; color: var(--text); }
@@ -2726,11 +2726,11 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 .badge-menu-item:hover, .badge-menu-item:focus-visible { background: var(--grey-bg); outline: none; }
 .badge-menu-item.on { font-weight: 500; }
 
-/* Settings' What Demian has learned: the label and arrow toggle the list; the (?) sits between them. */
+/* Settings' What Mochi has learned: the label and arrow toggle the list; the (?) sits between them. */
 .learned-toggle { display: flex; flex-direction: row; align-items: center; gap: 5px; }
 .learned-toggle > .setting-toggle { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
 
-/* Unread: Demian found something new about it (see unread.ts); it goes once you open it. */
+/* Unread: Mochi found something new about it (see unread.ts); it goes once you open it. */
 .unread-dot { display: inline-block; flex-shrink: 0; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--green); vertical-align: middle; }
 .task-title-wrap .unread-dot { margin-left: 0; }
 
@@ -2843,7 +2843,7 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 :is(.plan-icon.code, .code-mark, .code-state).draft { color: var(--gh-draft); }
 :is(.plan-icon.code, .code-mark, .code-state).merged { color: var(--gh-merged); }
 :is(.plan-icon.code, .code-mark, .code-state).closed { color: var(--gh-closed); }
-/* A ticket's pull requests and branches on its row: solid when the ticket links one, dashed when Demian
+/* A ticket's pull requests and branches on its row: solid when the ticket links one, dashed when Mochi
    only matched its key. Each is framed as the ticket's mark is (.plan-icon.item), at its size, its
    dashes the same as a proposed ticket's. */
 .code-marks { display: inline-flex; flex: none; align-items: center; gap: 3px; }
@@ -2873,7 +2873,7 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 .plan-icon.initiative.proposed path { stroke: var(--initiative); }
 .plan-row.initiative { background: color-mix(in srgb, var(--initiative) 5%, transparent); }
 .plan-bar.initiative { --bar: var(--initiative); }
-/* A change Demian proposes to Jira: an outlined label, and its action while the row is hovered or focused. */
+/* A change Mochi proposes to Jira: an outlined label, and its action while the row is hovered or focused. */
 .plan-proposal { flex: none; font-style: italic; background: none; border: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent); color: var(--muted); padding: 0 6px; line-height: 15px; }
 .plan-action { flex: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 /* At rest it takes no room (the name gets it), but it can still be reached from the keyboard. */
@@ -3063,7 +3063,7 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .path-full .dependency-view { flex: 1; min-height: 0; }
 .path-full .dependency-view .work-map-scroll { max-height: none; }
 
-/* A TDD Demian drafted, to read and edit before it's created in Drive. */
+/* A TDD Mochi drafted, to read and edit before it's created in Drive. */
 /* A TDD draft's chat, in place of the project's details: the draft on top, the conversation under it. */
 .tdd-drafting { display: inline-flex; align-items: center; gap: 6px; }
 .tdd-chat .chat-modal-top { flex: none; }
@@ -3116,7 +3116,7 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .md li.md-changed > .md-li-text { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 2px; }
 
 /* Tasks and dependencies: the project's work left to right, a lane per track. Jira tickets and
-   Jira's Blocks links are solid; what Demian assumes is dashed. Hovering a block brings it and
+   Jira's Blocks links are solid; what Mochi assumes is dashed. Hovering a block brings it and
    what it's linked to forward and dims the rest. */
 /* The plan's work by the order it has to happen in, under Work; it scrolls both ways. */
 .dependency-view { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
@@ -3137,7 +3137,7 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .work-map-lane:nth-child(even) { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
 .work-map-lane:first-child { border-top: none; }
 .work-map-lane-name { position: sticky; left: 0; display: inline-block; padding: 8px 16px 0; font-size: 11px; color: var(--muted); }
-/* An epic Demian proposes (not in Jira yet): its lane outlined in the epic's purple, dashed. */
+/* An epic Mochi proposes (not in Jira yet): its lane outlined in the epic's purple, dashed. */
 .work-map-lane.proposed { left: 6px; right: 6px; border: 1.5px dashed var(--epic); border-radius: 8px; background: color-mix(in srgb, var(--epic) 4%, transparent); }
 .work-map-lane.proposed .work-map-lane-name { color: var(--epic); padding-left: 10px; }
 .work-map-lane.proposed + .work-map-lane { border-top-color: transparent; }

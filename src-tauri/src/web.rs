@@ -1,4 +1,4 @@
-//! Reading a web page the user pasted, for the Insights area to find insights in. Demian fetches the
+//! Reading a web page the user pasted, for the Insights area to find insights in. Mochi fetches the
 //! one address itself and hands its text to a Claude run that has no tools, so no run ever fetches a
 //! page of its own choosing (background runs can't use WebFetch: see src/claude.ts).
 
@@ -25,7 +25,7 @@ fn client() -> Result<&'static reqwest::Client, String> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let built = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
-        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Demian")
+        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Mochi")
         .build()
         .map_err(|e| e.to_string())?;
     Ok(CLIENT.get_or_init(|| built))

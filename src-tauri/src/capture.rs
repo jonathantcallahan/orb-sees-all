@@ -1,8 +1,8 @@
-//! What Demian's Firefox extension sends: text the user highlighted on a page, with the page's address
-//! and title, to add as a user insight (see extensions/firefox and captureInsight in src/jobs). Demian
+//! What Mochi's Firefox extension sends: text the user highlighted on a page, with the page's address
+//! and title, to add as a user insight (see extensions/firefox and captureInsight in src/jobs). Mochi
 //! listens on 127.0.0.1 only, and takes a request only when it carries the pairing key shown in
 //! Settings and names this machine as its host. A web page can't send one: it can't set the key header
-//! without a CORS preflight, which Demian refuses, and a page reached through DNS rebinding names its
+//! without a CORS preflight, which Mochi refuses, and a page reached through DNS rebinding names its
 //! own host, not 127.0.0.1. What's taken goes to the page as the "insight-captured" event.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter};
 
-/// The port Demian listens on; the extension sends to it.
+/// The port Mochi listens on; the extension sends to it.
 pub const PORT: u16 = 47811;
 
 /// The most a request's headers and body can be, in bytes.
@@ -48,7 +48,7 @@ fn same_key(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
-/// Whether the host a request names is this machine, on Demian's port.
+/// Whether the host a request names is this machine, on Mochi's port.
 fn local_host(host: &str, port: u16) -> bool {
     host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
 }
@@ -59,10 +59,10 @@ pub fn route(method: &str, path: &str, host: &str, given_key: &str, body: &[u8],
         return answer(403, r#"{"error":"Not this machine"}"#);
     }
     if key.is_empty() || !same_key(given_key, key) {
-        return answer(401, r#"{"error":"The pairing key isn't Demian's"}"#);
+        return answer(401, r#"{"error":"The pairing key isn't Mochi's"}"#);
     }
     match (method, path) {
-        ("GET", "/ping") => answer(200, r#"{"ok":true,"app":"Demian"}"#),
+        ("GET", "/ping") => answer(200, r#"{"ok":true,"app":"Mochi"}"#),
         ("POST", "/insight") => {
             let Ok(c) = serde_json::from_slice::<Captured>(body) else {
                 return answer(400, r#"{"error":"That isn't an insight"}"#);
@@ -134,7 +134,8 @@ fn handle(mut stream: TcpStream, app: &AppHandle) {
         if let Some((name, value)) = header.split_once(':') {
             match name.trim().to_ascii_lowercase().as_str() {
                 "host" => host = value.trim().to_string(),
-                "x-demian-key" => given_key = value.trim().to_string(),
+                // The extension before Mochi was renamed (from Demian) sends the key as X-Demian-Key.
+                "x-mochi-key" | "x-demian-key" => given_key = value.trim().to_string(),
                 "content-length" => length = value.trim().parse().unwrap_or(0),
                 _ => {}
             }
@@ -162,7 +163,7 @@ pub fn start_capture(app: AppHandle, key: String) -> Result<(), String> {
     static STARTED: OnceLock<Result<(), String>> = OnceLock::new();
     STARTED
         .get_or_init(|| {
-            let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| format!("Demian couldn't listen for the Firefox extension on port {PORT}: {e}"))?;
+            let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| format!("Mochi couldn't listen for the Firefox extension on port {PORT}: {e}"))?;
             std::thread::spawn(move || {
                 for stream in listener.incoming().flatten() {
                     handle(stream, &app);

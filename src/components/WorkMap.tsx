@@ -57,7 +57,7 @@ function edgePath(from: Box, to: Box, loop: boolean): string {
 /**
  * The plan's work seen by the order it has to happen in: its stories and tasks run left to right, one
  * row per epic, with a line from each piece of work to what waits on it. Tickets and Jira's Blocks
- * links are drawn solid; work with no ticket yet and the order Demian assumes are dotted. Hovering a
+ * links are drawn solid; work with no ticket yet and the order Mochi assumes are dotted. Hovering a
  * block shows it in full. It's the same work as the plan (see planMap), read by the same refresh.
  */
 export function DependencyView({ path, tasks = [], projectId }: { path: PathToShip; tasks?: PlanTask[]; projectId: string }) {
@@ -227,7 +227,7 @@ function WorkMapCanvas({ map, tracks, proposed = [], types }: { map: ProjectMap;
 /** A link's kind, in words, for the hover card. */
 const linkWords = (l: MapLink) => (l.source === "jira" ? "Jira link" : l.reason ? `assumed: ${l.reason}` : "assumed");
 
-/** The hovered block in full: what it is, its ticket or why Demian assumes it, and what it waits on and holds up. */
+/** The hovered block in full: what it is, its ticket or why Mochi assumes it, and what it waits on and holds up. */
 function MapCard({
   map,
   types,

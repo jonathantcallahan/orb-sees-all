@@ -1,7 +1,7 @@
 import { localDate } from "./scheduler";
 
 /**
- * Watched topics: things the user asked Demian to keep an eye on (a contract that should come back,
+ * Watched topics: things the user asked Mochi to keep an eye on (a contract that should come back,
  * a decision someone owes them), each with outcomes to act on. An outcome is "if this happens" or
  * "if this hasn't happened by a date", then what to do, which becomes a task when it's ready.
  */
@@ -83,7 +83,7 @@ export function shortDate(day: string): string {
   return new Date(y, m - 1, d).toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-/** What the task made from an outcome says: why it's needed now, and what Demian found. */
+/** What the task made from an outcome says: why it's needed now, and what Mochi found. */
 export function outcomeTaskDescription(t: WatchedTopic, o: WatchedOutcome): string {
   const why =
     o.when === "happens"

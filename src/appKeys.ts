@@ -1,6 +1,6 @@
 import { typingIn } from "./whyKeys";
 
-/** What a key press asks of the app: D opens or closes the Demian chat, T shows the next area, N goes to the area's add box (Add a task, or an insight), S to its search. */
+/** What a key press asks of the app: D opens or closes the Mochi chat, T shows the next area, N goes to the area's add box (Add a task, or an insight), S to its search. */
 export type AppKey = "chat" | "next_area" | "new_task" | "search" | null;
 
 type Press = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; isComposing: boolean; repeat: boolean };

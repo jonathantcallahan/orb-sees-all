@@ -28,7 +28,7 @@ export interface SessionLink {
   /** Keys of handed-off messages Orb has already sent (see PendingSend). */
   sentKeys?: string[];
   /**
-   * The Demian chat: which version of the changes it can propose its opening prompt carried (see
+   * The Mochi chat: which version of the changes it can propose its opening prompt carried (see
    * actionDocsVersion). While it differs from the current one, the chat is given the current list.
    */
   openedDocs?: string;

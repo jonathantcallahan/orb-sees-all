@@ -244,7 +244,7 @@ export function describeAction(a: GlobalAction, project: Names, channel: Names, 
     case "add_note":
       return `Remember: ${a.text}`;
     case "update_profile":
-      return `Update how Demian describes you: ${a.text}`;
+      return `Update how Mochi describes you: ${a.text}`;
     case "add_task":
       return [
         `Add the task "${a.title}"${a.project_id ? ` to "${project(a.project_id)}"` : ""}`,
@@ -387,8 +387,8 @@ async function apply(a: GlobalAction): Promise<string> {
       if (!p) throw new Error("Unknown project");
       const drop = new Set(a.entries.map((e) => e.trim().toLowerCase()));
       const gone = (t: string) => drop.has(t.trim().toLowerCase());
-      // The user's own entries just go; Demian's are remembered as removed, so refreshes leave them out.
-      const theirs = projectContext(p).filter((c) => c.by === "demian" && gone(c.text)).map((c) => c.text);
+      // The user's own entries just go; Mochi's are remembered as removed, so refreshes leave them out.
+      const theirs = projectContext(p).filter((c) => c.by === "mochi" && gone(c.text)).map((c) => c.text);
       await db.saveFocus(a.project_id, { context: (focus?.context ?? []).filter((t) => !gone(t)), removed: [...(focus?.removed ?? []), ...theirs] });
       return "Removed from its context.";
     }
@@ -460,9 +460,9 @@ async function apply(a: GlobalAction): Promise<string> {
     case "update_profile":
       await db.setSetting("user_profile", a.text.trim());
       setUserProfile(a.text);
-      if (!updatesOn()) return "Updated how Demian describes you.";
+      if (!updatesOn()) return "Updated how Mochi describes you.";
       quiet(refreshReading());
-      return "Updated how Demian describes you; the daily briefing is being rebuilt.";
+      return "Updated how Mochi describes you; the daily briefing is being rebuilt.";
     case "add_task": {
       const id = await db.addManualTask(a.title, a.project_id ?? null, a.description?.trim() || null);
       if (a.today || a.status) await db.setTaskState(id, { ...(a.today ? { todayOn: localDate(new Date()) } : {}), ...(a.status ? { status: a.status } : {}) });

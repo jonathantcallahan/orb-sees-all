@@ -24,10 +24,10 @@ const SORTS: { value: InsightSort; text: string; label: string }[] = [
 
 /**
  * The Insights area: what users said and what the numbers show, the evidence for the Backlog's
- * opportunities, kept in Demian and nowhere else. One card for each, in rows, newest added first (or
+ * opportunities, kept in Mochi and nowhere else. One card for each, in rows, newest added first (or
  * oldest, from the Sort menu), with
  * everything about it changed right there: its topic and product area, the opportunities it supports,
- * its words and its link. Add (or N) opens a window to add more: from a link Demian reads for them, or
+ * its words and its link. Add (or N) opens a window to add more: from a link Mochi reads for them, or
  * one written in. Opened from an opportunity, the insight's card is scrolled to and marked.
  */
 export function InsightsArea() {
@@ -153,10 +153,10 @@ export function InsightsArea() {
 }
 
 /**
- * The window that adds insights: by processing a document at a link, which Demian reads for the quotes and numbers in it
+ * The window that adds insights: by processing a document at a link, which Mochi reads for the quotes and numbers in it
  * (see insightsFromLink) while the window closes and the bottom bar shows it working; or one insight
  * written in, with its source, link, topic, product area and the opportunities it supports, which
- * Demian can suggest from its words (the bottom bar showing it working). Escape or Cancel closes it.
+ * Mochi can suggest from its words (the bottom bar showing it working). Escape or Cancel closes it.
  */
 function AddInsights({
   topics,
@@ -238,8 +238,8 @@ function AddInsights({
           >
             <input autoFocus className="add-insights-input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a link: a Reddit thread, a forum post, a Google Doc, a Slack thread…" aria-label="Link to find insights in" />
             <p className="muted small add-insights-note">
-              Demian reads it and adds the quotes and numbers it finds, each with its topic, product area and the opportunities it supports. A doc, Confluence page, Slack thread or Jira issue is read
-              through your connectors; any other page, Demian fetches itself.
+              Mochi reads it and adds the quotes and numbers it finds, each with its topic, product area and the opportunities it supports. A doc, Confluence page, Slack thread or Jira issue is read
+              through your connectors; any other page, Mochi fetches itself.
             </p>
           </form>
         ) : (

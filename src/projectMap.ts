@@ -1,13 +1,13 @@
 import type { MapItem, MapLink, ProjectMap } from "./schema";
 
 /**
- * A project's map of tasks and dependencies (see mapProject): its Jira tickets and the tasks Demian
+ * A project's map of tasks and dependencies (see mapProject): its Jira tickets and the tasks Mochi
  * assumes, laid out left to right in the order the work has to happen, one row per track.
  */
 
 /**
  * The map as it can be drawn: one item per id, links only between items on the map, and a link
- * counted as Jira's only when both its ends are Jira tickets (anything else is Demian's assumption).
+ * counted as Jira's only when both its ends are Jira tickets (anything else is Mochi's assumption).
  * One link per pair; Jira's wins over an assumed one.
  */
 export function normalizeMap(map: ProjectMap): ProjectMap {

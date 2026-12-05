@@ -12,7 +12,7 @@ export type GuideKind = "install" | "login" | "connectors";
 const openSetupTerminal = (step: "install" | "login") => invoke("open_setup_terminal", { step });
 
 /**
- * Setup's steps, in order. The first, letting Demian open (the xattr command on macOS, SmartScreen's
+ * Setup's steps, in order. The first, letting Mochi open (the xattr command on macOS, SmartScreen's
  * Run anyway on Windows), happens before the app can run at all, so it's always shown done: it
  * makes the whole path read as one sequence.
  */
@@ -234,7 +234,7 @@ export function OnboardingGuide({
         <div>
           <p>
             {optionalOnly
-              ? "Slack, email and calendar are connected. Demian can use more, if you add them to your Claude account."
+              ? "Slack, email and calendar are connected. Mochi can use more, if you add them to your Claude account."
               : "Connect your tools on your Claude account, signing in with your work account, then check again."}
           </p>
           <div className="onboarding-guide-actions">

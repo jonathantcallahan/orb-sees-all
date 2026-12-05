@@ -33,7 +33,7 @@ const channel = (channel_id: string, project_id: string, name: string, role: Pro
 const epic = (epic_key: string, project_id: string, over: Partial<ProjectEpicLink> = {}): ProjectEpicLink => ({ epic_key, project_id, title: `${epic_key} title`, origin: "discovered", excluded: false, at: "2026-11-01T00:00:00Z", ...over });
 
 describe("project ids and channels", () => {
-  it("gives a new project an id of Demian's own, whatever its sources", () => {
+  it("gives a new project an id of Mochi's own, whatever its sources", () => {
     expect(newProjectId(() => "3f9a1c2e-4b5d-0000-0000-000000000000")).toBe("p:3f9a1c2e4b5d");
     expect(newProjectId()).toMatch(/^p:[0-9a-f]{12}$/);
   });
@@ -348,7 +348,7 @@ describe("two projects in one channel", () => {
   });
 });
 
-describe("the Demian chat's list of changes", () => {
+describe("the Mochi chat's list of changes", () => {
   it("is versioned, so a chat begun on an older list is given the new one", async () => {
     const { actionDocsVersion, updatedActionDocs, globalActionDocs } = await import("./openInClaude");
     expect(actionDocsVersion()).toBe(actionDocsVersion());
@@ -358,7 +358,7 @@ describe("the Demian chat's list of changes", () => {
     expect(update).toContain(globalActionDocs());
   });
 
-  it("treats a project as Demian's record whose channels and epics can all move", async () => {
+  it("treats a project as Mochi's record whose channels and epics can all move", async () => {
     const { globalActionDocs } = await import("./openInClaude");
     expect(globalActionDocs()).toMatch(/A project is the planner's own record/);
     expect(globalActionDocs()).toMatch(/its first or main channel included/);

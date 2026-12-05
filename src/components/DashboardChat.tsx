@@ -17,7 +17,7 @@ function examplePrompts(about: DashboardChatAbout): string[] {
 
 /**
  * The Dashboard area's chat, in its right column: the area's own, about all its numbers, or one about a
- * chart, opened from the chart's Chat button and closed back to the area's. Ask, and have Demian change
+ * chart, opened from the chart's Chat button and closed back to the area's. Ask, and have Mochi change
  * what it knows, each change a card to apply (see dashboardChat.ts). One ongoing conversation each, kept
  * across restarts, as the Epics area's chats are.
  */

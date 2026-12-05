@@ -67,14 +67,14 @@ function useScheduler() {
       maybeDistill().catch(() => {});
     };
     markInterruptedJobs().then(check, check);
-    // Whether Demian reads Jira itself, which Epics can be on with alone.
+    // Whether Mochi reads Jira itself, which Epics can be on with alone.
     jiraConnection().catch(() => {});
     // Whether a dashboard is set up, which Dashboard is on with until it's turned on or off.
     getDashboardConfig().then((c) => setDashboardSetUp(!!c), () => {});
     // The Rust side emits a tick every minute, which reaches the webview even
     // while the window is hidden; the interval and focus check are backups.
     const interval = setInterval(check, 60_000);
-    // Your own Slack DM, for messages tagged #demian: checked every few minutes once turned on in Settings (see pollSelfDm).
+    // Your own Slack DM, for messages tagged #mochi: checked every few minutes once turned on in Settings (see pollSelfDm).
     const pollDm = () => pollSelfDm().catch(() => {});
     pollDm();
     const dmInterval = setInterval(pollDm, 30_000);
@@ -180,7 +180,7 @@ export default function App() {
   // no rail to pick from.
   const areas = useAreasOn();
   const tab: DetailTab = areas.includes(chosenTab) ? chosenTab : areas[0];
-  // D (or ⌘D, Ctrl+D on Windows) opens the Demian chat, or closes it if it's open; T shows the next
+  // D (or ⌘D, Ctrl+D on Windows) opens the Mochi chat, or closes it if it's open; T shows the next
   // area. See appKey.
   const shownAreas = useRef({ tab, shown: [] as DetailTab[] });
   shownAreas.current = { tab, shown: DETAIL_TABS.map(({ id }) => id).filter((id) => areas.includes(id)) };
@@ -197,7 +197,7 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // Text highlighted in Firefox and sent with Demian's extension becomes an insight, while Insights is
+  // Text highlighted in Firefox and sent with Mochi's extension becomes an insight, while Insights is
   // on (see src-tauri/src/capture.rs and captureInsight).
   const insightsOn = areas.includes("insights");
   useEffect(() => {
@@ -264,7 +264,7 @@ export default function App() {
   const [projectFilter, setProjectFilter] = useProjectFilter();
   useScheduler();
 
-  // Unread dots (see unread.ts): what Demian has found about each task, project and topic, against
+  // Unread dots (see unread.ts): what Mochi has found about each task, project and topic, against
   // what you've seen of it.
   const facts = useMemo(
     () =>
@@ -388,7 +388,7 @@ export default function App() {
         <button className={`glass-button look-${orbLook}`} onClick={() => setShowSettings(true)}>
           Settings
         </button>
-        <button className={`glass-button chat-button look-${orbLook}`} onClick={() => setShowChat(true)} title="Chat with Demian" aria-label="Chat with Demian (D)" aria-keyshortcuts="D">
+        <button className={`glass-button chat-button look-${orbLook}`} onClick={() => setShowChat(true)} title="Chat with Mochi" aria-label="Chat with Mochi (D)" aria-keyshortcuts="D">
           Chat
           <Kbd keys="D" outlined />
         </button>

@@ -26,9 +26,9 @@ const EXAMPLES = [
 
 /**
  * A TDD draft as a chat, in place of the project's details: the draft on top, and under it a
- * conversation with Demian, which changes the draft as you ask (its edits show as they land, and
+ * conversation with Mochi, which changes the draft as you ask (its edits show as they land, and
  * what the last one changed is marked). You can edit it by hand too, then create it in Google Drive
- * or throw it away. While Demian drafts it, the column says how that's going.
+ * or throw it away. While Mochi drafts it, the column says how that's going.
  */
 export function TddChat({ project, onClose, onChange }: { project: Project; onClose: () => void; onChange: () => void }) {
   const id = project.channel_id;
@@ -50,7 +50,7 @@ export function TddChat({ project, onClose, onChange }: { project: Project; onCl
   const working = useJobStatus(`session:${key}`);
   const busy = !!working || (!!link && !link.sessionId);
 
-  // The draft as Demian is changing it, read from its file while a turn runs.
+  // The draft as Mochi is changing it, read from its file while a turn runs.
   const [live, setLive] = useState<string | null>(null);
   useEffect(() => {
     if (!busy) {
@@ -84,7 +84,7 @@ export function TddChat({ project, onClose, onChange }: { project: Project; onCl
   // The doc is named in Drive by its own top heading, so changing that renames it.
   const name = draft ? (docName(draft.markdown) ?? draft.title) : "";
 
-  // A change Demian just made: scrolled into view, unless you're reading somewhere else.
+  // A change Mochi just made: scrolled into view, unless you're reading somewhere else.
   const body = useRef<HTMLDivElement>(null);
   const changedCount = useMemo(() => (base ? [...pieceKeys(markdown)].filter((k) => !base.has(k)).length : 0), [base, markdown]);
   useLayoutEffect(() => {
@@ -149,7 +149,7 @@ export function TddChat({ project, onClose, onChange }: { project: Project; onCl
           </div>
           <div className="tdd-doc-foot">
             <span className="muted small tdd-doc-when" title={`Drafted ${updatedText(draft.at)}${draft.updated ? `, last changed ${updatedText(draft.updated)}` : ""}`}>
-              {busy && live && live !== draft.markdown ? "Demian is changing it" : draft.updated ? `Changed ${updatedText(draft.updated)}` : `Drafted ${updatedText(draft.at)}`}
+              {busy && live && live !== draft.markdown ? "Mochi is changing it" : draft.updated ? `Changed ${updatedText(draft.updated)}` : `Drafted ${updatedText(draft.at)}`}
             </span>
             {discarding ? (
               <span className="tdd-confirm small">
@@ -192,7 +192,7 @@ export function TddChat({ project, onClose, onChange }: { project: Project; onCl
       ) : drafting ? (
         <p className="muted small tdd-drafting">
           <Spinner /> {draftingStatus && draftingStatus !== "Working" ? draftingStatus : "Drafting a TDD"}
-          <span className="tdd-drafting-note">Demian reads the project's tickets, channels, docs and meetings, then writes the draft here. It takes a few minutes.</span>
+          <span className="tdd-drafting-note">Mochi reads the project's tickets, channels, docs and meetings, then writes the draft here. It takes a few minutes.</span>
         </p>
       ) : (
         <p className="muted small tdd-drafting">
@@ -218,8 +218,8 @@ export function TddChat({ project, onClose, onChange }: { project: Project; onCl
       working={working ?? (link && !link.sessionId ? "Reading the draft" : undefined)}
       toSend={progress ? unsentMessages(progress.sends, link) : []}
       canReply={!!draft && !creating && editing === null}
-      placeholder={link ? "Ask Demian to change the draft…" : EXAMPLES}
-      empty={draft && <p className="muted small tdd-chat-empty">Ask Demian to change the draft: it checks facts against the project's tickets, channels, docs and meetings, and edits the doc above.</p>}
+      placeholder={link ? "Ask Mochi to change the draft…" : EXAMPLES}
+      empty={draft && <p className="muted small tdd-chat-empty">Ask Mochi to change the draft: it checks facts against the project's tickets, channels, docs and meetings, and edits the doc above.</p>}
       onSend={link ? undefined : (message) => startTddChat(id, message, reload).then(reload, (e: Error) => setError(e.message))}
       onClose={onClose}
       onChange={() => {

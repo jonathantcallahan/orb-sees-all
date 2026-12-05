@@ -18,10 +18,10 @@ import { useSyncExternalStore } from "react";
  *   refreshes find tasks in every channel, project channels too.
  * - Epics: a Jira project's current or upcoming sprint, or Ready for refinement, by epic (see
  *   EpicsArea). Needs Jira. Off, its sprints aren't read.
- * - Backlog: the opportunities that aren't in Jira yet, kept in Demian (see BacklogArea). Nothing is
+ * - Backlog: the opportunities that aren't in Jira yet, kept in Mochi (see BacklogArea). Nothing is
  *   read for it, so off only hides it.
  * - Insights: what users said and what the numbers show, the evidence for the Backlog's opportunities,
- *   kept in Demian too (see InsightsArea). Off, it's hidden and Demian doesn't listen for its browser
+ *   kept in Mochi too (see InsightsArea). Off, it's hidden and Mochi doesn't listen for its browser
  *   extension.
  * - Watched topics: off, its line in the Refresh menu, its checks in a refresh, and the chats' "watch
  *   a topic" change are left out.
@@ -73,7 +73,7 @@ function store(key: string, set: boolean) {
 }
 
 /**
- * Whether Demian has its own connection to Jira (a site, email and token in Settings › Jira; see
+ * Whether Mochi has its own connection to Jira (a site, email and token in Settings › Jira; see
  * jira.ts), as last found: Epics needs no other. Kept, so it's known from the first frame.
  */
 const JIRA_DIRECT_KEY = "jira:direct";
@@ -183,7 +183,7 @@ const subscribe = (l: () => void) => {
 /** Whether an area is on, kept current as Settings changes it. */
 export const useAreaOn = (area: Area) => useSyncExternalStore(subscribe, () => areaOn(area));
 
-/** Whether Demian reads Jira itself (see jiraDirect), kept current. */
+/** Whether Mochi reads Jira itself (see jiraDirect), kept current. */
 export const useJiraDirect = () => useSyncExternalStore(subscribe, jiraDirect);
 
 /** The areas that are on, in the rail's order. */
@@ -263,7 +263,7 @@ function connectorsGate(o: GateInput, needs: ("jira" | "github")[]): { blocked: 
 /** Settings' Projects switch: it needs Jira and GitHub. */
 export const projectsGate = (o: GateInput) => connectorsGate(o, ["jira", "github"]);
 
-/** Settings' Epics switch: it needs Jira, through Claude's connector or Demian's own connection (`direct`). */
+/** Settings' Epics switch: it needs Jira, through Claude's connector or Mochi's own connection (`direct`). */
 export const epicsGate = (o: GateInput) => (o.direct ? { blocked: false, why: null } : connectorsGate(o, ["jira"]));
 
 /** Projects' connectors as last checked, kept current. */

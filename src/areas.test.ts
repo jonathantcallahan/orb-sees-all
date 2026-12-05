@@ -101,7 +101,7 @@ describe("Epics needs Jira", () => {
     expect(gate({ on: true })).toEqual({ blocked: false, why: null });
     expect(gate({ checking: true })).toEqual({ blocked: true, why: "Checking it…" });
     expect(gate({ connectors: null })).toEqual({ blocked: true, why: "Couldn't check it just now." });
-    // Demian's own connection to Jira is enough.
+    // Mochi's own connection to Jira is enough.
     expect(gate({ direct: true })).toEqual({ blocked: false, why: null });
   });
 });
@@ -190,8 +190,8 @@ describe("Projects off", () => {
     expect(p).toContain("- News: list the user's channels (slack_list_user_channels, exclude_archived true) and skim");
   });
 
-  it("doesn't point a #demian message at the project changes", () => {
-    const ask = () => selfDmActionsPrompt([{ ts: "1793000000.000100", text: "Refunds is paused until Q3 #demian" }], "What my planner shows right now: …");
+  it("doesn't point a #mochi message at the project changes", () => {
+    const ask = () => selfDmActionsPrompt([{ ts: "1793000000.000100", text: "Refunds is paused until Q3 #mochi" }], "What my planner shows right now: …");
     setAreaOn("projects", true);
     expect(ask()).toContain("uses the project changes");
     setAreaOn("projects", false);
@@ -241,8 +241,8 @@ describe("Tasks off", () => {
     expect(globalTaskRules(false)).toContain("Tasks is off");
   });
 
-  it("doesn't add a to-do from a #demian message", () => {
-    const ask = () => selfDmActionsPrompt([{ ts: "1793000000.000100", text: "Book the venue #demian" }], "What my planner shows right now: …");
+  it("doesn't add a to-do from a #mochi message", () => {
+    const ask = () => selfDmActionsPrompt([{ ts: "1793000000.000100", text: "Book the venue #mochi" }], "What my planner shows right now: …");
     expect(ask()).toContain("Most are a to-do: add_task");
     setAreaOn("tasks", false);
     expect(ask()).not.toContain("Most are a to-do: add_task");

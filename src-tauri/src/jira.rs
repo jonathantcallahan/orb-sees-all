@@ -1,4 +1,4 @@
-//! Demian's own connection to Jira Cloud. The Epics area reads sprints and issues through Jira's REST
+//! Mochi's own connection to Jira Cloud. The Epics area reads sprints and issues through Jira's REST
 //! API, and applies the chats' change cards, without a Claude run (see src/jira.ts). The API token is
 //! kept in the system's credential store (the macOS Keychain, Windows' Credential Manager), never in
 //! the app's database or the page: the page asks for a request and this signs it. Requests only go to
@@ -10,6 +10,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 /// The credential store item the token is kept in, by the Atlassian account's email.
+// Mochi's old name, Demian, kept so the token saved before the rename is still found.
 const SERVICE: &str = "Demian Jira API token";
 
 /// The token as last read or saved, by email, so each request doesn't go to the credential store.
@@ -155,7 +156,7 @@ fn client() -> Result<&'static reqwest::Client, String> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let built = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
-        .user_agent("Demian")
+        .user_agent("Mochi")
         .build()
         .map_err(|e| e.to_string())?;
     Ok(CLIENT.get_or_init(|| built))
@@ -210,7 +211,7 @@ pub async fn jira_request(site: String, email: String, method: String, path: Str
         "GET" => reqwest::Method::GET,
         "POST" => reqwest::Method::POST,
         "PUT" => reqwest::Method::PUT,
-        other => return Err(format!("Not a method Demian sends to Jira: {other}")),
+        other => return Err(format!("Not a method Mochi sends to Jira: {other}")),
     };
     // Read on a blocking thread, as the Keychain can stop to ask.
     let who = email.clone();

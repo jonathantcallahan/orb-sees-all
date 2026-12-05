@@ -16,6 +16,6 @@ document.getElementById("save").addEventListener("click", async () => {
 });
 
 document.getElementById("check").addEventListener("click", async () => {
-  const result = await askDemian("GET", "/ping", null, input.value.trim());
-  say(result.ok ? "Connected to Demian" : result.error, result.ok);
+  const result = await askMochi("GET", "/ping", null, input.value.trim());
+  say(result.ok ? "Connected to Mochi" : result.error, result.ok);
 });

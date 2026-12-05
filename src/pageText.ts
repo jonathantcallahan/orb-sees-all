@@ -1,6 +1,6 @@
 /**
  * A web page's words, for a Claude run with no tools to find insights in (see insightsFromLink): what
- * Demian fetched, with its scripts, styles and markup taken out. Demian fetches the page itself, so no
+ * Mochi fetched, with its scripts, styles and markup taken out. Mochi fetches the page itself, so no
  * run ever reads a page of its own choosing.
  */
 

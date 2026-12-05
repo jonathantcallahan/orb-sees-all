@@ -5,8 +5,8 @@ import { burndown, listStoreKey, orderEpics, personEpic, personKey, SPRINT_WORD,
 
 /**
  * The Epics area's chats: the area's own, about the Jira project's sprints as a whole; one about an
- * epic; and one about a person's work in the sprint. Each is a Demian chat (its key starts like the
- * Demian chat's, so it's treated as one: the planner's context, and changes proposed as cards) told
+ * epic; and one about a person's work in the sprint. Each is a Mochi chat (its key starts like the
+ * Mochi chat's, so it's treated as one: the planner's context, and changes proposed as cards) told
  * each turn what the Epics area shows about its subject.
  */
 export const SPRINTS_CHAT = "global:sprints:";

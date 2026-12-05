@@ -330,7 +330,7 @@ function PriorityBadge({
           const to = e.target.value === AUTO ? null : (e.target.value as Priority);
           await setPriorityOverride(task.id, to);
           onChange();
-          // What Demian learns from is about tasks; a watched topic's priority isn't one.
+          // What Mochi learns from is about tasks; a watched topic's priority isn't one.
           if (task.source !== "watched")
             recordCorrection(
             {
@@ -338,8 +338,8 @@ function PriorityBadge({
               subject: "task",
               subject_id: task.id,
               project_id: task.project?.id,
-              before: { ...taskSnapshot(task), priority: priority ?? null, set_by: manual ? "user" : "demian" },
-              after: { priority: to ?? automatic, set_by: to ? "user" : "demian" },
+              before: { ...taskSnapshot(task), priority: priority ?? null, set_by: manual ? "user" : "mochi" },
+              after: { priority: to ?? automatic, set_by: to ? "user" : "mochi" },
             },
             label.priority(task.title, to ? PRIORITY_LABEL[to] : "automatic"),
           );
@@ -480,9 +480,9 @@ function StatusSelect({
   );
 }
 
-/** What Demian can do for a task, beside the Plan heading (always "Demian", whichever orb is showing); nothing for tasks that are all yours. */
+/** What Mochi can do for a task, beside the Plan heading (always "Mochi", whichever orb is showing); nothing for tasks that are all yours. */
 const orbRole = (automation: Automation): string | null =>
-  automation === "assisted" ? "Demian can help" : automation === "claude" ? "Demian can complete this task" : null;
+  automation === "assisted" ? "Mochi can help" : automation === "claude" ? "Mochi can complete this task" : null;
 
 /**
  * A high-level view of the plan: each step's title beside a numbered circle.
@@ -1846,11 +1846,11 @@ export function TaskCard({
   openTasks?: { id: string; title: string }[];
   /** Another open task that looks like the same work, offered for a merge. */
   duplicateOf?: DuplicateCandidate;
-  /** Tasks merged into this one (by Demian or by you), each with Separate to undo it. */
+  /** Tasks merged into this one (by Mochi or by you), each with Separate to undo it. */
   mergedIn?: MergedTask[];
   /** Show a one-line row (title, priority, estimate, status) until clicked. */
   compact?: boolean;
-  /** Demian found something new about it since you last opened it: a green dot after its title. */
+  /** Mochi found something new about it since you last opened it: a green dot after its title. */
   unread?: boolean;
   /** Marks it seen; called while the card is open. */
   onSeen?: () => void;
@@ -2555,7 +2555,7 @@ export function TaskCard({
                           label.notDuplicate(task.title),
                         );
                       }}
-                      title="Make it its own task again; Demian won't merge these two again"
+                      title="Make it its own task again; Mochi won't merge these two again"
                     >
                       Undo merge
                     </button>
@@ -2598,7 +2598,7 @@ export function TaskCard({
                       title={
                         sessionLink.found.created
                           ? "Dismiss this task, and don't make tasks from this session"
-                          : "Stop following this session; Demian won't connect it again"
+                          : "Stop following this session; Mochi won't connect it again"
                       }
                     >
                       {sessionLink.found.created ? "Not a task" : "Disconnect"}

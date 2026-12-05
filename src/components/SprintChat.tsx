@@ -22,7 +22,7 @@ function examplePrompts(about: SprintChatAbout): string[] {
 
 /**
  * A chat from the Epics area: the area's own, filling the right column, about the project's sprints;
- * or, under the issues there, one about an epic or a person's work in the sprint. Ask, and have Demian
+ * or, under the issues there, one about an epic or a person's work in the sprint. Ask, and have Mochi
  * change what it knows, each change a card to apply (see sprintChat.ts). One ongoing conversation each,
  * kept across restarts. As a project's chat is.
  */

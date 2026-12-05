@@ -53,9 +53,9 @@ function channelPermalinks(project: Project): (string | null | undefined)[] {
  */
 /**
  * One context entry: click the text to reword it, × to remove it. Rewording or removing one of
- * Demian's makes the change yours, and refreshes keep to it.
+ * Mochi's makes the change yours, and refreshes keep to it.
  */
-function ContextEntry({ entry, onSave, onRemove }: { entry: { text: string; by: "you" | "demian" }; onSave: (text: string) => void; onRemove: () => void }) {
+function ContextEntry({ entry, onSave, onRemove }: { entry: { text: string; by: "you" | "mochi" }; onSave: (text: string) => void; onRemove: () => void }) {
   const [editing, setEditing] = useState(!entry.text);
   const [text, setText] = useState(entry.text);
   const save = () => {
@@ -67,7 +67,7 @@ function ContextEntry({ entry, onSave, onRemove }: { entry: { text: string; by: 
   return (
     <li className="small">
       <span className="lesson">
-        <span className="lesson-scope">{entry.by === "you" ? "You" : "Demian"}</span>
+        <span className="lesson-scope">{entry.by === "you" ? "You" : "Mochi"}</span>
         {editing ? (
           <input
             className="lesson-edit"
@@ -98,7 +98,7 @@ function ContextEntry({ entry, onSave, onRemove }: { entry: { text: string; by: 
   );
 }
 
-/** "Project context": how Demian reads the project (its focus, what isn't part of it), to read and correct. */
+/** "Project context": how Mochi reads the project (its focus, what isn't part of it), to read and correct. */
 function UnderstandingModal({ project, onClose, onChange }: { project: Project; onClose: () => void; onChange: () => void }) {
   const entries = projectContext(project);
   const [adding, setAdding] = useState(false);
@@ -114,11 +114,11 @@ function UnderstandingModal({ project, onClose, onChange }: { project: Project; 
       before: { context: before, project: projectName(project) },
       after: { context: after },
     }).catch(() => {});
-  /** Rewords (text) or removes (null) an entry. Changing one of Demian's makes the result yours. */
-  const change = async (entry: { text: string; by: "you" | "demian" }, text: string | null) => {
+  /** Rewords (text) or removes (null) an entry. Changing one of Mochi's makes the result yours. */
+  const change = async (entry: { text: string; by: "you" | "mochi" }, text: string | null) => {
     const ownIndex = entry.by === "you" ? mine.indexOf(entry.text) : -1;
     const nextMine = entry.by === "you" ? mine.flatMap((t, i) => (i === ownIndex ? (text ? [text] : []) : [t])) : text ? [...mine, text] : mine;
-    const nextRemoved = entry.by === "demian" ? [...removed, entry.text] : removed;
+    const nextRemoved = entry.by === "mochi" ? [...removed, entry.text] : removed;
     await saveFocus(project.channel_id, { context: nextMine, removed: nextRemoved });
     record(entry.text, text);
     onChange();
@@ -152,7 +152,7 @@ function UnderstandingModal({ project, onClose, onChange }: { project: Project; 
           </button>
         </header>
         <p className="small muted understanding-intro">
-          Demian writes this from the project's channels and keeps it current. Click an entry to reword it, remove what's wrong, or add your own; every refresh works from what's here.
+          Mochi writes this from the project's channels and keeps it current. Click an entry to reword it, remove what's wrong, or add your own; every refresh works from what's here.
         </p>
         <ul className="notes-list context-list">
           {entries.map((entry, i) => (
@@ -290,12 +290,12 @@ export function ProjectDetail({ project, onChange, taskStates }: { project: Proj
         )}
         </dl>
         {!p && <p className="muted small">The next refresh builds the project's profile.</p>}
-        {/* Last: how Demian understands the project, to read and correct. */}
+        {/* Last: how Mochi understands the project, to read and correct. */}
         <div className="understanding-row detail-foot">
           <button className="link-button small more-link understanding-link" onClick={() => setContextOpen(true)}>
             Project context
           </button>
-          <span className="timestamp">How Demian understands this project.</span>
+          <span className="timestamp">How Mochi understands this project.</span>
         </div>
         {contextOpen && <UnderstandingModal project={project} onClose={() => setContextOpen(false)} onChange={onChange} />}
     </>
@@ -321,7 +321,7 @@ export function ProjectCard({
   selected: boolean;
   onSelect: () => void;
   onChange: () => void;
-  /** Demian found something new about it since you last opened it: a green dot after its name. */
+  /** Mochi found something new about it since you last opened it: a green dot after its name. */
   unread?: boolean;
 }) {
   const s = project.snapshot;
@@ -396,8 +396,8 @@ function PriorityBadge({ project, onChange }: { project: Project; onChange: () =
               subject: "project",
               subject_id: project.channel_id,
               project_id: project.channel_id,
-              before: { name, priority: priority?.level ?? null, set_by: priority?.byYou ? "user" : "demian" },
-              after: { priority: to ?? read?.level ?? null, set_by: to ? "user" : "demian" },
+              before: { name, priority: priority?.level ?? null, set_by: priority?.byYou ? "user" : "mochi" },
+              after: { priority: to ?? read?.level ?? null, set_by: to ? "user" : "mochi" },
             },
             label.priority(name, to ?? "automatic"),
           );

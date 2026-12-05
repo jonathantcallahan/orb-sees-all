@@ -70,7 +70,7 @@ function Toggle({ open, label, onClick }: { open: boolean; label: string; onClic
 }
 
 /**
- * A change Demian proposes to Jira's records, marked where it would happen: a label (its hover says
+ * A change Mochi proposes to Jira's records, marked where it would happen: a label (its hover says
  * what and why) and, where it can be made from here, a button that opens its review card.
  */
 function Proposal({ label, tip, action, onAction }: { label: string; tip: string; action?: string; onAction?: () => void }) {
@@ -159,7 +159,7 @@ function Row({ depth, className, expanded, children }: { depth: number; classNam
 }
 
 /**
- * Requirements of the guiding doc that no issue delivers yet, each shown as the story Demian proposes
+ * Requirements of the guiding doc that no issue delivers yet, each shown as the story Mochi proposes
  * for it: a dashed story with the requirement as its title (opening to what's done and left, and what
  * shows it), how far along it is, and in full screen "Create in Jira". Descoped ones aren't work.
  * `at` is where it would go: in an epic (by its index), under an initiative, or in no epic. In no
@@ -223,7 +223,7 @@ function ProposedForRequirements({
                   <Toggle open={false} label="" />
                   <ItemIcon type="Story" ticket={false} />
                   {!ctx.compact && (
-                    <HoverTip text={looseTip[loose ?? ""] ?? "No issue delivers this requirement yet: a story Demian proposes for it."}>
+                    <HoverTip text={looseTip[loose ?? ""] ?? "No issue delivers this requirement yet: a story Mochi proposes for it."}>
                       <span className="plan-key untracked">{loose ? "No epic" : "Proposed"}</span>
                     </HoverTip>
                   )}
@@ -274,7 +274,7 @@ const MARKS_SHOWN = 4;
 /**
  * The pull requests and branches of a ticket on its row, after its icon: one mark each, in its
  * state's look (see codeLook), framed like the ticket's own mark: solid when the ticket links it itself,
- * dashed when Demian only matched it by the ticket's key. Each opens on GitHub, and its hover says more.
+ * dashed when Mochi only matched it by the ticket's key. Each opens on GitHub, and its hover says more.
  */
 function CodeMarks({ marks, owner }: { marks: PlacedMark<TrackedItem>[]; owner: string | null }) {
   if (!marks.length) return null;
@@ -317,8 +317,8 @@ function codeTie(tie: PlacedMark<TrackedItem>["tie"], owner: string | null, pr: 
   if (tie === "linked") return `Linked from ${owner ?? "the ticket"}.`;
   if (tie === "named") return `Suggested: its ${pr ? "title or branch" : "name"} has ${owner ?? "the ticket's key"}, but the ticket doesn't link it.`;
   return owner
-    ? `Suggested: Demian reads it as ${owner}'s work from where the project talks about it, but the ticket doesn't link it.`
-    : "Suggested: Demian reads it as this work, which has no ticket yet. Creating it in Jira links it.";
+    ? `Suggested: Mochi reads it as ${owner}'s work from where the project talks about it, but the ticket doesn't link it.`
+    : "Suggested: Mochi reads it as this work, which has no ticket yet. Creating it in Jira links it.";
 }
 
 /** A pull request's number and title, or a branch's name. */
@@ -516,7 +516,7 @@ function ItemRows({ step, index, item, j, depth, ctx }: { step: PathStep; index:
             </Linked>
           ) : (
             !ctx.compact && (
-              <HoverTip text={`No ticket covers this work yet: a ${(item.type || "task").toLowerCase()} Demian proposes.`}>
+              <HoverTip text={`No ticket covers this work yet: a ${(item.type || "task").toLowerCase()} Mochi proposes.`}>
                 <span className="plan-key untracked">Proposed</span>
               </HoverTip>
             )
@@ -535,7 +535,7 @@ function ItemRows({ step, index, item, j, depth, ctx }: { step: PathStep; index:
             (item.realign ? (
               <Proposal
                 label="Epic in Jira"
-                tip={`In Jira, ${key} is an epic. Demian reads it as a single issue's worth of work${item.realign.reason ? `: ${item.realign.reason}` : ""}. ${inJira ? `Apply makes it a story in ${step.epic!.key}.` : `Create "${step.what}" in Jira first, then apply.`}`}
+                tip={`In Jira, ${key} is an epic. Mochi reads it as a single issue's worth of work${item.realign.reason ? `: ${item.realign.reason}` : ""}. ${inJira ? `Apply makes it a story in ${step.epic!.key}.` : `Create "${step.what}" in Jira first, then apply.`}`}
                 action={inJira && ctx.review ? "Apply in Jira" : undefined}
                 onAction={() => ctx.review?.(storyReview)}
               />
@@ -543,7 +543,7 @@ function ItemRows({ step, index, item, j, depth, ctx }: { step: PathStep; index:
               from !== undefined && (
                 <Proposal
                   label={from ? `From ${from}` : "Not in an epic"}
-                  tip={`In Jira, ${key} is ${from ? `in ${from}` : "in no epic"}. Demian puts it in ${inJira ? step.epic!.key : `"${step.what}"`}. ${inJira ? "Move puts it there in Jira." : "Creating that epic in Jira can move it there."}`}
+                  tip={`In Jira, ${key} is ${from ? `in ${from}` : "in no epic"}. Mochi puts it in ${inJira ? step.epic!.key : `"${step.what}"`}. ${inJira ? "Move puts it there in Jira." : "Creating that epic in Jira can move it there."}`}
                   action={inJira && ctx.review ? "Move" : undefined}
                   onAction={() => ctx.review?.(moveReview)}
                 />
@@ -593,7 +593,7 @@ function EpicRows({ step, index, depth, ctx }: { step: PathStep; index: number; 
           <EpicIcon proposed={proposed} />
           <CodeMarks marks={ctx.codeOf.step(index)} owner={step.epic?.key ?? null} />
           {stage ? null : proposed ? (
-            !ctx.compact && <Proposal label="Proposed" tip="Not in Jira yet: an epic Demian proposes for work no epic covers." action={ctx.review ? "Create in Jira" : undefined} onAction={() => ctx.review?.(review)} />
+            !ctx.compact && <Proposal label="Proposed" tip="Not in Jira yet: an epic Mochi proposes for work no epic covers." action={ctx.review ? "Create in Jira" : undefined} onAction={() => ctx.review?.(review)} />
           ) : (
             <Linked href={href} className="plan-key">
               {step.epic!.key}
@@ -654,12 +654,12 @@ function InitiativeRows({ group, ctx }: { group: PlanGroup & { initiative: PathI
           )}
           {!ctx.compact &&
             (proposed ? (
-              <Proposal label="Proposed" tip="Not in Jira yet: an initiative Demian proposes for epics that share a goal." action={ctx.review ? "Create in Jira" : undefined} onAction={() => ctx.review?.(review)} />
+              <Proposal label="Proposed" tip="Not in Jira yet: an initiative Mochi proposes for epics that share a goal." action={ctx.review ? "Create in Jira" : undefined} onAction={() => ctx.review?.(review)} />
             ) : (
               init.realign && (
                 <Proposal
                   label="Epic in Jira"
-                  tip={`In Jira, ${init.jira!.key} is an epic. Demian reads it as an initiative's worth of work${init.realign.reason ? `: ${init.realign.reason}` : ""}, split into the epics under it. Apply makes Jira match.`}
+                  tip={`In Jira, ${init.jira!.key} is an epic. Mochi reads it as an initiative's worth of work${init.realign.reason ? `: ${init.realign.reason}` : ""}, split into the epics under it. Apply makes Jira match.`}
                   action={ctx.review ? "Apply in Jira" : undefined}
                   onAction={() => ctx.review?.(review)}
                 />
@@ -725,7 +725,7 @@ export function useTrackedCode(projectId: string): TrackedItem[] {
  * epics' stories and tasks, each placed by the level of work it effectively is, with the guiding doc's
  * requirements under what delivers them. Who's on each, how it stands, when it's due, and a timeline
  * of when each epic runs (today and the ship date marked). Wherever the plan differs from Jira (an
- * epic or initiative Demian proposes, an epic it reads as an initiative or a story, a story it puts
+ * epic or initiative Mochi proposes, an epic it reads as an initiative or a story, a story it puts
  * in another epic) it's marked as proposed, and nothing changes in Jira until you review the change
  * and apply it.
  */
@@ -844,7 +844,7 @@ export function PlanView({ project, path, shipDate, full = false }: { project: P
   );
 }
 
-// ---- review cards: each change Demian proposes, to look over (and adjust) before it's made in Jira
+// ---- review cards: each change Mochi proposes, to look over (and adjust) before it's made in Jira
 
 /**
  * A change to review before it's made in Jira: what it does, its fields, and Apply. Nothing changes
@@ -967,7 +967,7 @@ function ReviewFor({
     const step = path.steps[review.index];
     if (!step) return null;
     const init = (path.initiatives ?? []).find((i) => i.id === step.initiative);
-    // Under its initiative when that's an Initiative in Jira (not an epic Demian reads as one).
+    // Under its initiative when that's an Initiative in Jira (not an epic Mochi reads as one).
     const parent = init?.jira && !init.realign ? init.jira.key : null;
     // The requirements it delivers: its stories' and tasks', and any left on the epic itself.
     const delivers = [...(step.items ?? []).flatMap((_, j) => requirements.item(review.index, j)), ...requirements.step(review.index)].map((r) => r.requirement.text);
@@ -1037,7 +1037,7 @@ function ReviewFor({
   );
 }
 
-/** Creating an epic Demian proposed: where, its name and description, and which of its tickets move into it. */
+/** Creating an epic Mochi proposed: where, its name and description, and which of its tickets move into it. */
 function EpicCard({
   step,
   keys,
@@ -1093,7 +1093,7 @@ function EpicCard({
 }
 
 /**
- * Putting an initiative in Jira: a proposed one, or a Jira epic Demian reads as an initiative's worth
+ * Putting an initiative in Jira: a proposed one, or a Jira epic Mochi reads as an initiative's worth
  * of work. Lists everything it does: the initiative, the epics created under it (and the tickets that
  * move into them), and the epics already in Jira that go under it.
  */
@@ -1127,7 +1127,7 @@ function InitiativeCard({
   const jiraEpics = children.filter((s) => s.epic).map((s) => s.epic!.key);
   const key = projectKey.trim().toUpperCase();
   const [moveTickets, setMoveTickets] = useState(true);
-  const title = existing ? `Put ${existing}'s epics in Jira` : init.realign ? "Apply Demian's change in Jira" : "Create the initiative in Jira";
+  const title = existing ? `Put ${existing}'s epics in Jira` : init.realign ? "Apply Mochi's change in Jira" : "Create the initiative in Jira";
   return (
     <ReviewCard
       title={title}
@@ -1147,7 +1147,7 @@ function InitiativeCard({
     >
       {init.realign && (
         <p className="small">
-          In Jira, {init.jira!.key} is an epic. Demian reads it as an initiative's worth of work{init.realign.reason ? `: ${init.realign.reason}` : "."} Applying creates an initiative and
+          In Jira, {init.jira!.key} is an epic. Mochi reads it as an initiative's worth of work{init.realign.reason ? `: ${init.realign.reason}` : "."} Applying creates an initiative and
           puts {init.jira!.key} under it, with the epics below for the rest of its work.
         </p>
       )}
@@ -1203,7 +1203,7 @@ function InitiativeCard({
 const STANDARD_TYPES = ["Story", "Task", "Bug", "Spike"];
 
 /**
- * Creating a story or task Demian proposed (for work in no ticket, or for a requirement no issue
+ * Creating a story or task Mochi proposed (for work in no ticket, or for a requirement no issue
  * delivers): where, its type, name and description, in its epic when that's in Jira.
  */
 function ItemCard({
@@ -1276,9 +1276,9 @@ function ItemCard({
 function StoryCard({ item, into, onApply, onClose }: { item: PathItem; into: string; onApply: (replace: boolean) => Promise<unknown>; onClose: () => void }) {
   const [replace, setReplace] = useState(false);
   return (
-    <ReviewCard title="Apply Demian's change in Jira" applyLabel="Apply" canApply onClose={onClose} onApply={() => onApply(replace).then(() => null)}>
+    <ReviewCard title="Apply Mochi's change in Jira" applyLabel="Apply" canApply onClose={onClose} onApply={() => onApply(replace).then(() => null)}>
       <p className="small">
-        In Jira, {item.key} ({item.title}) is an epic. Demian reads it as a single issue's worth of work{item.realign?.reason ? `: ${item.realign.reason}` : "."} Applying makes it a story
+        In Jira, {item.key} ({item.title}) is an epic. Mochi reads it as a single issue's worth of work{item.realign?.reason ? `: ${item.realign.reason}` : "."} Applying makes it a story
         in {into}.
       </p>
       <label className="plan-review-check small">

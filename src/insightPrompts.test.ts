@@ -15,7 +15,7 @@ describe("suggesting an insight's topic, area and opportunities", () => {
 describe("finding insights at a link", () => {
   const lists = { topics: ["Refunds"], areas: ["Checkout"], opportunities: [{ id: "b:1", title: "Easier Refunds", summary: "Refund in one click." }] };
 
-  it("gives a page Demian fetched as data, between markers", () => {
+  it("gives a page Mochi fetched as data, between markers", () => {
     const prompt = insightsFromLinkPrompt({ url: "https://example.com/t/1", page: "Refunds take weeks", ...lists });
 
     expect(prompt).toContain("<<<PAGE\nRefunds take weeks\nPAGE>>>");

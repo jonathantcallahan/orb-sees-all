@@ -2,7 +2,7 @@
  * The Insights area's user insights: what users said and what the numbers show, the evidence for the
  * Backlog's opportunities. Each is its words (a quote in its quote marks, or a number and what it
  * counts), with where it came from, and can support any number of opportunities (and an opportunity
- * have any number of insights). Kept in Demian's own database and nowhere else, as the backlog is.
+ * have any number of insights). Kept in Mochi's own database and nowhere else, as the backlog is.
  */
 
 import { matchesWords } from "./search";

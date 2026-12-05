@@ -31,37 +31,47 @@ describe("instructions from the user's own DM", () => {
       {
         latest_ts: ts(10),
         messages: [
-          msg(ts(100), "Book the venue #demian"),
+          msg(ts(100), "Book the venue #mochi"),
           msg(ts(90), "Draft: hey can you book the venue?"),
-          msg(taken, "Already added #Demian"),
-          msg(ts(900), "Too old #demian"),
-          msg((nowS + 3600).toFixed(6), "From the future #demian"),
-          msg(ts(80), "  #demian "),
+          msg(taken, "Already added #Mochi"),
+          msg(ts(900), "Too old #mochi"),
+          msg((nowS + 3600).toFixed(6), "From the future #mochi"),
+          msg(ts(80), "  #mochi "),
         ],
       },
       oldest,
       now,
     );
-    expect(messages.map((m) => m.text)).toEqual(["Book the venue #demian"]);
+    expect(messages.map((m) => m.text)).toEqual(["Book the venue #mochi"]);
   });
 
-  it("takes the tag as Slack links it once there's a #demian channel, and hands it on as typed", () => {
+  it("still takes #demian, from when Mochi was called Demian", () => {
+    const { messages } = takeFromPoll(
+      emptySelfDmState(),
+      { latest_ts: ts(10), messages: [msg(ts(100), "Book the venue #demian"), msg(ts(90), "<#C0DEMIAN42|demian> call Sam")] },
+      ts(600),
+      now,
+    );
+    expect(messages.map((m) => m.text)).toEqual(["Book the venue #demian", "#demian call Sam"]);
+  });
+
+  it("takes the tag as Slack links it once there's a #mochi channel, and hands it on as typed", () => {
     const forwarded = "\nForwarded message from Sam (https://example.slack.com/archives/C1/p1): Are there submission requirements for NuGet?";
     const { messages } = takeFromPoll(
       emptySelfDmState(),
       {
         latest_ts: ts(10),
         messages: [
-          msg(ts(100), `<#C0DEMIAN42|demian> look into this${forwarded}`),
-          msg(ts(90), "<#C0DEMIAN42|Demian> book the venue"),
+          msg(ts(100), `<#C0MOCHI42|mochi> look into this${forwarded}`),
+          msg(ts(90), "<#C0MOCHI42|Mochi> book the venue"),
           msg(ts(80), "<#C0123ABCD|general> book the venue"),
-          msg(ts(70), " <#C0DEMIAN42|demian> "),
+          msg(ts(70), " <#C0MOCHI42|mochi> "),
         ],
       },
       ts(600),
       now,
     );
-    expect(messages.map((m) => m.text)).toEqual([`#demian look into this${forwarded}`, "#demian book the venue"]);
+    expect(messages.map((m) => m.text)).toEqual([`#mochi look into this${forwarded}`, "#mochi book the venue"]);
   });
 
   it("moves the cursor to the newest message read, even when nothing was tagged", () => {
@@ -130,10 +140,11 @@ describe("instructions from the user's own DM", () => {
     const p = selfDmPrompt("U123", "1793000000.000100");
     expect(p).toContain('channel_id "U123"');
     expect(p).toContain('oldest "1793000000.000100"');
-    expect(p).toContain("ONLY if its own text contains the tag #demian");
-    expect(p).toContain("<#C0123ABCD|demian>: that is the same tag");
+    expect(p).toContain("ONLY if its own text contains the tag #mochi");
+    expect(p).toContain("the older #demian");
+    expect(p).toContain("<#C0123ABCD|mochi>: that is the same tag");
     expect(p).toContain("When it forwards another message, include that too");
-    // The read only reads: messages are answered separately, once Demian has acted on them.
+    // The read only reads: messages are answered separately, once Mochi has acted on them.
     expect(p).not.toContain("slack_add_reaction");
     expect(p).not.toContain("slack_send_message");
     expect(p).toContain("call it again with that cursor");
@@ -149,7 +160,7 @@ describe("instructions from the user's own DM", () => {
   });
 
   it("works out the changes with the planner's ids and the same changes as the chat, checking for a task already there", () => {
-    const p = selfDmActionsPrompt([msg("1793000000.000100", "Book the venue #demian")], "What my planner shows right now: …");
+    const p = selfDmActionsPrompt([msg("1793000000.000100", "Book the venue #mochi")], "What my planner shows right now: …");
     expect(p).toContain('"type": "add_task"');
     expect(p).toContain('"type": "add_task_context"');
     expect(p).toContain("What my planner shows right now");
@@ -158,7 +169,7 @@ describe("instructions from the user's own DM", () => {
   });
 
   it("leaves watching a topic out while Watched topics is off (the default), and has it once it's on", () => {
-    const ask = () => selfDmActionsPrompt([msg("1793000000.000100", "Watch for legal's sign-off by Friday #demian")], "What my planner shows right now: …");
+    const ask = () => selfDmActionsPrompt([msg("1793000000.000100", "Watch for legal's sign-off by Friday #mochi")], "What my planner shows right now: …");
     expect(ask()).not.toContain('"type": "watch_topic"');
     expect(ask()).not.toContain("is watch_topic");
     const stored = new Map<string, string>();

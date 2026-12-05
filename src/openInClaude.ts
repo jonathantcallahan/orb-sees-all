@@ -238,10 +238,10 @@ export function watchChatPrompt(t: {
 }
 
 /**
- * The changes Demian can make to itself, as the JSON a chat (or a #demian message) proposes; one list,
+ * The changes Mochi can make to itself, as the JSON a chat (or a #mochi message) proposes; one list,
  * so the global chat and the DM can't drift apart. See GlobalAction and globalActions.ts.
  */
-/** The changes the Demian chat can propose, one per line after the first (see globalActionDocs). */
+/** The changes the Mochi chat can propose, one per line after the first (see globalActionDocs). */
 const ACTION_DOC_LINES = [
   "A project is the planner's own record of a body of work: its purpose, people, path to ship, context and tasks. Its Slack channels and Jira epics are only sources it reads. Any of them can be linked to it, moved to another project, shared by several projects, or unlinked, its first or main channel included, and the project and its record stay. A project id is just an id (\"p:…\", or for older projects a channel id or \"jira:…\"), never a channel to read.",
   '- {"type": "create_project", "name": "Store assets", "channels": [{"channel_id": "C123", "name": "store-assets"}], "epics": ["ABC-123"], "reason": "why it\'s a project"}: a project the planner is missing. Find its Slack channels and its Jira epics first (either can be empty: a project can have only epics, only channels, or neither yet); the first channel is its main one, where reminders go.',
@@ -312,7 +312,7 @@ function refreshDoc(projects: boolean, updates: boolean, tasks: boolean): string
 }
 
 /**
- * The changes the Demian chat (and a #demian message) can propose: all of them, except watching a
+ * The changes the Mochi chat (and a #mochi message) can propose: all of them, except watching a
  * topic while Watched topics is off, anything about projects while Projects is off, and changes to
  * tasks while Tasks is off (see features).
  */
@@ -331,7 +331,7 @@ export function globalActionDocs(watched = watchedTopicsOn(), projects = project
 }
 
 /**
- * How the Demian chat changes existing tasks. In its opening prompt and, with the list of changes,
+ * How the Mochi chat changes existing tasks. In its opening prompt and, with the list of changes,
  * on every turn, so a chat that's been open a while knows the current ones.
  */
 export const GLOBAL_TASK_RULES = [
@@ -354,7 +354,7 @@ export function globalTaskRules(tasks = tasksOn()): string {
  * itself. Changes go to the planner as "[orb] action" blocks, which the user applies one by one.
  */
 /**
- * Which version of the changes the Demian chat can propose: a short hash of their docs, so a chat
+ * Which version of the changes the Mochi chat can propose: a short hash of their docs, so a chat
  * begun with an older list is given the current one (see runTaskSession).
  */
 export function actionDocsVersion(): string {
@@ -365,14 +365,14 @@ export function actionDocsVersion(): string {
 }
 
 /**
- * Whether a Demian chat began with an older list of the changes it can propose (or before the
+ * Whether a Mochi chat began with an older list of the changes it can propose (or before the
  * planner noted which list it began with), so each of its turns needs the current one.
  */
 export function hasOldActionDocs(link: { openedDocs?: string } | undefined): boolean {
   return link?.openedDocs !== actionDocsVersion();
 }
 
-/** The changes the Demian chat can propose, given to a chat that began with an older list. */
+/** The changes the Mochi chat can propose, given to a chat that began with an older list. */
 export function updatedActionDocs(): string {
   return [
     "The changes you can propose have changed since this chat began. This list replaces the one in the chat's first message: go by it alone. Don't rely on what the old list said a change can or can't do, or on anything said earlier in this chat about what the planner can't do; check it against this list again.",
@@ -385,7 +385,7 @@ export function globalChatPrompt(key: string, firstMessage: string): string {
   return [
     sessionMarker(key),
     "",
-    "You're the assistant inside my day planner, Demian. It reads my Slack, email, calendar and Jira, and shows my projects, tasks, inbox and a daily briefing. I'm talking to you about the planner itself: something it has wrong or is missing, or something I want it to do.",
+    "You're the assistant inside my day planner, Mochi. It reads my Slack, email, calendar and Jira, and shows my projects, tasks, inbox and a daily briefing. I'm talking to you about the planner itself: something it has wrong or is missing, or something I want it to do.",
     "Each turn, my planner tells you what it currently shows (my projects with their ids and channels, today's briefing, my tasks, and what you already know about me). Use those ids.",
     "Read Slack, email, the calendar, Jira and Drive when you need to check something or find what I mean (a channel for a project, who's involved), but keep it brief.",
     "You can't change the planner yourself. Propose each change as its own block, which the planner shows me as a card to apply or turn down:",
@@ -401,14 +401,14 @@ export function globalChatPrompt(key: string, firstMessage: string): string {
 }
 
 /**
- * The opening prompt of a project's chat (see projectChat.ts): the Demian chat, centered on one
+ * The opening prompt of a project's chat (see projectChat.ts): the Mochi chat, centered on one
  * project, which its record (told each turn) lets it answer about and change.
  */
 export function projectChatPrompt(key: string, project: { name: string; id: string }, firstMessage: string): string {
   return [
     sessionMarker(key),
     "",
-    `You're the assistant inside my day planner, Demian. I'm talking to you about one of my projects, ${project.name} [id ${project.id}]: what it's for, where it stands, its people, its plan of work, and the work itself.`,
+    `You're the assistant inside my day planner, Mochi. I'm talking to you about one of my projects, ${project.name} [id ${project.id}]: what it's for, where it stands, its people, its plan of work, and the work itself.`,
     "Each turn, my planner tells you the project's record as it shows it now (its purpose, status, people, plan of work with the requirements and pull requests under what they're for, milestones, decisions and links), along with everything else it shows. Answer from that first. Read Slack, email, the calendar, Jira, Drive and the project's code when you need more, but keep it brief.",
     "You can't change the planner yourself. Propose each change as its own block, which the planner shows me as a card to apply or turn down:",
     "[orb] action",
@@ -425,7 +425,7 @@ export function projectChatPrompt(key: string, project: { name: string; id: stri
 
 /**
  * The opening of a chat from the Epics area, about an epic or about a person's work in the sprint: a
- * Demian chat that proposes the same changes, told each turn what the Epics area shows of its subject.
+ * Mochi chat that proposes the same changes, told each turn what the Epics area shows of its subject.
  */
 export function sprintChatPrompt(key: string, about: SprintChatAbout, firstMessage: string): string {
   const subject =
@@ -439,7 +439,7 @@ export function sprintChatPrompt(key: string, about: SprintChatAbout, firstMessa
   return [
     sessionMarker(key),
     "",
-    `You're the assistant inside my day planner, Demian. I'm talking to you about ${subject}.`,
+    `You're the assistant inside my day planner, Mochi. I'm talking to you about ${subject}.`,
     "Each turn, my planner tells you what its Epics area shows about this (the sprints' issues, their status and who has them, and each epic's status, due date and counts), along with everything else it shows. Answer from that first. Read Jira (the issues themselves, their comments and links), Slack, email, the calendar and Drive when you need more, but keep it brief.",
     "You can't change the planner yourself. Propose each change as its own block, which the planner shows me as a card to apply or turn down:",
     "[orb] action",

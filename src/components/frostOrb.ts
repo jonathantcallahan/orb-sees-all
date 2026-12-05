@@ -18,7 +18,7 @@
  *   the farther they leap; the highs make the upper ones twinkle. Without music they breathe, drift and now and then hop a
  *   little.
  *
- * What it hears comes from orbMusic (Demian's listener); MusicResponse turns it into motion.
+ * What it hears comes from orbMusic (Mochi's listener); MusicResponse turns it into motion.
  */
 import * as THREE from "three";
 import { NOISE } from "./orbNoise";
