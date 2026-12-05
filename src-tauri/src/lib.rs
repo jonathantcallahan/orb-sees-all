@@ -1140,7 +1140,7 @@ fn set_round_icon() {
         // Safety: a valid image, set on the main thread.
         unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
     }
-    // The app around the running program (Mochi.app/Contents/MacOS/Mochi). In development the
+    // The app around the running program (Mochi.app/Contents/MacOS/day-planner). In development the
     // program isn't in one.
     let Some(app) = std::env::current_exe().ok().and_then(|exe| exe.ancestors().nth(3).map(Path::to_path_buf)) else { return };
     if !app.extension().is_some_and(|ext| ext == "app") {
