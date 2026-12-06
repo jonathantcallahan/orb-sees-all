@@ -10,9 +10,9 @@ export interface DriftPath {
 }
 
 /** How far a letter goes from its place: px across, px up and down, and degrees of tilt. */
-export const DRIFT_X = 2.2;
-export const DRIFT_Y = 2.6;
-export const DRIFT_TILT = 8;
+export const DRIFT_X = 1.1;
+export const DRIFT_Y = 1.3;
+export const DRIFT_TILT = 4;
 
 /** A small seeded random number generator (mulberry32), so a text's paths don't change. */
 function random(seed: number) {

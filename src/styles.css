@@ -3319,7 +3319,7 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
    little wider so its letters have room to drift while it plays (see DriftingText). Pointing at it
    opens its controls above, as Refresh's menu opens. */
 .ambient-anchor { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
-.ambient-badge { padding: 2px 13px; }
+.ambient-badge { padding: 2px 11px; }
 .ambient-badge.playing { color: var(--text); }
 .drifting-text { display: inline-flex; white-space: pre; }
 .drift-letter { display: inline-block; will-change: transform; }
