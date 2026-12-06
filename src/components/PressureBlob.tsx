@@ -18,6 +18,7 @@ import { buildPrismOrb } from "./prismOrb";
 import { buildKittenOrb } from "./kittenOrb";
 import { buildEarthOrb } from "./earthOrb";
 import { buildClockOrb } from "./clockOrb";
+import { buildWarpOrb } from "./warpOrb";
 import { listenToMusic, MusicResponse } from "../orbMusic";
 
 /** Rotation speed in radians per second at stress 0 and 1. */
@@ -26,8 +27,8 @@ const SPIN = { calm: 0.05, stressed: 1.1 };
 /** How far the orb turns toward the cursor, in radians (about 35 degrees). */
 const FACE_ANGLE = 0.6;
 
-/** The orb looks a user can pick in Settings: Mochi (crystal), Roth (glass), Ophelia (porcelain), Oren (film), Penelope (resin), Edith (opal), Ephedra (aura), Artemis (frost, the listening orb), Moss (prism), Kitten (a gem with a star in it), Gaia (earth) and Chronos (clock, the PS2's crystal clock). */
-export type OrbLook = "crystal" | "glass" | "porcelain" | "film" | "resin" | "opal" | "aura" | "frost" | "prism" | "kitten" | "earth" | "clock";
+/** The orb looks a user can pick in Settings: Mochi (crystal), Roth (glass), Ophelia (porcelain), Oren (film), Penelope (resin), Edith (opal), Ephedra (aura), Artemis (frost, the listening orb), Moss (prism), Kitten (a gem with a star in it), Gaia (earth), Nyx (warp, hyperspace in a dark glass ball) and Chronos (clock, the PS2's crystal clock). */
+export type OrbLook = "crystal" | "glass" | "porcelain" | "film" | "resin" | "opal" | "aura" | "frost" | "prism" | "kitten" | "earth" | "warp" | "clock";
 
 /** Mote colors for each look while Orb works: bright on a dark page, deeper on a light one. */
 /** How far above its surroundings a point must stand to count as a wave tip, per look (their waves differ in depth). */
@@ -45,7 +46,8 @@ const TIP: Record<OrbLook, [number, number]> = {
   kitten: [0.002, 0.02],
   // Gaia's motes rise off her clouds instead (see earthOrb), so this goes unused.
   earth: [0.006, 0.03],
-  // Chronos's rise off patches round his clock (see clockOrb), so this goes unused too.
+  // Nyx's and Chronos's rise off patches round them (see warpOrb and clockOrb), so these go unused too.
+  warp: [0.006, 0.03],
   clock: [0.006, 0.03],
 };
 
@@ -65,6 +67,8 @@ const MOTE_COLORS: Record<OrbLook, { dark: [number, number, number]; light: [num
   kitten: { dark: [0.9, 0.75, 1.0], light: [0.3, 0.18, 0.62] },
   // Gaia's are vapor off her clouds: white with a touch of sky, or a deep ocean blue on a light page.
   earth: { dark: [0.88, 0.94, 1.0], light: [0.07, 0.2, 0.5] },
+  // Nyx's are the lilac of her clouds, or a deep violet on a light page.
+  warp: { dark: [0.82, 0.76, 1.0], light: [0.26, 0.12, 0.48] },
   // Chronos's are sparks like his orbs: blue-white, or a deep indigo on a light page.
   clock: { dark: [0.7, 0.85, 1.0], light: [0.16, 0.14, 0.5] },
 };
@@ -111,7 +115,7 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
       uWorking: { value: 0 },
     };
     const orb =
-      look === "clock" ? buildClockOrb(uniforms) : look === "earth" ? buildEarthOrb(uniforms, renderer) : look === "kitten" ? buildKittenOrb(uniforms) : look === "prism" ? buildPrismOrb(uniforms) : look === "frost" ? buildFrostOrb(uniforms, renderer) : look === "aura" ? buildAuraOrb(uniforms) : look === "opal" ? buildOpalOrb(uniforms, renderer) : look === "resin" ? buildResinOrb(uniforms) : look === "film" ? buildOrenOrb(uniforms, renderer) : look === "porcelain" ? buildPorcelainOrb(uniforms, renderer) : look === "glass" ? buildGlassOrb(uniforms, renderer) : buildGlassOrb(uniforms, renderer, "clear");
+      look === "clock" ? buildClockOrb(uniforms) : look === "warp" ? buildWarpOrb(uniforms) : look === "earth" ? buildEarthOrb(uniforms, renderer) : look === "kitten" ? buildKittenOrb(uniforms) : look === "prism" ? buildPrismOrb(uniforms) : look === "frost" ? buildFrostOrb(uniforms, renderer) : look === "aura" ? buildAuraOrb(uniforms) : look === "opal" ? buildOpalOrb(uniforms, renderer) : look === "resin" ? buildResinOrb(uniforms) : look === "film" ? buildOrenOrb(uniforms, renderer) : look === "porcelain" ? buildPorcelainOrb(uniforms, renderer) : look === "glass" ? buildGlassOrb(uniforms, renderer) : buildGlassOrb(uniforms, renderer, "clear");
     if ("environment" in orb) scene.environment = orb.environment as THREE.Texture;
     const blob = orb.group;
     // Motes off the wave tips while Orb works; they ride along as the orb turns.
@@ -213,10 +217,11 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
     // Mochi turns at half the molten pace, so he drifts rather than spins; Oren, a bubble, at a quarter.
     // Kitten, a gem, turns at a little over half the molten pace: about once every six minutes when calm.
     // Gaia turns at about a fifth of that pace, about once every 28 minutes when calm.
+    // Nyx's ball is smooth, so her turn barely shows; she turns at Gaia's pace.
     // Chronos has no ball to turn (only his motes do); his clock keeps the time's own motion.
     const spinScale =
-      look === "kitten" ? 0.35 : look === "earth" || look === "clock" ? 0.075 : look === "resin" ? 0.2 : look === "opal" ? 0.06 : look === "frost" ? 0.1 : look === "prism" ? 0.12 : look === "film" ? 0.15 : look === "crystal" ? 0.3 : 0.6;
-    const upright = look === "opal" || look === "prism" || look === "kitten" || look === "earth" || look === "clock";
+      look === "kitten" ? 0.35 : look === "earth" || look === "warp" || look === "clock" ? 0.075 : look === "resin" ? 0.2 : look === "opal" ? 0.06 : look === "frost" ? 0.1 : look === "prism" ? 0.12 : look === "film" ? 0.15 : look === "crystal" ? 0.3 : 0.6;
+    const upright = look === "opal" || look === "prism" || look === "kitten" || look === "earth" || look === "warp" || look === "clock";
     // Upright looks turn about their long axis first, so their spin stays in rotation.y however they
     // tip, and standing back up is taking rotation.x and .z back to 0.
     if (upright) blob.rotation.order = "YXZ";
@@ -224,14 +229,36 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
     const pointsTip = look === "kitten";
     const pointed = new THREE.Quaternion();
 
+    // A look whose backdrop fills the calendar column (Chronos's fog) draws over the whole column,
+    // behind the calendar, the camera still framing the orb's box.
+    const column = "fillsColumn" in orb && orb.fillsColumn === true ? el.closest<HTMLElement>(".today-column") : null;
+    const canvas = renderer.domElement;
     const resize = () => {
-      const { width, height } = el.getBoundingClientRect();
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
+      const box = el.getBoundingClientRect();
+      camera.aspect = box.width / box.height;
+      if (column) {
+        const col = column.getBoundingClientRect();
+        // Up to the rule beside the calendar, where there is one: the last 16px of its right padding
+        // are the gap before it.
+        const right = Math.min(col.right, col.right - parseFloat(getComputedStyle(column).paddingRight) + 16);
+        const x = col.left - box.left;
+        const y = col.top - box.top;
+        const width = right - col.left;
+        el.style.position = "relative";
+        Object.assign(canvas.style, { position: "absolute", left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${col.height}px`, zIndex: "-1", pointerEvents: "none" });
+        renderer.setSize(width, col.height, false);
+        camera.setViewOffset(box.width, box.height, x, y, width, col.height);
+      } else {
+        el.style.position = "";
+        canvas.style.cssText = "";
+        renderer.setSize(box.width, box.height, false);
+        camera.clearViewOffset();
+      }
       camera.updateProjectionMatrix();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(el);
+    if (column) observer.observe(column);
     resize();
 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.2 : 1;
@@ -320,6 +347,7 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
       particles.dispose();
       renderer.dispose();
       el.removeChild(renderer.domElement);
+      el.style.position = "";
     };
   }, [look]);
 
@@ -402,6 +430,13 @@ function glowColors(look: OrbLook, level: number): string[] {
       [[40, 110, 235], [255, 150, 60]],
       [[120, 190, 255], [235, 90, 90]],
       [[80, 190, 120], [150, 90, 200]],
+    ],
+    // Nyx: her tunnel's indigo, violet and lilac when calm, warming to magenta, rose and orchid
+    // under stress, as her clouds do.
+    warp: [
+      [[60, 50, 200], [200, 55, 175]],
+      [[140, 70, 225], [240, 85, 140]],
+      [[175, 150, 255], [215, 120, 235]],
     ],
     // Chronos: the clock's indigo, the tunnel's violet and the orbs' blue-white when calm, warming
     // to magenta, rose and lilac under stress, as his tunnel does.

@@ -4,13 +4,13 @@ import type { OrbLook } from "./components/PressureBlob";
 const KEY = "orb-look";
 
 /** What each look is called in the app. */
-export const ORB_LOOK_NAMES: Record<OrbLook, string> = { crystal: "Mochi", glass: "Roth", porcelain: "Ophelia", film: "Oren", resin: "Penelope", opal: "Edith", aura: "Ephedra", frost: "Artemis", prism: "Moss", kitten: "Kitten", earth: "Gaia", clock: "Chronos" };
+export const ORB_LOOK_NAMES: Record<OrbLook, string> = { crystal: "Mochi", glass: "Roth", porcelain: "Ophelia", film: "Oren", resin: "Penelope", opal: "Edith", aura: "Ephedra", frost: "Artemis", prism: "Moss", kitten: "Kitten", earth: "Gaia", warp: "Nyx", clock: "Chronos" };
 
 /**
  * The looks offered in Settings, in order. Roth (glass) and Ophelia (porcelain) are set aside for
  * now: still built, just not offered.
  */
-export const ORB_LOOKS: OrbLook[] = ["crystal", "film", "resin", "opal", "aura", "prism", "frost", "kitten", "earth", "clock"];
+export const ORB_LOOKS: OrbLook[] = ["crystal", "film", "resin", "opal", "aura", "prism", "frost", "kitten", "earth", "warp", "clock"];
 
 /** The orb until you pick another in Settings: Moss, as on the app icon. (Onboarding always shows Mochi.) */
 export const DEFAULT_ORB_LOOK: OrbLook = "prism";

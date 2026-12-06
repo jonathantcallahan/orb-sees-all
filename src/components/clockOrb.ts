@@ -1,11 +1,11 @@
 /**
  * Chronos: the PlayStation 2's crystal clock (see crystalClock for how it tells the time), drawn on
- * its own in the orb's place, with no glass around it. The tunnel it falls down fills the box behind
- * it and thins into the page toward the box's edge.
+ * its own in the orb's place, with no glass around it, in the soft purple fog it hangs in on the PS2.
+ * The fog fills the calendar column (see PressureBlob), a pale lavender mist on a light page.
  *
  * The clock is drawn in passes, each a post-process on the one before, the way the PS2 drew it:
- * - The tunnel: purple clouds streaming out of a dark vanishing point, drawn at half size (it's
- *   soft anyway). Faster, and warmer, under stress.
+ * - The fog: dark plum at the middle, a dusky violet haze toward the edges, big soft clouds rolling
+ *   slowly through it. Drawn at half size (it's soft anyway). It rolls faster, and warmer, under stress.
  * - The orbs and their trails over it: bright blue-white cores in soft halos, each trail the orb's
  *   last 1.5 seconds, tapering as it fades (the patent's after-images).
  * - The rods, in front: glass that shows what's behind it bent by each facet and tinted blue, with
@@ -16,12 +16,13 @@
  * - Bloom: the brightest light (the orbs, the hour's light, glints) blurred at three sizes and
  *   added back, so it glows as the PS2's did.
  * - The finish: the light rolled off filmically and laid on the page. Every pass keeps how much it
- *   covers in its alpha, so the page shows where the tunnel thins out and the glow carries past it.
+ *   covers in its alpha, so the page shows where the fog thins out and the glow carries past it.
  *
  * The shared effects move the clock itself: an update's hit squashes it, and a finished task sends a
  * pulse of light out along every rod. It leans toward the cursor; its own motion is the time's alone.
  */
 import * as THREE from "three";
+import { isDark, type Theme } from "../theme";
 import { NOISE } from "./orbNoise";
 import type { OrbUniforms } from "./orbEffects";
 import { clockDirection, faceTurn, GAP, hourFill, hourRod, localSeconds, orbPosition, ORBS, ROD_LENGTH, RODS, rodTurn } from "../crystalClock";
@@ -36,11 +37,12 @@ const TRAIL_POINTS = 40;
 const TRAIL_SECONDS = 1.5;
 const TRAIL_WIDTH = 0.05;
 const HEAD_SIZE = 0.075;
-/** Light past this (in linear HDR) glows. */
+/** Light past this (in linear HDR) glows; on a light page, past the pale fog. */
 const BLOOM_THRESHOLD = 0.75;
+const BLOOM_THRESHOLD_LIGHT = 1.3;
 const BLOOM_LEVELS = 3;
 
-/** Render layers: the tunnel and the orbs under the rods, then the rods and the orbs in front. */
+/** Render layers: the fog and the orbs under the rods, then the rods and the orbs in front. */
 const BACK = 1;
 const FRONT = 2;
 
@@ -52,49 +54,56 @@ void main() {
 }
 `;
 
-const TUNNEL = /* glsl */ `
-uniform float uTunnel;
+const FOG = /* glsl */ `
+uniform float uDrift;
 uniform float uStress;
 uniform vec2 uResolution;
+// The clock's middle and the orb's box, in the canvas's pixels; uFill 1 when the canvas fills the
+// calendar column, not the box alone.
+uniform vec2 uCenter;
+uniform vec2 uBox;
+uniform float uFill;
+// 1 on a light page, where the fog is a pale lavender mist instead, so dark text reads on it.
+uniform float uLight;
 varying vec2 vUv;
 ${NOISE}
-float fbm(vec3 p) {
+float fogFbm(vec3 p) {
   float v = 0.0;
   float a = 0.5;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     v += a * snoise(p);
-    p = p * 2.03 + vec3(1.7, 9.2, 3.1);
-    a *= 0.5;
+    p = p * 1.9 + vec3(1.7, 9.2, 3.1);
+    a *= 0.45;
   }
   return v;
 }
 void main() {
-  // Centered, the rods' tips about 1 out.
-  vec2 p = (vUv - 0.5) * vec2(uResolution.x / uResolution.y, 1.0) / 0.33;
+  // Centered on the clock, the rods' tips about 1 out.
+  vec2 px = vUv * uResolution;
+  vec2 p = (px - uCenter) / uBox.y / 0.33;
   float r = length(p);
-  float a = atan(p.y, p.x);
-  // Down a tube: depth falls off with the distance from its far end, and moving along it carries
-  // the clouds out from the middle. Round the tube by cos and sin, so there's no seam.
-  float depth = 0.65 / max(r, 0.03);
-  float z = depth - uTunnel;
-  float swirl = a + depth * 0.16;
-  vec3 q = vec3(cos(swirl) * 1.5, sin(swirl) * 1.5, z * 0.85);
-  float n = fbm(q + vec3(0.0, 0.0, fbm(q * 1.3 + 4.0) * 0.9));
-  float wisps = smoothstep(-0.2, 0.75, n);
-  float hue = smoothstep(-0.35, 0.45, fbm(q * 0.45 + 11.0));
-  vec3 deep = vec3(0.004, 0.003, 0.016);
-  vec3 blue = vec3(0.025, 0.045, 0.15);
-  vec3 violet = vec3(0.095, 0.035, 0.17);
-  vec3 col = mix(deep, mix(blue, violet, hue), wisps);
-  // The far end dark, a small hole well inside the rods, the walls brighter as they pass close.
-  col *= mix(0.2, 1.0, smoothstep(0.015, 0.16, r)) * mix(1.0, 1.45, smoothstep(0.2, 0.8, r));
-  col = mix(col, col * vec3(1.9, 0.6, 0.95), uStress * 0.75);
-  // Solid behind the middle of the clock; past that only the wisps stream on, thinning into the page
-  // by the box's edge (a circle that fits its shorter side), so it reads as smoke, not a disc.
-  vec2 box = (vUv - 0.5) * 2.0 * uResolution / min(uResolution.x, uResolution.y);
-  float l = length(box);
-  float core = 1.0 - smoothstep(0.22, 0.34, l - 0.12 * n);
-  float cover = mix(wisps, 1.0, core) * (1.0 - smoothstep(0.55, 1.0, l));
+  // Big soft clouds that roll slowly, and a cooler cast drifting through them: no shapes to pick out.
+  float cloud = fogFbm(vec3(p * 0.85, uDrift * 0.35));
+  float cool = smoothstep(0.0, 0.5, fogFbm(vec3(p * 0.5 + 7.0, uDrift * 0.2)));
+  // Dark plum at the middle, lightening through the rods to a dusky violet haze past their tips.
+  vec3 middle = mix(vec3(0.016, 0.009, 0.026), vec3(0.055, 0.037, 0.1), uLight);
+  vec3 haze = mix(vec3(0.095, 0.058, 0.165), vec3(0.66, 0.57, 0.92), uLight);
+  vec3 col = mix(middle, haze, smoothstep(0.15, 2.2, r));
+  col *= 1.0 + mix(0.45, 0.18, uLight) * cloud;
+  col = mix(col, col * vec3(0.8, 0.9, 1.2), cool * 0.5);
+  col = mix(col, col * vec3(1.6, 0.7, 0.95), uStress * 0.7);
+  float cover;
+  if (uFill > 0.5) {
+    // Filling the column: further from the page's text color down behind the calendar, so it stays
+    // easy to read, and thinning only at the column's edges, unevenly, as fog does.
+    col *= mix(1.0, mix(0.6, 1.1, uLight), smoothstep(2.4, 5.0, r));
+    vec2 edges = min(px, uResolution - px);
+    cover = smoothstep(0.0, uBox.y * 0.12, min(edges.x, edges.y) * (1.0 + 0.4 * cloud));
+  } else {
+    // In the box: thinning into the page by its edge (a circle that fits its shorter side).
+    vec2 box = (px - uCenter) * 2.0 / min(uBox.x, uBox.y);
+    cover = 1.0 - smoothstep(0.6, 1.0, length(box) - 0.08 * cloud);
+  }
   gl_FragColor = vec4(col * cover, cover);
 }
 `;
@@ -195,7 +204,7 @@ void main() {
   vec2 bend = N.xy * 0.016 * (0.45 + fres);
   vec3 behind = vec3(texture2D(tBack, uv - bend * 1.08).r, texture2D(tBack, uv - bend).g, texture2D(tBack, uv - bend * 0.92).b);
   vec3 col = behind * vec3(0.5, 0.72, 1.15) + vec3(0.012, 0.025, 0.07);
-  // A cool sky above and the tunnel's violet below, in the reflection, strongest at grazing angles.
+  // A cool sky above and the fog's violet below, in the reflection, strongest at grazing angles.
   vec3 R = reflect(-V, N);
   vec3 sky = mix(vec3(0.09, 0.04, 0.2), vec3(0.32, 0.5, 1.0), smoothstep(-0.3, 0.8, R.y));
   col += sky * (0.06 + 0.85 * fres);
@@ -359,15 +368,15 @@ export function buildClockOrb(uniforms: OrbUniforms) {
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const resolution = new THREE.Vector2(1, 1);
 
-  // ---- the passes' buffers: the tunnel, what's behind the rods, the clock, its glow, the finish
+  // ---- the passes' buffers: the fog, what's behind the rods, the clock, its glow, the finish
   const hdr = { type: THREE.HalfFloatType, depthBuffer: false } as const;
-  const tunnelTarget = new THREE.WebGLRenderTarget(1, 1, hdr);
+  const fogTarget = new THREE.WebGLRenderTarget(1, 1, hdr);
   const backTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   const sceneTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true });
   const bloomA = Array.from({ length: BLOOM_LEVELS }, () => new THREE.WebGLRenderTarget(1, 1, hdr));
   const bloomB = Array.from({ length: BLOOM_LEVELS }, () => new THREE.WebGLRenderTarget(1, 1, hdr));
   const clockTarget = new THREE.WebGLRenderTarget(1, 1, hdr);
-  const targets = [tunnelTarget, backTarget, sceneTarget, ...bloomA, ...bloomB, clockTarget];
+  const targets = [fogTarget, backTarget, sceneTarget, ...bloomA, ...bloomB, clockTarget];
 
   // ---- full-screen passes
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
@@ -377,8 +386,16 @@ export function buildClockOrb(uniforms: OrbUniforms) {
   const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const pass = (fragmentShader: string, passUniforms: Record<string, THREE.IUniform>) =>
     new THREE.ShaderMaterial({ vertexShader: QUAD_VERTEX, fragmentShader, uniforms: passUniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-  const tunnel = { uTunnel: { value: Math.random() * 50 }, uStress: uniforms.uStress, uResolution: { value: resolution } };
-  const tunnelPass = pass(TUNNEL, tunnel);
+  const fog = {
+    uDrift: { value: Math.random() * 50 },
+    uStress: uniforms.uStress,
+    uResolution: { value: resolution },
+    uCenter: { value: new THREE.Vector2() },
+    uBox: { value: new THREE.Vector2(1, 1) },
+    uFill: { value: 0 },
+    uLight: { value: 0 },
+  };
+  const fogPass = pass(FOG, fog);
   const copyPass = pass(COPY, { tSrc: { value: null } });
   const brightPass = pass(BRIGHT, { tSrc: { value: sceneTarget.texture }, uThreshold: { value: BLOOM_THRESHOLD } });
   const blurPass = pass(BLUR, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
@@ -390,7 +407,7 @@ export function buildClockOrb(uniforms: OrbUniforms) {
     uBloom: { value: 1 },
   });
   const finishPass = pass(FINISH, { tClock: { value: clockTarget.texture } });
-  const passes = [tunnelPass, copyPass, brightPass, blurPass, compositePass, finishPass];
+  const passes = [fogPass, copyPass, brightPass, blurPass, compositePass, finishPass];
   const draw = (r: THREE.WebGLRenderer, material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) => {
     quad.material = material;
     r.setRenderTarget(to);
@@ -408,7 +425,7 @@ export function buildClockOrb(uniforms: OrbUniforms) {
   clock.matrixAutoUpdate = false;
   tilt.add(clock);
 
-  // The tunnel under everything, then (in front) what's behind the rods, laid down first.
+  // The fog under everything, then (in front) what's behind the rods, laid down first.
   const backdrop = (texture: THREE.Texture, layer: number) => {
     const m = new THREE.Mesh(quad.geometry, new THREE.ShaderMaterial({ vertexShader: QUAD_VERTEX, fragmentShader: COPY, uniforms: { tSrc: { value: texture } }, depthTest: false, depthWrite: false }));
     m.frustumCulled = false;
@@ -417,7 +434,7 @@ export function buildClockOrb(uniforms: OrbUniforms) {
     clockScene.add(m);
     return m;
   };
-  const tunnelBackdrop = backdrop(tunnelTarget.texture, BACK);
+  const fogBackdrop = backdrop(fogTarget.texture, BACK);
   const backBackdrop = backdrop(backTarget.texture, FRONT);
 
   // The rods: one instanced mesh, each rod placed by the face's turn and its own.
@@ -535,6 +552,30 @@ export function buildClockOrb(uniforms: OrbUniforms) {
       rodUniforms.uOrbs.value[o].copy(point.set(...orbPosition(seconds, o)).applyMatrix4(clock.matrixWorld).applyMatrix4(clockCamera.matrixWorldInverse));
   };
 
+  /** The page's theme, checked every so often: on a light page the fog is pale, and too light to glow. */
+  let frames = 0;
+  const readPage = () => {
+    if (frames++ % 30 !== 0) return;
+    const light = isDark((document.documentElement.dataset.theme as Theme) ?? "system") ? 0 : 1;
+    fog.uLight.value = light;
+    brightPass.uniforms.uThreshold.value = light ? BLOOM_THRESHOLD_LIGHT : BLOOM_THRESHOLD;
+  };
+
+  /** Where the clock and the orb's box are on the canvas, which may fill the calendar column (the camera's view offset says where the box is in it). */
+  const placeFog = (camera: THREE.PerspectiveCamera) => {
+    const view = camera.view;
+    if (view?.enabled) {
+      const ratio = resolution.x / view.width;
+      fog.uBox.value.set(view.fullWidth * ratio, view.fullHeight * ratio);
+      fog.uCenter.value.set((view.fullWidth / 2 - view.offsetX) * ratio, resolution.y - (view.fullHeight / 2 - view.offsetY) * ratio);
+      fog.uFill.value = 1;
+    } else {
+      fog.uBox.value.copy(resolution);
+      fog.uCenter.value.copy(resolution).multiplyScalar(0.5);
+      fog.uFill.value = 0;
+    }
+  };
+
   /** An update's hit squashes the clock along the hit, as it squashes the other looks' surfaces (see orbEffects' squash). */
   const squash = () => {
     const s = uniforms.uSquash.value;
@@ -554,7 +595,7 @@ export function buildClockOrb(uniforms: OrbUniforms) {
     if (size.x === resolution.x && size.y === resolution.y) return;
     resolution.copy(size);
     for (const t of [backTarget, sceneTarget, clockTarget]) t.setSize(size.x, size.y);
-    tunnelTarget.setSize(Math.max(1, size.x >> 1), Math.max(1, size.y >> 1));
+    fogTarget.setSize(Math.max(1, size.x >> 1), Math.max(1, size.y >> 1));
     bloomA.forEach((t, i) => t.setSize(Math.max(1, size.x >> (i + 1)), Math.max(1, size.y >> (i + 1))));
     bloomB.forEach((t, i) => t.setSize(Math.max(1, size.x >> (i + 1)), Math.max(1, size.y >> (i + 1))));
   };
@@ -565,9 +606,11 @@ export function buildClockOrb(uniforms: OrbUniforms) {
     // The clock has no wave tips: its motes rise off drifting patches round it instead.
     moteWhere: true,
     moteGap: [0.03, 0.2] as [number, number],
+    // Its fog fills the calendar column (see PressureBlob).
+    fillsColumn: true,
     update: (dt: number) => {
-      // The fall down the tunnel: stepped, so a change in stress changes its speed, not where it is.
-      tunnel.uTunnel.value += dt * (0.2 + 0.55 * uniforms.uStress.value) * (still ? 0.2 : 1);
+      // The fog's roll: stepped, so a change in stress changes its speed, not where it is.
+      fog.uDrift.value += dt * (0.2 + 0.55 * uniforms.uStress.value) * (still ? 0.2 : 1);
     },
     prerender: (r: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) => {
       resize(r);
@@ -575,6 +618,8 @@ export function buildClockOrb(uniforms: OrbUniforms) {
       // The clock leans toward the cursor with the facing group, and is seen as the orbs are.
       tilt.quaternion.copy(group.parent?.quaternion ?? tilt.quaternion);
       squash();
+      placeFog(camera as THREE.PerspectiveCamera);
+      readPage();
       clockCamera.copy(camera as THREE.PerspectiveCamera);
       clockCamera.updateProjectionMatrix();
       clockScene.updateMatrixWorld();
@@ -583,8 +628,8 @@ export function buildClockOrb(uniforms: OrbUniforms) {
       lightRods(seconds);
 
       const before = r.getRenderTarget();
-      draw(r, tunnelPass, tunnelTarget);
-      // Behind the rods: the tunnel and the orbs.
+      draw(r, fogPass, fogTarget);
+      // Behind the rods: the fog and the orbs.
       clockCamera.layers.set(BACK);
       r.setRenderTarget(backTarget);
       r.render(clockScene, clockCamera);
@@ -622,7 +667,7 @@ export function buildClockOrb(uniforms: OrbUniforms) {
       targets.forEach((t) => t.dispose());
       passes.forEach((m) => m.dispose());
       glowMaterials.forEach((m) => m.dispose());
-      for (const m of [tunnelBackdrop, backBackdrop]) (m.material as THREE.Material).dispose();
+      for (const m of [fogBackdrop, backBackdrop]) (m.material as THREE.Material).dispose();
       quad.geometry.dispose();
       rodShape.dispose();
       rodMaterial.dispose();

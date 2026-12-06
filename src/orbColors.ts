@@ -54,7 +54,19 @@ const PALETTES: Record<OrbLook, MoodPalette> = {
       [1.0, 0.7, 0.92],
     ],
   },
-  // Gaia's mist is her ocean and sky when calm, through a stormy violet to the amber of her warmed air.
+  // Nyx: her tunnel's indigo, then its violet, then a magenta as it warms under stress; lilac wisps.
+  warp: {
+    deep: [
+      [0.24, 0.2, 0.8],
+      [0.5, 0.26, 0.86],
+      [0.84, 0.24, 0.68],
+    ],
+    wisp: [
+      [0.74, 0.7, 1.0],
+      [0.84, 0.68, 1.0],
+      [0.98, 0.68, 0.9],
+    ],
+  },
   // Chronos: the tunnel's indigo, then its violet, then a magenta as it warms under stress; wisps of the orbs' blue-white.
   clock: {
     deep: [
@@ -68,6 +80,7 @@ const PALETTES: Record<OrbLook, MoodPalette> = {
       [0.96, 0.7, 0.92],
     ],
   },
+  // Gaia's mist is her ocean and sky when calm, through a stormy violet to the amber of her warmed air.
   earth: {
     deep: [
       [0.16, 0.46, 0.94],
