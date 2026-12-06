@@ -756,6 +756,8 @@ export const IssueDetail = z.object({
   comments: z.array(z.object({ author: z.string().nullish().catch(null), at: z.string().nullish().catch(null), text: z.string().catch("") })).catch([]).default([]),
   /** How many comments it has in all, of which the latest are kept. */
   comment_count: z.number().int().nonnegative().catch(0).default(0),
+  /** The statuses it can move to from the one it's in (its transitions' targets), each with its category. */
+  transitions: z.array(z.object({ name: z.string(), category: z.enum(["done", "in_progress", "todo"]).catch("todo") })).catch([]).default([]),
   link: z.string().nullish().catch(null),
   /** Why it couldn't be read (gone, or not shown to this account). */
   error: z.string().nullish(),

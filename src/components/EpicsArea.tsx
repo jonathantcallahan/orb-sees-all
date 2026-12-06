@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as db from "../db";
-import { dataVersion, issueJobKey, loadEpicChildren, loadIssueDetail, loadIssuesByKey, loadSprintEpics } from "../jobs";
+import { changeJiraIssue, dataVersion, issueJobKey, loadEpicChildren, loadIssueDetail, loadIssuesByKey, loadSprintEpics } from "../jobs";
 import { useJobStatus } from "../useAppData";
 import { isSprintChoice, SPRINT_CHOICES, type SprintChoice } from "../schema";
 import { jiraConnection, useJiraDirect } from "../jira";
@@ -195,6 +195,17 @@ export function EpicsArea({ running }: { running: string[] }) {
   const readIssue = () => {
     if (issueShown && project) read(issueJob, () => loadIssueDetail(issueShown, project));
   };
+  // Moving it to another status: in Jira (as a chat's card does), then read again for where it can go next.
+  const changeJob = issueShown ? `jira:${issueShown}` : "";
+  const changeStatus = (status: string) => {
+    if (!issueShown || !project) return;
+    const key = issueShown;
+    const title = issueRead?.title ?? null;
+    read(changeJob, async () => {
+      await changeJiraIssue({ type: "change_jira_issue", key, title, status });
+      await loadIssueDetail(key, project);
+    });
+  };
   useEffect(() => {
     if (!stored || !issueShown || tried.current.has(issueJob) || running.includes(issueJob)) return;
     if (stale(issueRead?.at)) readIssue();
@@ -313,6 +324,9 @@ export function EpicsArea({ running }: { running: string[] }) {
                 failed={failed[issueJob]}
                 onRead={readIssue}
                 chat={{ on: chatting, toggle: () => setIssueChatOpen(!chatting) }}
+                onStatus={changeStatus}
+                changing={running.includes(changeJob)}
+                changeFailed={failed[changeJob]}
                 onBack={() => openIssue(null)}
                 onClose={() => openEpic(null)}
               />
@@ -919,12 +933,12 @@ function IssueGroup({
   );
 }
 
-/** A day, short: "Dec 6", with the year when it isn't this one ("Mar 2, 2025"). */
-function dayText(iso: string | null | undefined): string | null {
+/** A day, short: "Dec 6", with the year when it isn't this one ("Mar 2, 2025"), or always with `year`. */
+function dayText(iso: string | null | undefined, year = false): string | null {
   const t = iso ? Date.parse(iso) : NaN;
   if (Number.isNaN(t)) return null;
   const d = new Date(t);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(year || d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 }
 
 const BackIcon = () => (
@@ -967,6 +981,9 @@ export function IssueDetailView({
   failed,
   onRead,
   chat,
+  onStatus,
+  changing,
+  changeFailed,
   onBack,
   onClose,
 }: {
@@ -983,6 +1000,11 @@ export function IssueDetailView({
   onRead: () => void;
   /** Its chat's button: whether the chat is open, and opening or closing it. */
   chat: { on: boolean; toggle: () => void };
+  /** Moves it to another status in Jira, by the status's name. */
+  onStatus: (status: string) => void;
+  /** Whether it's being moved to another status, and why that failed. */
+  changing: boolean;
+  changeFailed: string | undefined;
   onBack: () => void;
   onClose: () => void;
 }) {
@@ -997,8 +1019,24 @@ export function IssueDetailView({
   const due = dueText(full ? full.due : card?.due, category);
   const link = full?.link ?? card?.link ?? null;
   const type = full?.type ?? card?.type;
+  const current = statusName || CATEGORY_TEXT[category];
+  const statusBadge = (name: string, cat: SprintEpic["category"]) => <span className={`badge plan-status epic-row-status ${EPIC_STATUS[cat]}`}>{name}</span>;
+  // Its status as a badge that opens the statuses it can move to, once they're read (and not while it's moving).
+  const statusCell =
+    full?.transitions.length && !changing ? (
+      <span className="badge-pick issue-status-pick">
+        <PillSelect
+          name="Status"
+          value={current}
+          options={[{ value: current, text: current, label: statusBadge(current, category) }, ...full.transitions.map((t) => ({ value: t.name, text: t.name, label: statusBadge(t.name, t.category) }))]}
+          onChange={(name) => name !== current && onStatus(name)}
+        />
+      </span>
+    ) : (
+      statusBadge(current, category)
+    );
   const rows: [string, React.ReactNode][] = [
-    ["Status", <span className={`badge plan-status epic-row-status ${EPIC_STATUS[category]}`}>{statusName || CATEGORY_TEXT[category]}</span>],
+    ["Status", statusCell],
     ["Assignee", assignee ? <Owner name={assignee} avatar={avatar} /> : <span className="muted">Unassigned</span>],
   ];
   if (full?.reporter) rows.push(["Reporter", full.reporter]);
@@ -1024,8 +1062,8 @@ export function IssueDetailView({
         ))}
       </span>,
     ]);
-  const created = dayText(full?.created ?? card?.created);
-  const updated = dayText(full?.updated);
+  const created = dayText(full?.created ?? card?.created, true);
+  const updated = dayText(full?.updated, true);
   if (created) rows.push(["Created", created]);
   if (updated && updated !== created) rows.push(["Updated", updated]);
   return (
@@ -1052,6 +1090,7 @@ export function IssueDetailView({
         <IssuePath parents={parents} issue={{ key: issueKey, type, link }} />
       </p>
       {(failed || read?.error) && !reading && <p className="error small">Couldn't read it: {failed ?? read?.error}</p>}
+      {changeFailed && !changing && <p className="error small">Couldn't change its status: {changeFailed}</p>}
       <div className="issue-detail-fields small">
         {rows.map(([label, value]) => (
           <Fragment key={label}>

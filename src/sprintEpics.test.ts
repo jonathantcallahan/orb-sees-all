@@ -697,7 +697,8 @@ describe("an issue's details", () => {
 
     expect(text).toContain("Read the Jira issue CPS-12 once with getJiraIssue");
     expect(text).toContain('"comment", "customfield_10020", "customfield_10349"');
-    expect(text).toContain('responseContentFormat "markdown"');
+    expect(text).toContain('responseContentFormat "markdown", expand "transitions"');
+    expect(text).toContain('"transitions": [{"name": string, "category"');
     expect(text).toContain("don't change anything");
     expect(text).toContain("its latest 10 comments");
     expect(text).toContain(ATLASSIAN_RULE);

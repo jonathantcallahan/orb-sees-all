@@ -113,6 +113,7 @@ describe("an issue's chat", () => {
     description: "Tell publishers.\n\n- Approved\n- Turned down",
     comments: [{ author: "Ana", at: "2026-12-03T09:00:00Z", text: "Copy is in the doc.\nLegal signed off." }],
     comment_count: 14,
+    transitions: [],
     link: "https://example.atlassian.net/browse/PAY-4",
     error: null,
   };

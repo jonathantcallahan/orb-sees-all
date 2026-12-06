@@ -333,8 +333,15 @@ export async function readIssueDetail(jira: Jira, key: string, sizeField: string
   if (!ISSUE_KEY.test(key)) throw new Error(`Not a Jira issue key: ${key}`);
   const sprintField = sprintFieldOf(await jiraFields(jira));
   const names = ["summary", "status", "issuetype", "priority", "assignee", "reporter", "created", "updated", "duedate", "labels", "parent", "description", "comment", sprintField, ...(sizeField ? [sizeField] : [])];
-  const r = await jira.get<RawIssue>(`/rest/api/3/issue/${key}?fields=${names.join(",")}`);
+  const r = await jira.get<RawIssue & { transitions?: { name?: string; to?: { name?: string; statusCategory?: unknown } }[] }>(`/rest/api/3/issue/${key}?fields=${names.join(",")}&expand=transitions`);
   const f = r.fields ?? {};
+  // Where it can go from here: each transition's target status, once, and not the one it's in.
+  const here = (f.status?.name ?? "").toLowerCase();
+  const transitions = new Map<string, IssueDetail["transitions"][number]>();
+  for (const t of r.transitions ?? []) {
+    const name = t.to?.name ?? t.name;
+    if (name && name.toLowerCase() !== here && !transitions.has(name.toLowerCase())) transitions.set(name.toLowerCase(), { name, category: categoryOf(t.to) });
+  }
   const all: any[] = Array.isArray(f.comment?.comments) ? f.comment.comments : [];
   const parent = typeof f.parent?.key === "string" ? { key: f.parent.key as string, type: f.parent.fields?.issuetype?.name ?? null, title: f.parent.fields?.summary ?? null } : null;
   return {
@@ -359,6 +366,7 @@ export async function readIssueDetail(jira: Jira, key: string, sizeField: string
     description: adfToMarkdown(f.description),
     comments: all.slice(-COMMENTS_KEPT).map((c) => ({ author: c.author?.displayName ?? null, at: c.created ?? null, text: adfToMarkdown(c.body) })),
     comment_count: typeof f.comment?.total === "number" ? f.comment.total : all.length,
+    transitions: [...transitions.values()],
     link: issueLink(jira.site, r.key ?? key),
     error: null,
   };

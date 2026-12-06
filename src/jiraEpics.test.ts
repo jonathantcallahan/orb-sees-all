@@ -376,6 +376,12 @@ describe("readIssueDetail", () => {
       customfield_10020: [SPRINT_24, { id: 3, name: "Sprint 3", state: "closed" }],
       customfield_10349: { value: "XL" },
     },
+    transitions: [
+      { id: "11", name: "Back to work", to: status("indeterminate", "In Progress") },
+      { id: "21", name: "Close", to: status("done", "Done") },
+      { id: "31", name: "Finish", to: status("done", "Done") },
+      { id: "41", name: "Stay", to: status("indeterminate", "In Review") },
+    ],
   };
 
   it("reads its fields, its description as Markdown and its latest comments", async () => {
@@ -409,6 +415,22 @@ describe("readIssueDetail", () => {
     expect(out.comments.map((c) => c.text)).toEqual(["Comment 3", "Comment 4", "Comment 5", "Comment 6", "Comment 7", "Comment 8", "Comment 9", "Comment 10", "Comment 11", "Comment 12"]);
     expect(out.comments[0].author).toBe("P3");
     expect(sent.find((r) => r.path.startsWith("/rest/api/3/issue/A-4"))!.path).toContain("customfield_10020,customfield_10349");
+  });
+
+  it("reads the statuses it can move to, each once, and not the one it's in", async () => {
+    const { jira, sent } = fakeJira((_method, path) => {
+      if (path === "/rest/api/3/field") return FIELDS;
+      if (path.startsWith("/rest/api/3/issue/A-4?fields=")) return issue;
+      return undefined;
+    });
+
+    const out = await readIssueDetail(jira, "A-4", null);
+
+    expect(out.transitions).toEqual([
+      { name: "In Progress", category: "in_progress" },
+      { name: "Done", category: "done" },
+    ]);
+    expect(sent.find((r) => r.path.startsWith("/rest/api/3/issue/A-4"))!.path).toMatch(/&expand=transitions$/);
   });
 
   it("turns down what isn't an issue key", async () => {
