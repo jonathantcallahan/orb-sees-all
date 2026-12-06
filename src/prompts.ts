@@ -1330,6 +1330,24 @@ After, ${JSON_ONLY} Shape: {"sent": boolean, "key": string|null, "link": string|
 }
 
 /**
+ * Creates an issue for an opportunity in the backlog, as the user asked from its details, and puts it in
+ * the open sprint of that name (as createInSprint does through Mochi's own connection).
+ */
+export function addToSprintPrompt(a: { projectKey: string; summary: string; description: string; sprint: string }): string {
+  return `Create one Jira issue by calling createJiraIssue once, with projectKey "${a.projectKey.replace(/"/g, "")}", issueTypeName "Story", summary "${a.summary.replace(/"/g, "'")}" and the description below (contentFormat "markdown"), exactly as written: do not reword, shorten, add to, or reformat it, and leave it out if it's empty. ${ATLASSIAN_RULE} Don't set an assignee. If Jira says that project has no Story issue type, create it once more with issueTypeName "Task"; if that fails too, or the summary "cannot be set", don't retry: put Jira's message in error word for word.
+
+Then put it in the sprint named ${JSON.stringify(a.sprint)}. Find that sprint's id: search \`sprint = ${JSON.stringify(a.sprint)}\` with fields ["customfield_10020"] and maxResults 1, and take the id of the sprint in customfield_10020 with that name (an active or future one). Then editJiraIssue on the new issue once, with fields {"customfield_10020": <its id, a number>}. If there's no such open sprint, or Jira refuses, keep the issue: set sprint null and say why in error.
+${JIRA_APPLY_RULES}
+
+Description (between the markers):
+<<<DESCRIPTION
+${a.description}
+DESCRIPTION>>>
+
+After, ${JSON_ONLY} Shape: {"sent": boolean, "key": string|null, "link": string|null, "sprint": string|null, "error": string|null}. sent is true once the issue exists; key is its key; link its webUrl, or https://<the site's host>/browse/<its key> when the tool gave none; sprint is the name of the sprint it's in, null when it isn't in one.`;
+}
+
+/**
  * Puts an initiative in Jira as the user reviewed it: the initiative itself (unless it's already one),
  * the epics proposed under it, the stories moving into them, and the existing epics going under it.
  */

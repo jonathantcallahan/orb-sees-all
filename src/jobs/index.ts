@@ -11,7 +11,7 @@ import { acceptedRefinements, buildIndex, type IndexEntry } from "../taskIndex";
 import { ASK_PERMISSION_MODE, CHAT_PERMISSION_MODE, notesPrompt, runClaude, runSessionTurn, watchTool, TOOLS, type ClaudeResult } from "../claude";
 import { askInChat, clearAsks, dropAsk, setNoAutoMode } from "../chatAsks";
 import * as db from "../db";
-import { applyInitiativePrompt, applyStoryPrompt, dashboardPrompt, insightPlacePrompt, insightsFromLinkPrompt, changeJiraIssuePrompt, createDocPrompt, readDocPrompt, suggestEditsPrompt, createEpicPrompt, createEventPrompt, createItemPrompt, createTicketPrompt, moveIssuePrompt, distillPrompt, epicCheckPrompt, epicChildrenPrompt, sprintEpicsPrompt, issuesByKeyPrompt, learnRolePrompt, recheckStepsPrompt, requirementsPrompt, sendToChannelPrompt, setUserProfile, unplacedNote } from "../prompts";
+import { addToSprintPrompt, applyInitiativePrompt, applyStoryPrompt, dashboardPrompt, insightPlacePrompt, insightsFromLinkPrompt, changeJiraIssuePrompt, createDocPrompt, readDocPrompt, suggestEditsPrompt, createEpicPrompt, createEventPrompt, createItemPrompt, createTicketPrompt, moveIssuePrompt, distillPrompt, epicCheckPrompt, epicChildrenPrompt, sprintEpicsPrompt, issuesByKeyPrompt, learnRolePrompt, recheckStepsPrompt, requirementsPrompt, sendToChannelPrompt, setUserProfile, unplacedNote } from "../prompts";
 import { actionDocsVersion, sprintChatPrompt, globalActionDocs, globalChatPrompt, globalTaskRules, hasOldActionDocs, projectChatPrompt, sessionMarker, tddChatNote, tddChatPrompt, updatedActionDocs } from "../openInClaude";
 import { TITLE_RULE } from "../baseLessons";
 import { asksAboutDocs, googleDocId, parseDocEdit, planSuggestions, type DocEdit } from "../docEdits";
@@ -20,7 +20,7 @@ import { adhocPrompt, assessPrompt, tddDraftPrompt, calendarPrompt, checkBlocker
 import { localDate, shouldRunMorning } from "../scheduler";
 import { actionsFromPlan, openOutcomes, stillWatched, WATCH_CHAT } from "../watched";
 import { afterMissedRead, parseSelfDmState, SELF_DM_TRIES, selfDmEvery, selfDmOldest, selfDmReplies, takeFromPoll, unreadReason, type SelfDmOutcome } from "../selfDm";
-import { AdhocSnapshot, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, ItemCreated, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker } from "../schema";
+import { AdhocSnapshot, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker } from "../schema";
 import { blockerKey, keepDoneInToday, longTitled, sinceWhen, stateOf, stillOpen, workedOn } from "../tasks";
 import { doneStaysSince } from "../todayDone";
 import { readingContext } from "../reading";
@@ -35,7 +35,8 @@ import { acceptedSessionMatches, nextScanSince, scanCandidates, scanEntry, scanS
 import { childrenWithChange, EPICS_PROJECT_SETTING, keepsLastRead, SPRINT_WORD, sprintKey, sprintWithChange } from "../sprintEpics";
 import { sizeFieldSetting, SIZES_READ } from "../sizes";
 import { jiraConnection } from "../jira";
-import { changeIssue, readEpicChildren, readIssuesByKey, readSprintEpics } from "../jiraEpics";
+import { changeIssue, createInSprint, readEpicChildren, readIssuesByKey, readSprintEpics } from "../jiraEpics";
+import { issueDescription, statusInSprint, type BacklogItem } from "../backlog";
 import { JobQueue } from "./queue";
 import { byRecency, collectTracking, epicItem, projectRepos, recheckGithubItem, type TrackedItem } from "./tracking";
 
@@ -63,6 +64,17 @@ export const insightsAdded = {
     insightListeners.add(l);
     return () => {
       insightListeners.delete(l);
+    };
+  },
+};
+
+/** Told when a job changes an opportunity (adding it to a sprint), with the opportunity as it's saved, so the Backlog area shows it. */
+const backlogListeners = new Set<(item: BacklogItem) => void>();
+export const backlogItemChanged = {
+  subscribe: (l: (item: BacklogItem) => void) => {
+    backlogListeners.add(l);
+    return () => {
+      backlogListeners.delete(l);
     };
   },
 };
@@ -614,6 +626,54 @@ export async function changeJiraIssue(a: Extract<GlobalAction, { type: "change_j
             });
         if (!data.sent) throw new Error(data.error ?? "Jira didn't make the change");
         if (data.issue) await updateEpicReads(data.before, data.issue, { epic: !!a.epic, sprint: !!a.sprint });
+        bump();
+        return { value: data, costUsd };
+      }),
+    !jira,
+  );
+}
+
+/** The job adding an opportunity to a sprint, by the opportunity's id. */
+export const sprintAddKey = (id: string) => `sprint-add:${id}`;
+
+/**
+ * Adds an opportunity to one of the sprints the Epics area has read, as the user picked it from its
+ * details: creates its Jira issue in that sprint (through Mochi's own connection to Jira when there is
+ * one, else by Claude), then keeps the issue on the opportunity, puts it On roadmap and reads the sprint
+ * again so the Epics area shows it. An issue created but not taken into the sprint is kept, and the
+ * result's error says why; throws when no issue was created.
+ */
+export async function addOpportunityToSprint(id: string, project: string, which: SprintChoice): Promise<SprintAdded> {
+  const jira = await jiraConnection();
+  return track(
+    sprintAddKey(id),
+    (status) =>
+      logged("sprint-add", id, async () => {
+        const item = (await db.getBacklog())[id];
+        if (!item) throw new Error("That opportunity is gone");
+        if (item.issue) throw new Error(`It's already in Jira as ${item.issue.key}`);
+        if (!item.title.trim()) throw new Error("Give it a title first: that's its issue's summary");
+        const sprint = (await db.getSprintEpics())[sprintKey(project, which)]?.sprint?.name;
+        if (!sprint) throw new Error(`${project} has no ${SPRINT_WORD[which]} to add it to`);
+        const input = { projectKey: project, summary: item.title.trim(), description: issueDescription(item), sprint };
+        if (jira) status(`Adding it to ${sprint} in Jira`);
+        const { data, costUsd } = jira
+          ? { data: await createInSprint(jira, input), costUsd: 0 }
+          : await runClaude({
+              onStatus: (s) => status(s === "Working" ? `Adding it to ${sprint} in Jira` : s),
+              prompt: addToSprintPrompt(input),
+              schema: SprintAdded,
+              tools: TOOLS.sprintAdd,
+              model: "sonnet",
+              maxTurns: 8,
+            });
+        if (!data.key) throw new Error(data.error ?? "Jira didn't create it");
+        // As it is now: it may have been changed while Jira worked.
+        const now = (await db.getBacklog())[id] ?? item;
+        const saved = { ...now, status: statusInSprint(now.status), issue: { key: data.key, link: data.link ?? "", sprint: data.sprint ?? null } };
+        await db.saveBacklogItem(saved);
+        backlogListeners.forEach((l) => l(saved));
+        if (data.sprint) loadSprintEpics(project, which).catch(() => {});
         bump();
         return { value: data, costUsd };
       }),

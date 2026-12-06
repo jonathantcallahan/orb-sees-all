@@ -185,6 +185,8 @@ export const TOOLS = {
       (t) => `${ATLASSIAN}${t}`,
     ),
   ],
+  /** Adding an opportunity to a sprint, used only when the user picked the sprint from its details: create its issue, put it in the sprint. */
+  sprintAdd: [ATLASSIAN_SITE, ...["createJiraIssue", "editJiraIssue", "getJiraIssue", "searchJiraIssuesUsingJql"].map((t) => `${ATLASSIAN}${t}`)],
   /** Filing a Jira ticket, used only for one the user reviewed and clicked Create on: create it, put it in its epic, link it. */
   ticketCreate: [
     ATLASSIAN_SITE,

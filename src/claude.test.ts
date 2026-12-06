@@ -604,6 +604,12 @@ describe("Jira and Confluence through Atlassian's Rovo connector", () => {
     expect(filing).not.toContain("mcp__claude_ai_Atlassian_Rovo__createJiraIssue");
     expect(filing).toContain("mcp__claude_ai_Atlassian_Rovo__transitionJiraIssue");
     expect(filing).toContain("mcp__claude_ai_Atlassian_Rovo__addCommentToJiraIssue");
+    // Adding an opportunity to a sprint: create its issue and set its sprint, and nothing else.
+    const adding = deniedTools(TOOLS.sprintAdd);
+    expect(adding).not.toContain("mcp__claude_ai_Atlassian_Rovo__createJiraIssue");
+    expect(adding).not.toContain("mcp__claude_ai_Atlassian_Rovo__editJiraIssue");
+    expect(adding).toContain("mcp__claude_ai_Atlassian_Rovo__transitionJiraIssue");
+    expect(adding).toContain("mcp__claude_ai_Atlassian_Rovo__addCommentToJiraIssue");
   });
 
   it("keeps U-Know from every background run but the Dashboard's BigQuery read", async () => {
@@ -638,6 +644,7 @@ describe("Jira and Confluence through Atlassian's Rovo connector", () => {
       prompts.epicCheckPrompt("PAY-1"),
       prompts.epicChildrenPrompt("PAY-1"),
       prompts.createTicketPrompt("Add export", "project: ABC\ntype: Task\n\nBody"),
+      prompts.addToSprintPrompt({ projectKey: "ABC", summary: "Add export", description: "Body", sprint: "Sprint 25" }),
       prompts.requirementsPrompt({ doc: { title: "Refunds PRD", link: "https://wiki.example.com/spaces/ABC/pages/123/Refunds+PRD" } }),
       prompts.projectPrompt({ channels: [{ channel_id: "C1", name: "x" }], userId: "U1", previous: null, profile: null, lastRefreshedAt: null, now: new Date("2026-11-16T10:00:00Z") }),
     ];
@@ -646,8 +653,8 @@ describe("Jira and Confluence through Atlassian's Rovo connector", () => {
       expect(text).not.toMatch(/\bjira_(search|get_issue|create_issue|link_to_epic)/);
     }
     expect(ATLASSIAN_RULE).toMatch(/never by the old link's page id/);
-    expect(texts[3]).toContain("getConfluencePage");
-    expect(texts[3]).not.toContain("Confluence pages can't be read here");
+    expect(texts[4]).toContain("getConfluencePage");
+    expect(texts[4]).not.toContain("Confluence pages can't be read here");
   });
 });
 

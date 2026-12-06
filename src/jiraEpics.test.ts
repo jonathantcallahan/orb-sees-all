@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./db", () => ({}));
 
 import { jiraClient, type Send } from "./jira";
-import { changeIssue, commentBody, readEpicChildren, readIssuesByKey, readSprintEpics, refinementSprint, upcomingSprint } from "./jiraEpics";
+import { changeIssue, commentBody, createInSprint, readEpicChildren, readIssuesByKey, readSprintEpics, refinementSprint, upcomingSprint } from "./jiraEpics";
 
 let sites = 0;
 
@@ -327,6 +327,52 @@ describe("changeIssue", () => {
     const out = await changeIssue(jira, { key: "A-1", sprint: "sprint 25" });
     expect(out.changed).toEqual(["sprint"]);
     expect(sent.find((s) => s.path === "/rest/api/3/search/jql")!.body.jql).toBe('sprint = "sprint 25"');
+  });
+});
+
+describe("createInSprint", () => {
+  const input = { projectKey: "abc", summary: "Affiliate links", description: "Share links.\n\nNotes:\n- From the survey", sprint: "Sprint 25" };
+  const types = (...names: string[]) => ({ issueTypes: names.map((name, i) => ({ id: String(i + 1), name, subtask: name === "Subtask", hierarchyLevel: name === "Epic" ? 1 : name === "Subtask" ? -1 : 0 })) });
+  const answers = (issueTypes: unknown) => (method: string, path: string) => {
+    if (path.startsWith("/rest/api/3/issue/createmeta/ABC/issuetypes")) return issueTypes;
+    if (path === "/rest/api/3/issue" && method === "POST") return { id: "100", key: "ABC-7" };
+    if (path === "/rest/api/3/field") return FIELDS;
+    if (path === "/rest/api/3/search/jql") return { issues: [{ key: "ABC-5", fields: { customfield_10020: [{ id: 25, name: "Sprint 25", state: "active" }] } }], isLast: true };
+    if (path === "/rest/agile/1.0/sprint/25/issue") return null;
+    return undefined;
+  };
+
+  it("creates a story with the opportunity's title and description, in the sprint of that name", async () => {
+    const { jira, sent } = fakeJira(answers(types("Epic", "Task", "Story", "Subtask")));
+
+    const out = await createInSprint(jira, input);
+
+    expect(out).toEqual({ sent: true, key: "ABC-7", link: `${jira.site}/browse/ABC-7`, sprint: "Sprint 25", error: null });
+    const created = sent.find((r) => r.path === "/rest/api/3/issue")!.body.fields;
+    expect(created.project).toEqual({ key: "ABC" });
+    expect(created.issuetype).toEqual({ id: "3" });
+    expect(created.summary).toBe("Affiliate links");
+    expect(created.description).toEqual(commentBody(input.description));
+    expect(sent.find((r) => r.path === "/rest/agile/1.0/sprint/25/issue")!.body).toEqual({ issues: ["ABC-7"] });
+  });
+
+  it("creates a task in a project with no stories, and no description when it has none", async () => {
+    const { jira, sent } = fakeJira(answers(types("Epic", "Task", "Bug")));
+
+    await createInSprint(jira, { ...input, description: " " });
+
+    const created = sent.find((r) => r.path === "/rest/api/3/issue")!.body.fields;
+    expect(created.issuetype).toEqual({ id: "2" });
+    expect(created).not.toHaveProperty("description");
+  });
+
+  it("keeps the issue, and says why, when there's no open sprint of that name", async () => {
+    const { jira } = fakeJira(answers(types("Story")));
+
+    const out = await createInSprint(jira, { ...input, sprint: "Sprint 99" });
+
+    expect(out).toMatchObject({ sent: true, key: "ABC-7", sprint: null });
+    expect(out.error).toMatch(/Created ABC-7, but there's no open sprint named "Sprint 99"/);
   });
 });
 

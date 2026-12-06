@@ -9,6 +9,7 @@ import { bySection, docKindLabel, guideTitle, projectKind, requirementCounts, re
 import type { ProjectKind, RequirementStatus } from "../schema";
 import { useJobStatus, useRunningJobs } from "../useAppData";
 import { LinkChips } from "./LinkChips";
+import { keepInside } from "./TaskFilters";
 import { RefreshButton, Spinner, updatedText } from "./common";
 
 export const STATUS_LABEL: Record<RequirementStatus | "pending", string> = {
@@ -75,7 +76,7 @@ export function KindBadge({ project, onChange }: { project: Project; onChange: (
         {kind ? KIND_LABEL[kind] : "Project or workstream?"}
       </button>
       {open && (
-        <div className="multi-filter-menu kind-menu" role="listbox" aria-label="Project or workstream">
+        <div ref={keepInside} className="multi-filter-menu kind-menu" role="listbox" aria-label="Project or workstream">
           {(["project", "workstream"] as const).map((k) => (
             <button key={k} role="option" aria-selected={kind === k} className={`multi-filter-option${kind === k ? " on" : ""}`} onClick={() => set(k)}>
               <span className="multi-filter-check round" aria-hidden>

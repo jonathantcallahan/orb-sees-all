@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backlogScore, DEFAULT_SCORING, inAnswers, inArea, parseChoices, inFilter, jiraLinksIn, matchesSearch, titlesFirst, maxScore, newBacklogItem, parseScoring, sortBacklog, withNoteList, withCurrentAnswers, withSummary, stillNeeds, type BacklogItem } from "./backlog";
+import { backlogScore, DEFAULT_SCORING, inAnswers, inArea, parseChoices, inFilter, jiraLinksIn, matchesSearch, titlesFirst, maxScore, newBacklogItem, parseScoring, sortBacklog, withNoteList, withCurrentAnswers, withSummary, stillNeeds, issueDescription, statusInSprint, type BacklogItem } from "./backlog";
 
 const item = (o: Partial<BacklogItem> & { id: string }): BacklogItem => ({
   title: o.id,
@@ -299,5 +299,25 @@ describe("an opportunity's work type", () => {
   });
   it("is found by searching for it", () => {
     expect(matchesSearch(item, "techdebt")).toBe(true);
+  });
+});
+
+describe("an opportunity added to a sprint", () => {
+  it("describes its issue with its summary, the problem it solves and its notes", () => {
+    const text = issueDescription({ summary: "Let sellers share affiliate links.", problem: "Sellers can't see which links sell.", notes: ["From the Q3 survey", "  ", "See the pricing doc"] });
+
+    expect(text).toBe("Let sellers share affiliate links.\n\nUser problem it solves: Sellers can't see which links sell.\n\nNotes:\n- From the Q3 survey\n- See the pricing doc");
+  });
+
+  it("leaves out what it doesn't have", () => {
+    const text = issueDescription({ summary: "", problem: "Too slow.", notes: [] });
+
+    expect(text).toBe("User problem it solves: Too slow.");
+  });
+
+  it("goes On roadmap unless it's finished with", () => {
+    const statuses = ["Not reviewed", "Review again later", "On roadmap", "Won't do", "Done"].map(statusInSprint);
+
+    expect(statuses).toEqual(["On roadmap", "On roadmap", "On roadmap", "Won't do", "Done"]);
   });
 });

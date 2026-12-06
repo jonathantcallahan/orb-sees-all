@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import * as db from "../db";
 import {
   BACKLOG_STATUSES,
@@ -31,13 +31,17 @@ import { insightCounts, insightMatches, insightsFor, linked, newInsight, type In
 import { jiraConnection } from "../jira";
 import { appKey } from "../appKeys";
 import { isWindows } from "../platform";
-import { insightsAdded } from "../jobs";
+import { addOpportunityToSprint, backlogItemChanged, dataVersion, insightsAdded, sprintAddKey } from "../jobs";
 import { cloudJiraLink } from "../projects";
 import { showDetailTab } from "../viewMode";
 import { CloseIcon, FoldLabel, HoverTip, InlineText, Kbd, Reveal, TshirtIcon, WarningIcon } from "./common";
 import { JiraKey } from "./JiraIcons";
 import { SiteLink } from "./LinkChips";
-import { PillSelect } from "./TaskFilters";
+import { Chevron, keepInside, PillSelect, useDismiss } from "./TaskFilters";
+import { EPICS_PROJECT_SETTING, SPRINT_LABEL, sprintsToAddTo } from "../sprintEpics";
+import { useAreaOn } from "../features";
+import { useRunningJobs } from "../useAppData";
+import type { SprintChoice } from "../schema";
 
 /** What's shown, how it's sorted and which one is open, remembered between launches. */
 const FILTER_KEY = "backlog:filter";
@@ -110,6 +114,7 @@ export function useBacklogData() {
       }),
     [],
   );
+  useEffect(() => backlogItemChanged.subscribe((item) => setData((d) => d && { ...d, items: d.items.map((i) => (i.id === item.id ? item : i)) })), []);
   const saveItem = (item: BacklogItem) => {
     setData((d) => d && { ...d, items: d.items.map((i) => (i.id === item.id ? item : i)) });
     db.saveBacklogItem(item).catch(() => {});
@@ -675,6 +680,101 @@ export function AreaFilter({ areas, value, onChange, align }: { areas: Choice[];
   return <PillSelect name="Product area" value={options.some((o) => o.value === value) ? value : "all"} options={options} onChange={onChange} align={align} />;
 }
 
+/** What went wrong adding an opportunity to a sprint, by its id, kept while Mochi runs so it's still there after its details close and open again. */
+const sprintAddErrors = new Map<string, string>();
+
+/** The Jira project the Epics area follows, and its sprints an opportunity can be added to, read again whenever a job finishes. */
+function useSprintsToAddTo(): { project: string | null; sprints: { which: SprintChoice; name: string }[] } {
+  const version = useSyncExternalStore(dataVersion.subscribe, dataVersion.get);
+  const [found, setFound] = useState<{ project: string | null; sprints: { which: SprintChoice; name: string }[] }>({ project: null, sprints: [] });
+  useEffect(() => {
+    Promise.all([db.getSetting(EPICS_PROJECT_SETTING), db.getSprintEpics()]).then(
+      ([project, reads]) => setFound({ project: project || null, sprints: sprintsToAddTo(project || null, reads) }),
+      () => {},
+    );
+  }, [version]);
+  return found;
+}
+
+/**
+ * Add to sprint, before an opportunity's status: it opens the sprints the Epics area has read for its
+ * Jira project (by which and by name), and picking one creates the opportunity's issue in it. Once it has
+ * its issue, the issue's key stands in its place, with its sprint on hover. Out of reach, with why on
+ * hover, until Epics is on, follows a project and has read a sprint, and while it's being added.
+ */
+function AddToSprint({ item, site, onError }: { item: BacklogItem; site: string | null; onError: (error: string | null) => void }) {
+  const epicsOn = useAreaOn("epics");
+  const { project, sprints } = useSprintsToAddTo();
+  const busy = useRunningJobs().includes(sprintAddKey(item.id));
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(open, ref, () => setOpen(false));
+  if (item.issue) {
+    const href = item.issue.link ? cloudJiraLink(item.issue.link, site) : site ? `${site}/browse/${item.issue.key}` : null;
+    return (
+      <HoverTip text={item.issue.sprint ? `In ${item.issue.sprint}` : "Not in a sprint"}>
+        <JiraKey type={null} href={href} className="plan-key backlog-sprint-key">
+          {item.issue.key}
+        </JiraKey>
+      </HoverTip>
+    );
+  }
+  const why = !epicsOn
+    ? "Turn on Epics in Settings to add opportunities to its sprints"
+    : !project
+      ? "Pick a Jira project in the Epics area to add opportunities to its sprints"
+      : !sprints.length
+        ? `Open the Epics area to read ${project}'s sprints first`
+        : !item.title.trim()
+          ? "Give it a title first: that's its issue's summary"
+          : null;
+  const add = (which: SprintChoice) => {
+    setOpen(false);
+    if (!project) return;
+    sprintAddErrors.delete(item.id);
+    onError(null);
+    addOpportunityToSprint(item.id, project, which).then(
+      (r) => {
+        if (r.error) sprintAddErrors.set(item.id, r.error);
+        onError(r.error ?? null);
+      },
+      (e: Error) => {
+        sprintAddErrors.set(item.id, e.message);
+        onError(e.message);
+      },
+    );
+  };
+  return (
+    <HoverTip text={why}>
+      <div className="multi-filter pill-select backlog-sprint-pick" ref={ref}>
+        <button
+          className={`filter-select${open ? " open" : ""}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-disabled={!!why || busy}
+          disabled={busy}
+          onClick={() => !why && setOpen(!open)}
+        >
+          Add to sprint
+          <Chevron />
+        </button>
+        {open && (
+          <div ref={keepInside} className="multi-filter-menu sprint-add-menu" role="menu" aria-label={`Add to a sprint in ${project}`}>
+            {sprints.map((s) => (
+              <button key={s.which} role="menuitem" className="multi-filter-option" onClick={() => add(s.which)}>
+                <span className="kind-option">
+                  <span>{SPRINT_LABEL[s.which]}</span>
+                  {s.name.toLowerCase() !== SPRINT_LABEL[s.which].toLowerCase() && <span className="muted">{s.name}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </HoverTip>
+  );
+}
+
 const WORK_TYPE_CHOICES: Choice[] = WORK_TYPES.map((name) => ({ name }));
 
 /**
@@ -715,15 +815,18 @@ function OpportunityDetail({
   const supporting = insightsFor(item.id, insights);
   const [adding, setAdding] = useState(false);
   const jira = jiraLinksIn(item);
+  const [sprintError, setSprintError] = useState(() => sprintAddErrors.get(item.id) ?? null);
   return (
     <div className="backlog-detail">
       <header className="column-header backlog-detail-head">
         <Field label="Title" value={item.title} onSave={(title) => set({ title })} className="backlog-title-field" placeholder="What's the opportunity?" />
+        <AddToSprint item={item} site={site} onError={setSprintError} />
         <StatusPick status={item.status} onChange={(status) => set({ status })} />
         <button className="icon-button" title="Close" aria-label={`Close ${item.title}`} onClick={onClose}>
           <CloseIcon />
         </button>
       </header>
+      {sprintError && <p className="error small backlog-sprint-error">{sprintError}</p>}
       {jira.length > 0 && (
         <p className="backlog-score-line small">
           {jira.map((j) => (

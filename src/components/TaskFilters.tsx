@@ -77,6 +77,30 @@ export function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | nul
   }, [open]);
 }
 
+/**
+ * A ref for a dropdown menu: when it would open past the edge of what clips it (a scrolling pane, the
+ * window), it slides sideways, as little as it takes, to end at that pane's content edge (8px in at
+ * least). Measured without the opening animation's scale, and moved with translate so the animation's
+ * transform still applies.
+ */
+export function keepInside(el: HTMLElement | null) {
+  const holder = el?.offsetParent as HTMLElement | null | undefined;
+  if (!el || !holder) return;
+  const left = holder.getBoundingClientRect().left + holder.clientLeft + el.offsetLeft;
+  const right = left + el.offsetWidth;
+  let lo = 8;
+  let hi = window.innerWidth - 8;
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (cs.overflowX === "visible") continue;
+    const inner = p.getBoundingClientRect().left + p.clientLeft;
+    lo = Math.max(lo, inner + Math.max(8, parseFloat(cs.paddingLeft) || 0));
+    hi = Math.min(hi, inner + p.clientWidth - Math.max(8, parseFloat(cs.paddingRight) || 0));
+  }
+  const dx = right > hi ? Math.max(hi - right, lo - left) : left < lo ? lo - left : 0;
+  el.style.translate = dx ? `${Math.round(dx)}px 0` : "";
+}
+
 export const Chevron = () => (
   <svg className="filter-chevron" width="8" height="8" viewBox="0 0 8 8" aria-hidden>
     <path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
@@ -145,7 +169,7 @@ export function ChoiceMenu<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={`multi-filter-menu ${className}`} role="listbox" aria-label={name}>
+    <div ref={keepInside} className={`multi-filter-menu ${className}`} role="listbox" aria-label={name}>
       {options.map((o) => (
         <button key={o.value} role="option" aria-selected={o.value === value} className={`multi-filter-option${o.value === value ? " on" : ""}`} onClick={() => onPick(o.value)}>
           <span className="multi-filter-check round" aria-hidden>
@@ -235,7 +259,7 @@ function OverflowBar({ items }: { items: { key: string; active: boolean; node: R
             <Chevron />
           </button>
           {open && (
-            <div className="multi-filter-menu more-filters-menu" role="dialog" aria-label="More filters">
+            <div ref={keepInside} className="multi-filter-menu more-filters-menu" role="dialog" aria-label="More filters">
               {hidden.map((i) => (
                 <div key={i.key} className="filter-slot">
                   {i.node}
@@ -309,7 +333,7 @@ function MultiFilter<V extends string>({
         </svg>
       </button>
       {open && (
-        <div className="multi-filter-menu" role="listbox" aria-multiselectable aria-label={label}>
+        <div ref={keepInside} className="multi-filter-menu" role="listbox" aria-multiselectable aria-label={label}>
           {options.map(([v, l]) => {
             const on = values.includes(v);
             return (

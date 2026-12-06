@@ -19,7 +19,7 @@ import {
   type RawIssue,
   type RawSprint,
 } from "./jira";
-import type { EpicChildren, JiraIssueChanged, SprintChoice, SprintEpics } from "./schema";
+import type { EpicChildren, JiraIssueChanged, SprintAdded, SprintChoice, SprintEpics } from "./schema";
 import { sizeFieldJql, sizeOf } from "./sizes";
 import { sprintNumber } from "./sprintEpics";
 
@@ -565,4 +565,47 @@ export async function changeIssue(jira: Jira, c: IssueChange): Promise<JiraIssue
     issue,
     error: errors.join(" ") || null,
   };
+}
+
+/** The issue type a new piece of work gets in a project: Story, else Task, else its first type for work (not an epic or a sub-task). */
+async function workType(jira: Jira, project: string): Promise<{ id?: string; name: string }> {
+  const meta = await jira
+    .get<{ issueTypes?: { id: string; name: string; subtask?: boolean; hierarchyLevel?: number }[]; values?: { id: string; name: string; subtask?: boolean; hierarchyLevel?: number }[] }>(
+      `/rest/api/3/issue/createmeta/${project}/issuetypes?maxResults=100`,
+    )
+    .catch(() => null);
+  const types = (meta?.issueTypes ?? meta?.values ?? []).filter((t) => !t.subtask && !/^epic$/i.test(t.name) && (t.hierarchyLevel ?? 0) === 0);
+  const named = (n: string) => types.find((t) => t.name.toLowerCase() === n);
+  const pick = named("story") ?? named("task") ?? types[0];
+  return pick ? { id: pick.id, name: pick.name } : { name: "Story" };
+}
+
+/**
+ * Creates an issue for an opportunity, as the user asked from its details, and puts it in the open sprint
+ * of that name (as addToSprintPrompt asks Claude): a Story (or the project's kind of work) with its title
+ * and description. An issue Jira creates but won't take into the sprint is kept, with why in error.
+ */
+export async function createInSprint(jira: Jira, a: { projectKey: string; summary: string; description: string; sprint: string }): Promise<SprintAdded> {
+  const project = a.projectKey.trim().toUpperCase();
+  if (!PROJECT_KEY.test(project)) throw new Error(`Not a Jira project key: ${a.projectKey}`);
+  const type = await workType(jira, project);
+  const created = await jira.post<{ key?: string }>("/rest/api/3/issue", {
+    fields: {
+      project: { key: project },
+      issuetype: type.id ? { id: type.id } : { name: type.name },
+      summary: a.summary.trim(),
+      ...(a.description.trim() ? { description: commentBody(a.description) } : {}),
+    },
+  });
+  const key = created?.key;
+  if (!key || !ISSUE_KEY.test(key)) return { sent: false, key: null, link: null, sprint: null, error: "Jira didn't say which issue it created" };
+  const link = issueLink(jira.site, key);
+  try {
+    const s = await openSprintNamed(jira, key, a.sprint, sprintFieldOf(await jiraFields(jira)));
+    if (!s) return { sent: true, key, link, sprint: null, error: `Created ${key}, but there's no open sprint named "${a.sprint}" to put it in.` };
+    await jira.post(`/rest/agile/1.0/sprint/${s.id}/issue`, { issues: [key] });
+    return { sent: true, key, link, sprint: s.name, error: null };
+  } catch (e) {
+    return { sent: true, key, link, sprint: null, error: `Created ${key}, but Jira didn't put it in ${a.sprint}: ${e instanceof Error ? e.message : String(e)}` };
+  }
 }

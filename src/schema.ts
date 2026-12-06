@@ -821,6 +821,16 @@ export const ItemCreated = z.object({
 });
 export type ItemCreated = z.infer<typeof ItemCreated>;
 
+/** What adding an opportunity to a sprint did: the issue it became, and the sprint it went in (null when Jira didn't take it into one). */
+export const SprintAdded = z.object({
+  sent: z.boolean(),
+  key: z.string().nullish(),
+  link: z.string().nullish(),
+  sprint: z.string().nullish(),
+  error: z.string().nullish(),
+});
+export type SprintAdded = z.infer<typeof SprintAdded>;
+
 /** What putting an initiative in Jira did: the initiative, the epics created under it, the stories moved. */
 export const InitiativeApplied = z.object({
   sent: z.boolean(),

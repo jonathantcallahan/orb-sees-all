@@ -1,4 +1,4 @@
-import type { EpicChildren, JiraIssueChanged, SprintChoice, SprintEpics } from "./schema";
+import { SPRINT_CHOICES, type EpicChildren, type JiraIssueChanged, type SprintChoice, type SprintEpics } from "./schema";
 import { pointsOf, pointsTally, SIZES_READ, type Points } from "./sizes";
 
 /**
@@ -25,6 +25,19 @@ export function keepsLastRead(which: SprintChoice, last: Pick<SprintEpics, "spri
   if (which === "current") return at(sprint.end) > now;
   if (which === "upcoming") return at(sprint.start) > now;
   return false;
+}
+
+/**
+ * The sprints of a Jira project that something can be added to: each the Epics area has read with a
+ * sprint in it, in the menu's order, by name.
+ */
+export function sprintsToAddTo(project: string | null, reads: Record<string, Pick<SprintEpics, "sprint" | "error">>): { which: SprintChoice; name: string }[] {
+  if (!project) return [];
+  return SPRINT_CHOICES.flatMap((which) => {
+    const read = reads[sprintKey(project, which)];
+    const name = read && !read.error ? read.sprint?.name.trim() : "";
+    return name ? [{ which, name }] : [];
+  });
 }
 
 /** Each sprint the Epics area shows, as its menu names it, and in a sentence. */

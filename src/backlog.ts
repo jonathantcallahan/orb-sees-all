@@ -46,6 +46,8 @@ export interface BacklogItem {
   workType?: string;
   /** Its answer to each scored question it has one for. */
   answers: Partial<Record<ScoredField, string>>;
+  /** The Jira issue it became when it was added to a sprint, and the sprint (null when Jira didn't take it into one). */
+  issue?: { key: string; link: string; sprint: string | null };
   /** Where it was put in the list: the lowest first. */
   order: number;
   created_at: string;
@@ -339,3 +341,18 @@ export function newBacklogItem(items: BacklogItem[], now: Date, id: string): Bac
   const top = items.reduce((min, i) => Math.min(min, i.order), 0);
   return { id, title: "", summary: "", notes: [], problem: "", status: BACKLOG_STATUSES[0], answers: {}, order: top - 1, created_at: at, updated_at: at };
 }
+
+/**
+ * What an opportunity's Jira issue says, for adding it to a sprint: its summary, the user problem it
+ * solves and its notes, each line as written. Lines rather than markdown, so it reads the same whether
+ * Mochi or Claude creates the issue.
+ */
+export function issueDescription(item: Pick<BacklogItem, "summary" | "problem" | "notes">): string {
+  const notes = item.notes.map((n) => n.trim()).filter(Boolean);
+  return [item.summary.trim(), item.problem.trim() && `User problem it solves: ${item.problem.trim()}`, notes.length > 0 && `Notes:\n${notes.map((n) => `- ${n}`).join("\n")}`]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** The status an opportunity takes once it's in a sprint: On roadmap, unless it's already finished with. */
+export const statusInSprint = (status: string) => (isClosed(status) ? status : "On roadmap");

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { EpicChildren, SprintEpics } from "./schema";
-import { burndown, childrenWithChange, dueText, keepsLastRead, epicBurndown, epicProgress, isStale, leftAt, oldRead, sprintPeople, listedEpics, orderEpics, projectKeyFrom, splitIssues, sprintDates, sprintKey, sprintNumber, STALE_MS, listStoreKey, personEpic, personKey, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "./sprintEpics";
+import { burndown, childrenWithChange, dueText, keepsLastRead, epicBurndown, epicProgress, isStale, leftAt, oldRead, sprintPeople, listedEpics, orderEpics, projectKeyFrom, splitIssues, sprintDates, sprintKey, sprintNumber, sprintsToAddTo, STALE_MS, listStoreKey, personEpic, personKey, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "./sprintEpics";
 import { ATLASSIAN_RULE } from "./baseLessons";
-import { changeJiraIssuePrompt, issuesByKeyPrompt, sprintEpicsPrompt } from "./prompts";
+import { addToSprintPrompt, changeJiraIssuePrompt, issuesByKeyPrompt, sprintEpicsPrompt } from "./prompts";
 import { sprintWithChange, type ChangedIssue } from "./sprintEpics";
 import { OVERLOAD_POINTS, SIZES_READ } from "./sizes";
 
@@ -632,5 +632,37 @@ describe("a sprint read that finds no sprint", () => {
     ];
 
     expect(kept).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("the sprints an opportunity can be added to", () => {
+  const read = (name: string | null, error: string | null = null) => ({ sprint: name === null ? null : { name }, error });
+
+  it("lists the project's sprints the Epics area has read, in the menu's order", () => {
+    const reads = { "ABC:refinement": read("Ready for refinement"), "ABC:current": read("Sprint 25"), "XYZ:upcoming": read("XYZ 9"), "ABC:upcoming": read(null) };
+
+    expect(sprintsToAddTo("ABC", reads)).toEqual([
+      { which: "current", name: "Sprint 25" },
+      { which: "refinement", name: "Ready for refinement" },
+    ]);
+  });
+
+  it("leaves out a sprint whose read failed, and has none without a project", () => {
+    const reads = { "ABC:current": read("Sprint 25", "Search failed") };
+
+    expect([sprintsToAddTo("ABC", reads), sprintsToAddTo(null, reads)]).toEqual([[], []]);
+  });
+});
+
+describe("adding an opportunity to a sprint through Claude", () => {
+  it("creates one story (or a task) with its description as written, then puts it in the sprint by name", () => {
+    const text = addToSprintPrompt({ projectKey: "ABC", summary: 'The "fast" path', description: "Share links.\n\nNotes:\n- From the survey", sprint: "ABC Sprint 26" });
+
+    expect(text).toContain('projectKey "ABC", issueTypeName "Story", summary "The \'fast\' path"');
+    expect(text).toContain('issueTypeName "Task"');
+    expect(text).toContain("<<<DESCRIPTION\nShare links.\n\nNotes:\n- From the survey\nDESCRIPTION>>>");
+    expect(text).toContain('sprint = "ABC Sprint 26"');
+    expect(text).toContain('"customfield_10020"');
+    expect(text).toContain(ATLASSIAN_RULE);
   });
 });
