@@ -53,7 +53,7 @@ export function AmbientControls() {
 }
 
 /**
- * The ambient sound's name in the bottom-right corner, left of the song playing, while one is
+ * The ambient sound's name in the bottom-right corner, right of the song playing, while one is
  * picked: its letters drift while it plays and settle when it's paused. Pointing at it opens its
  * controls above; clicking it plays or pauses.
  */

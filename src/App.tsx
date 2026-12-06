@@ -397,10 +397,10 @@ export default function App() {
         <BottomStatus running={running} />
         <UpdateButton />
       </nav>
-      {/* The bottom-right corner: the ambient sound, then the song playing (only read on macOS). */}
+      {/* The bottom-right corner: the song playing (only read on macOS), then the ambient sound. */}
       <div className="corner-tools">
-        <AmbientBadge look={orbLook} />
         {!isWindows && <NowPlayingBar look={orbLook} />}
+        <AmbientBadge look={orbLook} />
       </div>
 
       {/* The orb and calendar, a rule, a rail of icons for the areas, then the open area in a
