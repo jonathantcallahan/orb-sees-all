@@ -8,6 +8,7 @@ import { Mist } from "./components/Mist";
 import { ProjectFilters, useProjectFilter } from "./components/TaskFilters";
 import { UpdateButton } from "./components/UpdateButton";
 import { NowPlayingBar } from "./components/NowPlaying";
+import { AmbientBadge } from "./components/AmbientSound";
 import { FocusMode } from "./components/FocusMode";
 import { WindowButtons } from "./components/WindowButtons";
 import { SetupScreen } from "./components/SetupScreen";
@@ -396,8 +397,11 @@ export default function App() {
         <BottomStatus running={running} />
         <UpdateButton />
       </nav>
-      {/* What's playing is only read on macOS. */}
-      {!isWindows && <NowPlayingBar look={orbLook} />}
+      {/* The bottom-right corner: the ambient sound, then the song playing (only read on macOS). */}
+      <div className="corner-tools">
+        <AmbientBadge look={orbLook} />
+        {!isWindows && <NowPlayingBar look={orbLook} />}
+      </div>
 
       {/* The orb and calendar, a rule, a rail of icons for the areas, then the open area in a
           panel with rounded top corners, flush with the bottom of the window. */}

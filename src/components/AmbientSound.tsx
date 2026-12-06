@@ -1,0 +1,135 @@
+import { useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { chooseAmbient, setAmbientVolume, toggleAmbient, useAmbient } from "../ambient";
+import { AMBIENT_SOUNDS, SOUND_BY_ID } from "../ambientSounds";
+import { driftAt, driftPath } from "../drift";
+import { ExternalLink, MediaIcon } from "./common";
+
+/**
+ * The ambient sound's controls, in Settings and in its badge's card: play or pause and the volume,
+ * then the sounds to pick from (picking one plays it; None stops it), then who recorded the one
+ * picked and its licence.
+ */
+export function AmbientControls() {
+  const ambient = useAmbient();
+  const sound = ambient.sound ? SOUND_BY_ID.get(ambient.sound) : undefined;
+  const failed = ambient.failed ? SOUND_BY_ID.get(ambient.failed) : undefined;
+  const play = ambient.playing ? "Pause" : "Play";
+  return (
+    <div className="ambient-controls">
+      <div className="ambient-now">
+        <button type="button" className="ambient-play" aria-label={play} title={play} disabled={!sound} onClick={toggleAmbient}>
+          <MediaIcon name={ambient.playing ? "pause" : "play"} />
+        </button>
+        <input
+          type="range"
+          className="ambient-volume"
+          min={0}
+          max={1}
+          step={0.01}
+          value={ambient.volume}
+          aria-label="Volume"
+          style={{ "--fill": `${ambient.volume * 100}%` } as CSSProperties}
+          onChange={(e) => setAmbientVolume(Number(e.target.value))}
+        />
+      </div>
+      <div className="segmented ambient-choices" role="radiogroup" aria-label="Ambient sound">
+        {[null, ...AMBIENT_SOUNDS].map((s) => {
+          const on = (s?.id ?? null) === ambient.sound;
+          return (
+            <button key={s?.id ?? "none"} type="button" role="radio" aria-checked={on} className={on ? "on" : undefined} onClick={() => chooseAmbient(s?.id ?? null)}>
+              {s?.name ?? "None"}
+            </button>
+          );
+        })}
+      </div>
+      {failed && <span className="ambient-note setting-note-error">Couldn't play {failed.name}.</span>}
+      {sound && (
+        <span className="ambient-note">
+          {sound.name} recorded by <ExternalLink href={sound.source}>{sound.author}</ExternalLink>, {sound.license}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The ambient sound's name in the bottom-right corner, left of the song playing, while one is
+ * picked: its letters drift while it plays and settle when it's paused. Pointing at it opens its
+ * controls above; clicking it plays or pauses.
+ */
+export function AmbientBadge({ look }: { look: string }) {
+  const ambient = useAmbient();
+  const sound = ambient.sound ? SOUND_BY_ID.get(ambient.sound) : undefined;
+  if (!sound) return null;
+  const state = ambient.playing ? "playing" : "paused";
+  return (
+    <span className="ambient-anchor">
+      <button type="button" className={`glass-button look-${look} ambient-badge ${state}`} aria-label={`${sound.name}, ${state}`} onClick={toggleAmbient}>
+        <DriftingText text={sound.name} moving={ambient.playing} />
+      </button>
+      <div className="card menu-card ambient-card small" role="group" aria-label="Ambient sound">
+        <AmbientControls />
+      </div>
+    </span>
+  );
+}
+
+/** How long the letters take to start drifting, or to settle back, in seconds. */
+const EASE_S = 0.6;
+
+/**
+ * Text whose letters each drift on their own path (see drift.ts) while `moving`, easing in and back
+ * to their places. Still for anyone who asks for less motion.
+ */
+function DriftingText({ text, moving }: { text: string; moving: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const paths = useMemo(() => [...text].map((_, i) => driftPath(text, i)), [text]);
+  const movingRef = useRef(moving);
+  movingRef.current = moving;
+  const kick = useRef<() => void>(() => {});
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const letters = [...el.children] as HTMLElement[];
+    let frame = 0;
+    let energy = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      const dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
+      last = now;
+      const goal = movingRef.current ? 1 : 0;
+      energy += (goal - energy) * (1 - Math.exp(-dt / EASE_S));
+      if (!goal && energy < 0.003) {
+        for (const l of letters) l.style.transform = "";
+        frame = 0;
+        last = 0;
+        return;
+      }
+      letters.forEach((l, i) => {
+        const [x, y, tilt] = driftAt(paths[i], now / 1000);
+        l.style.transform = `translate(${(x * energy).toFixed(2)}px, ${(y * energy).toFixed(2)}px) rotate(${(tilt * energy).toFixed(2)}deg)`;
+      });
+      frame = requestAnimationFrame(tick);
+    };
+    kick.current = () => {
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+    if (movingRef.current) kick.current();
+    return () => {
+      cancelAnimationFrame(frame);
+      kick.current = () => {};
+    };
+  }, [paths]);
+  useEffect(() => {
+    if (moving) kick.current();
+  }, [moving]);
+  return (
+    <span ref={ref} className="drifting-text" aria-hidden>
+      {[...text].map((ch, i) => (
+        <span key={i} className="drift-letter">
+          {ch === " " ? " " : ch}
+        </span>
+      ))}
+    </span>
+  );
+}

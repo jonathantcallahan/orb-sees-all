@@ -1750,11 +1750,13 @@ body.task-dragging .task-card { transition: transform 200ms cubic-bezier(0.2, 0.
 .app-tools .timestamp { margin-left: 2px; }
 /* Always shown here, unlike the column refresh buttons that appear on hover. */
 .app-tools .refresh { visibility: visible; }
-/* The song playing on the Mac, at the bottom right across from Settings: its player's icon, its
+/* The bottom-right corner, across from Settings: the ambient sound's badge, then the song playing.
+   The song playing on the Mac: its player's icon, its
    artist (fainter) and title and its time in the status text's gray, then previous, play/pause and
    next in a glass pill like Settings. */
+.corner-tools { position: fixed; right: 16px; bottom: 16px; z-index: 6; display: flex; align-items: center; gap: 10px; }
 .now-playing {
-  position: fixed; right: 16px; bottom: 16px; z-index: 6; display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 8px; min-width: 0;
   max-width: min(46vw, 420px); font-size: 12px; color: var(--muted);
 }
 .now-playing-title, .now-playing-artist { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3312,3 +3314,47 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .dash-axis { display: flex; justify-content: space-between; gap: 8px; margin-right: 40px; padding-top: 4px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dash-axis > span { flex: none; white-space: nowrap; }
 .dash-axis > span:nth-child(2) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* The ambient sound's badge, left of the song playing: its name in a glass pill like Settings, a
+   little wider so its letters have room to drift while it plays (see DriftingText). Pointing at it
+   opens its controls above, as Refresh's menu opens. */
+.ambient-anchor { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
+.ambient-badge { padding: 2px 13px; }
+.ambient-badge.playing { color: var(--text); }
+.drifting-text { display: inline-flex; white-space: pre; }
+.drift-letter { display: inline-block; will-change: transform; }
+.ambient-card {
+  position: absolute; right: -6px; bottom: calc(100% + 8px); width: 300px; gap: 10px; padding: 10px 12px; cursor: default;
+  opacity: 0; pointer-events: none; transform: translateY(3px); transition: opacity 120ms ease, transform 120ms ease;
+}
+/* An invisible strip under the card bridges the gap, so the pointer can reach it. */
+.ambient-card::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 10px; }
+.ambient-anchor:is(:hover, :has(:focus-visible)) > .ambient-card { opacity: 1; pointer-events: auto; transform: none; }
+@media (prefers-reduced-motion: reduce) { .ambient-card { transition: none; } }
+/* Its controls, here and in Settings: play or pause beside the volume, the sounds to pick from on a
+   track like Segmented's that wraps, and who recorded the one picked. */
+.ambient-controls { display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+.ambient-now { display: flex; align-items: center; gap: 10px; }
+.ambient-play {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.ambient-play:hover:not(:disabled) { background: var(--grey-bg); }
+.ambient-play:disabled { color: var(--muted); cursor: default; }
+.ambient-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The volume: a thin track filled to where it's set, and a round knob. */
+.ambient-volume { flex: 1; min-width: 0; height: 16px; margin: 0; padding: 0; border: none; border-radius: 0; box-shadow: none; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; --fill: 70%; }
+.ambient-volume::-webkit-slider-runnable-track {
+  height: 3px; border-radius: 999px;
+  background: linear-gradient(to right, var(--muted) var(--fill), color-mix(in srgb, var(--text) 14%, transparent) var(--fill));
+}
+.ambient-volume::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%;
+  background: var(--surface); border: 1px solid color-mix(in srgb, var(--text) 28%, transparent); box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+}
+.ambient-volume:focus-visible { outline: none; }
+.ambient-volume:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
+.segmented.ambient-choices { display: flex; flex-wrap: wrap; border-radius: 12px; }
+.ambient-note { font-size: 11px; line-height: 1.4; color: var(--muted); }
+.ambient-note a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--muted) 45%, transparent); text-underline-offset: 2px; }
+.ambient-note a:hover { color: var(--text); }

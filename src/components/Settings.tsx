@@ -19,6 +19,7 @@ import { localDate } from "../scheduler";
 import { parseSelfDmState, SELF_DM_DEFAULT, selfDmEvery, type SelfDmEvery, type SelfDmState } from "../selfDm";
 import type { Theme } from "../theme";
 import { CloseIcon, InfoTip, Reveal, Segmented, Spinner } from "./common";
+import { AmbientControls } from "./AmbientSound";
 import type { OrbLook } from "./PressureBlob";
 
 const lines = (text: string) =>
@@ -816,6 +817,21 @@ export function Settings({
               <SettingRow label="Break" hint="How long each break lasts. Changing it starts the series over.">
                 <MinutesInput label="Break" value={pomodoro.breakMin} onChange={(breakMin) => setPomodoroSettings({ breakMin })} />
               </SettingRow>
+            </div>
+          </section>
+
+          <section className="settings-section">
+            <h4>Ambient sound</h4>
+            <div className="settings-group">
+              <div className="setting-row stacked">
+                <span className="setting-label">
+                  Sound
+                  <InfoTip label="About Sound">
+                    A looping recording to play while you work. While one is picked, its name sits at the bottom right: point at it for these controls, or click it to play or pause.
+                  </InfoTip>
+                </span>
+                <AmbientControls />
+              </div>
             </div>
           </section>
 
