@@ -55,6 +55,19 @@ const PALETTES: Record<OrbLook, MoodPalette> = {
     ],
   },
   // Gaia's mist is her ocean and sky when calm, through a stormy violet to the amber of her warmed air.
+  // Chronos: the tunnel's indigo, then its violet, then a magenta as it warms under stress; wisps of the orbs' blue-white.
+  clock: {
+    deep: [
+      [0.22, 0.24, 0.85],
+      [0.48, 0.28, 0.86],
+      [0.82, 0.26, 0.72],
+    ],
+    wisp: [
+      [0.66, 0.8, 1.0],
+      [0.78, 0.7, 1.0],
+      [0.96, 0.7, 0.92],
+    ],
+  },
   earth: {
     deep: [
       [0.16, 0.46, 0.94],
