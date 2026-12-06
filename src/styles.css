@@ -1574,7 +1574,11 @@ body.task-dragging .task-card { transition: transform 200ms cubic-bezier(0.2, 0.
 /* With nothing under the title (the global chat), the rule sits right under it. */
 .chat-modal-top:not(:has(.chat-ask)) { padding-bottom: 0; }
 .chat-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 10px 20px; }
-.chat-modal-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The chat's name, Claude's mark centered on its line, then what it's about; short of room the
+   subtitle gives way first, then the name. */
+.chat-modal-title { display: flex; align-items: center; min-width: 0; font-size: 13px; white-space: nowrap; }
+.chat-modal-name, .chat-modal-subtitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-modal-subtitle { flex-shrink: 1000; }
 .chat-ask {
   margin: 0 20px; padding: 10px 12px; border-radius: 10px;
   background: color-mix(in srgb, var(--amber) 10%, var(--surface));
@@ -1998,7 +2002,7 @@ button.now-playing-app:focus-visible { outline: 2px solid var(--accent); outline
 .chat-modal-subtitle { margin-left: 8px; color: color-mix(in srgb, var(--muted) 38%, var(--bg)); }
 /* Claude's mark after a chat's title, which opens its session in Claude; faint until there's a session. */
 .chat-claude-link {
-  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 5px; padding: 0; vertical-align: -4px;
+  flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-left: 5px; padding: 0;
   border: none; border-radius: 5px; background: none; cursor: pointer; transition: background 0.15s, opacity 0.15s;
 }
 .chat-claude-link:hover { background: var(--grey-bg); }

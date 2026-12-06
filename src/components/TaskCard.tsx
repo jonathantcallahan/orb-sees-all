@@ -1527,7 +1527,7 @@ export function SessionChat({
   const head = (
     <header className="chat-modal-head">
       <span className="chat-modal-title">
-        {title}
+        <span className="chat-modal-name">{title}</span>
         {claudeLink && <OpenChatInClaude taskId={taskId} turns={messages.length} />}
         {subtitle && <span className="chat-modal-subtitle">{subtitle}</span>}
       </span>
