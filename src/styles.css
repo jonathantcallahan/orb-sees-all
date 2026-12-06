@@ -2523,9 +2523,14 @@ button.epic-row-title.issue-open:hover { color: var(--accent); text-decoration: 
 button.epic-row-title.issue-open:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; border-radius: 3px; }
 /* An issue's details, in its epic's place: back to the epic before its title, its breadcrumb under it,
    then its fields as label and value, its description and its comments. */
-.issue-detail-head .title-line { align-items: flex-start; gap: 6px; }
-.issue-back { flex: none; margin: -3px 0 0 -6px; }
-.issue-detail-path { margin: 2px 0 0; }
+/* Its header is one row, everything in it centered on the line: back, Issue details and Chat at the
+   left, Refresh and close at the right. Its title under it, at an opportunity's title's size. */
+.epics-split .epic-issues-pane > .column-header.issue-detail-head { align-items: center; }
+.issue-detail-head .title-line { align-items: center; gap: 6px; }
+.issue-detail-head .epic-issues-tools { align-items: center; }
+.issue-back { flex: none; display: inline-flex; align-items: center; margin-left: -6px; }
+.issue-detail-title { margin: 8px 0 0; font-size: 15px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+.issue-detail-path { margin: 4px 0 0; }
 .issue-detail-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 7px 16px; margin-top: 14px; }
 .issue-detail-value { display: flex; align-items: center; min-width: 0; color: var(--text); }
 .issue-detail-labels { display: flex; flex-wrap: wrap; gap: 4px; }

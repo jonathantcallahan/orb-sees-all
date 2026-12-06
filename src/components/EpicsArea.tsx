@@ -951,8 +951,8 @@ function DetailSection({ fold, title, count, children }: { fold: keyof typeof DE
 }
 
 /**
- * One issue's details, in the right column in its epic's (or list's) place: back to the epic, its
- * title, its breadcrumb, then its status, who has it, who filed it, its size, priority, sprint, due date,
+ * One issue's details, in the right column in its epic's (or list's) place: a header with back to the
+ * epic, Issue details and its chat, then its title, its breadcrumb, then its status, who has it, who filed it, its size, priority, sprint, due date,
  * labels and dates, its description and its latest comments. What its card already had shows at once;
  * the rest as it's read.
  */
@@ -1035,7 +1035,7 @@ export function IssueDetailView({
           <button className="icon-button issue-back" title={`Back to ${back}`} aria-label={`Back to ${back}`} onClick={onBack}>
             <BackIcon />
           </button>
-          <h2 className="epic-issues-title">{title}</h2>
+          <h2>Issue details</h2>
           <button className={`project-chat-button${chat.on ? " on" : ""}`} aria-pressed={chat.on} aria-label={chat.on ? "Close its chat" : "Chat about this issue"} onClick={chat.toggle}>
             Chat
           </button>
@@ -1047,6 +1047,7 @@ export function IssueDetailView({
           </button>
         </span>
       </header>
+      <h3 className="issue-detail-title">{title}</h3>
       <p className="epic-row-meta epic-row-path small muted issue-detail-path">
         <IssuePath parents={parents} issue={{ key: issueKey, type, link }} />
       </p>
