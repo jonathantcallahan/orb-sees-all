@@ -700,7 +700,7 @@ export default function App() {
 }
 
 /** The bolt in Epics' icon: from its top right point down to the left, across, down to its bottom point, and back up. */
-const EPIC_BOLT = "M8.3 2.6L4.4 7.7H7L5.7 11.4L9.6 6.3H7";
+const EPIC_BOLT = "M8.1 3.25L4.8 7.6H7L5.9 10.75L9.2 6.4H7";
 
 /**
  * The Detail view's areas, in the rail's order, each drawn like the layout icons (filled for the area
