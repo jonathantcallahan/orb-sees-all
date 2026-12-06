@@ -1698,6 +1698,29 @@ body.task-dragging .task-card { transition: transform 200ms cubic-bezier(0.2, 0.
 .segmented button:hover { color: var(--text); }
 .segmented button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.06); }
 .segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The visualizer picker (see LookPicker): a looping strip of thumbnails between two arrows, the
+   chosen look's name under it. The strip shows two and a half each side, fading out at its ends. */
+.look-picker { display: grid; grid-template-columns: auto 180px auto; align-items: center; column-gap: 2px; }
+.look-strip {
+  position: relative; height: 38px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+.look-thumb {
+  position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; padding: 0; border: none; border-radius: 50%;
+  background: none; cursor: pointer; transition: transform 0.25s ease, opacity 0.25s ease;
+}
+.look-thumb img { display: block; width: 100%; height: 100%; }
+.look-thumb[aria-hidden="true"] { pointer-events: none; }
+.look-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.look-step {
+  display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%;
+  background: transparent; color: var(--muted); cursor: pointer; transition: color 0.15s, background 0.15s;
+}
+.look-step:hover { color: var(--text); background: var(--grey-bg); }
+.look-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.look-name { grid-column: 2; text-align: center; font-size: 10px; line-height: 12px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .look-thumb { transition: none; } }
 
 /* On/off: a small sliding toggle, accent when on. */
 .switch {

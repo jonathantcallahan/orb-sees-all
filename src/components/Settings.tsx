@@ -8,7 +8,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import * as db from "../db";
 import { discoverProjects } from "../jobs";
-import { ORB_LOOK_NAMES, ORB_LOOKS } from "../orbLook";
 import { useListeningStatus, type ListeningState } from "../orbMusic";
 import { activeChannels, activeEpics, channelLabel, projectName } from "../projects";
 import { areaOn, DANGER_ZONE, epicsGate, jiraDirect, useJiraDirect, projectConnectors, projectConnectorsReady, projectConnectorsRecent, projectsGate, saveProjectConnectors, setAreaOn, useAreasOn, useProjectConnectors, type Area } from "../features";
@@ -19,6 +18,7 @@ import { localDate } from "../scheduler";
 import { parseSelfDmState, SELF_DM_DEFAULT, selfDmEvery, type SelfDmEvery, type SelfDmState } from "../selfDm";
 import type { Theme } from "../theme";
 import { CloseIcon, InfoTip, Reveal, Segmented, Spinner } from "./common";
+import { LookPicker } from "./LookPicker";
 import { AmbientControls } from "./AmbientSound";
 import type { OrbLook } from "./PressureBlob";
 
@@ -780,12 +780,7 @@ export function Settings({
                 />
               </SettingRow>
               <SettingRow label="Visualizer" hint={orbLook === "frost" ? listeningHint(listening) : undefined}>
-                <Segmented
-                  label="Visualizer"
-                  value={orbLook}
-                  onChange={onOrbLookChange}
-                  options={ORB_LOOKS.map((look) => ({ value: look, label: ORB_LOOK_NAMES[look] }))}
-                />
+                <LookPicker value={orbLook} onChange={onOrbLookChange} />
               </SettingRow>
             </div>
           </section>
