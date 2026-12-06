@@ -2299,10 +2299,13 @@ textarea.add-insights-input { resize: vertical; line-height: 1.45; }
 .insight-tile-remove { flex: none; margin: -3px 0; padding: 1px 7px; font-size: 11px; color: var(--muted); opacity: 0; transition: opacity 0.15s; }
 .insight-tile-remove:hover { color: var(--text); }
 .insight-tile:hover .insight-tile-remove, .insight-tile-remove:focus-visible { opacity: 1; }
-/* A choice shown as its badge, which opens the menu (an opportunity's status): no
-   pill around it, and its chevron only while it's pointed at. */
+/* A choice shown as its badge, which opens the menu (an opportunity's status, an issue's): no
+   pill around it, and no chevron. */
 .badge-pick .filter-select, .badge-pick .filter-select:hover, .badge-pick .filter-select.open { height: auto; padding: 0; gap: 3px; border-color: transparent; background: none; box-shadow: none; }
 .badge-pick .filter-chevron { display: none; }
+/* Pointed at or open, its badge takes a tint of its own text over its color (darker in light, lighter
+   in dark), so it reads as something to click. */
+.badge-pick .filter-select:is(:hover, .open, :focus-visible) .badge { background-image: linear-gradient(color-mix(in srgb, currentColor 14%, transparent) 0 0); }
 .insight-tile-text { font-size: 12.5px; line-height: 1.45; }
 span.insight-tile-text { display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
 /* Its foot: its link at the right (see SiteLink), under a line across the whole card. */
