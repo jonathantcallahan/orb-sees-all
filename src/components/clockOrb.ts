@@ -1,7 +1,8 @@
 /**
  * Chronos: the PlayStation 2's crystal clock (see crystalClock for how it tells the time), drawn on
  * its own in the orb's place, with no glass around it, in the soft purple fog it hangs in on the PS2.
- * The fog fills the calendar column (see PressureBlob), a pale lavender mist on a light page.
+ * The fog fills the top of the calendar column out to the window's edges (see PressureBlob), a pale
+ * lavender mist on a light page.
  *
  * The clock is drawn in passes, each a post-process on the one before, the way the PS2 drew it:
  * - The fog: dark plum at the middle, a dusky violet haze toward the edges, big soft clouds rolling
@@ -59,11 +60,11 @@ uniform float uDrift;
 uniform float uStress;
 uniform vec2 uResolution;
 // The clock's middle and the orb's box, in the canvas's pixels; uFill 1 when the canvas fills the
-// calendar column, not the box alone.
+// top of the calendar column, not the box alone.
 uniform vec2 uCenter;
 uniform vec2 uBox;
 uniform float uFill;
-// 1 on a light page, where the fog is a pale lavender mist instead, so dark text reads on it.
+// 1 on a light page, where the fog is a pale lavender mist instead, in keeping with the page.
 uniform float uLight;
 varying vec2 vUv;
 ${NOISE}
@@ -94,11 +95,9 @@ void main() {
   col = mix(col, col * vec3(1.6, 0.7, 0.95), uStress * 0.7);
   float cover;
   if (uFill > 0.5) {
-    // Filling the column: further from the page's text color down behind the calendar, so it stays
-    // easy to read, and thinning only at the column's edges, unevenly, as fog does.
-    col *= mix(1.0, mix(0.6, 1.1, uLight), smoothstep(2.4, 5.0, r));
-    vec2 edges = min(px, uResolution - px);
-    cover = smoothstep(0.0, uBox.y * 0.12, min(edges.x, edges.y) * (1.0 + 0.4 * cloud));
+    // Filling the top of the column out to the window's edges: it thins only at the bottom, before
+    // the calendar's title, unevenly, as fog does.
+    cover = smoothstep(0.0, uBox.y * 0.3, px.y * (1.0 + 0.5 * cloud));
   } else {
     // In the box: thinning into the page by its edge (a circle that fits its shorter side).
     vec2 box = (px - uCenter) * 2.0 / min(uBox.x, uBox.y);
@@ -606,7 +605,7 @@ export function buildClockOrb(uniforms: OrbUniforms) {
     // The clock has no wave tips: its motes rise off drifting patches round it instead.
     moteWhere: true,
     moteGap: [0.03, 0.2] as [number, number],
-    // Its fog fills the calendar column (see PressureBlob).
+    // Its fog fills the top of the calendar column (see PressureBlob).
     fillsColumn: true,
     update: (dt: number) => {
       // The fog's roll: stepped, so a change in stress changes its speed, not where it is.

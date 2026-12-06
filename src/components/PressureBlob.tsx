@@ -229,8 +229,9 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
     const pointsTip = look === "kitten";
     const pointed = new THREE.Quaternion();
 
-    // A look whose backdrop fills the calendar column (Chronos's fog) draws over the whole column,
-    // behind the calendar, the camera still framing the orb's box.
+    // A look whose backdrop fills the top of the calendar column (Chronos's fog) draws from the
+    // window's top-left corner to the rule beside the calendar and down to the calendar's title,
+    // behind the column (fixed, so the column doesn't clip it), the camera still framing the orb's box.
     const column = "fillsColumn" in orb && orb.fillsColumn === true ? el.closest<HTMLElement>(".today-column") : null;
     const canvas = renderer.domElement;
     const resize = () => {
@@ -238,18 +239,13 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
       camera.aspect = box.width / box.height;
       if (column) {
         const col = column.getBoundingClientRect();
-        // Up to the rule beside the calendar, where there is one: the last 16px of its right padding
-        // are the gap before it.
+        // The rule, where there is one: the last 16px of the column's right padding are the gap before it.
         const right = Math.min(col.right, col.right - parseFloat(getComputedStyle(column).paddingRight) + 16);
-        const x = col.left - box.left;
-        const y = col.top - box.top;
-        const width = right - col.left;
-        el.style.position = "relative";
-        Object.assign(canvas.style, { position: "absolute", left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${col.height}px`, zIndex: "-1", pointerEvents: "none" });
-        renderer.setSize(width, col.height, false);
-        camera.setViewOffset(box.width, box.height, x, y, width, col.height);
+        const title = column.querySelector(".column-header")?.getBoundingClientRect().top ?? col.bottom;
+        Object.assign(canvas.style, { position: "fixed", left: "0", top: "0", width: `${right}px`, height: `${title}px`, zIndex: "-1", pointerEvents: "none" });
+        renderer.setSize(right, title, false);
+        camera.setViewOffset(box.width, box.height, -box.left, -box.top, right, title);
       } else {
-        el.style.position = "";
         canvas.style.cssText = "";
         renderer.setSize(box.width, box.height, false);
         camera.clearViewOffset();
@@ -347,7 +343,6 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
       particles.dispose();
       renderer.dispose();
       el.removeChild(renderer.domElement);
-      el.style.position = "";
     };
   }, [look]);
 
