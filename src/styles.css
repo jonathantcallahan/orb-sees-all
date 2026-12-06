@@ -1996,6 +1996,15 @@ button.now-playing-app:focus-visible { outline: 2px solid var(--accent); outline
 
 /* After the chat's title, what it's for, lighter. */
 .chat-modal-subtitle { margin-left: 8px; color: color-mix(in srgb, var(--muted) 38%, var(--bg)); }
+/* Claude's mark after a chat's title, which opens its session in Claude; faint until there's a session. */
+.chat-claude-link {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 5px; padding: 0; vertical-align: -4px;
+  border: none; border-radius: 5px; background: none; cursor: pointer; transition: background 0.15s, opacity 0.15s;
+}
+.chat-claude-link:hover { background: var(--grey-bg); }
+.chat-claude-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.chat-claude-link.off { opacity: 0.35; cursor: default; }
+.chat-claude-link.off:hover { background: none; }
 
 /* Onboarding's walk-through for a step that needs the person: numbered steps, a button that does
    the fiddly part, in the screen's small text. */

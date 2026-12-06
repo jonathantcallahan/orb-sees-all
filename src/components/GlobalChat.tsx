@@ -99,6 +99,7 @@ export function GlobalChat({
     <SessionChat
       taskId={key}
       title="Mochi"
+      claudeLink={false}
       subtitle="Ask Mochi to adjust your workspace"
       ask={null}
       plain

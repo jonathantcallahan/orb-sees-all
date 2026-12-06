@@ -1335,6 +1335,37 @@ export function ClaudeSpark() {
   );
 }
 
+/**
+ * Claude's mark, after a chat's title: it opens the chat's session in Claude Desktop, where the
+ * conversation carries on. Before the chat's first turn there's no session yet, so it's faint and
+ * says so on hover.
+ */
+function OpenChatInClaude({ taskId, turns }: { taskId: string; turns: number }) {
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  // The session is made by the chat's first turn: read again as the conversation grows.
+  useEffect(() => {
+    let live = true;
+    db.getSessionLinks().then((links) => live && setSessionId(links[taskId]?.sessionId ?? null));
+    return () => {
+      live = false;
+    };
+  }, [taskId, turns]);
+  const mark = <img src={CLAUDE_ICON} width={12} height={12} alt="" />;
+  if (!sessionId)
+    return (
+      <HoverTip text="Opens in Claude once the chat has started">
+        <span className="chat-claude-link off" aria-disabled="true" aria-label="Open in Claude">
+          {mark}
+        </span>
+      </HoverTip>
+    );
+  return (
+    <button type="button" className="chat-claude-link" title="Open in Claude" aria-label="Open in Claude" onClick={() => openUrl(resumeSessionUrl(sessionId))}>
+      {mark}
+    </button>
+  );
+}
+
 /** What the session is waiting on you for: the step it stopped at and what it asked. */
 export interface SessionAsk {
   /** 1-based step number, or null when the only thing waiting is a message to send. */
@@ -1373,6 +1404,7 @@ export function SessionChat({
   bare = false,
   hideSteps = false,
   headAction,
+  claudeLink = true,
   subtitle,
   extra,
   empty,
@@ -1402,6 +1434,8 @@ export function SessionChat({
   canReply: boolean;
   /** Beside the close button (New chat, in the global chat). */
   headAction?: ReactNode;
+  /** Claude's mark after the title, which opens the chat's session in Claude (all but the main chat). */
+  claudeLink?: boolean;
   /** A lighter line after the title, saying what the chat is for. */
   subtitle?: string;
   /** More cards under the conversation once Claude's turn is over (proposed changes, in the global chat). */
@@ -1494,6 +1528,7 @@ export function SessionChat({
     <header className="chat-modal-head">
       <span className="chat-modal-title">
         {title}
+        {claudeLink && <OpenChatInClaude taskId={taskId} turns={messages.length} />}
         {subtitle && <span className="chat-modal-subtitle">{subtitle}</span>}
       </span>
       <span className="chat-modal-head-actions">
