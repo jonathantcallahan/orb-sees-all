@@ -655,14 +655,38 @@ describe("the sprints an opportunity can be added to", () => {
 });
 
 describe("adding an opportunity to a sprint through Claude", () => {
-  it("creates one story (or a task) with its description as written, then puts it in the sprint by name", () => {
-    const text = addToSprintPrompt({ projectKey: "ABC", summary: 'The "fast" path', description: "Share links.\n\nNotes:\n- From the survey", sprint: "ABC Sprint 26" });
+  const item = { projectKey: "ABC", summary: 'The "fast" path', description: "Share links.\n\nNotes:\n- From the survey" };
+
+  it("creates one story (or a task) with its description as written, then puts it in the sprint the Epics area read, by its id", () => {
+    const text = addToSprintPrompt({ ...item, sprint: { id: 3066, name: "Ready for Refinement" } });
 
     expect(text).toContain('projectKey "ABC", issueTypeName "Story", summary "The \'fast\' path"');
     expect(text).toContain('issueTypeName "Task"');
     expect(text).toContain("<<<DESCRIPTION\nShare links.\n\nNotes:\n- From the survey\nDESCRIPTION>>>");
-    expect(text).toContain('sprint = "ABC Sprint 26"');
-    expect(text).toContain('"customfield_10020"');
+    expect(text).toContain('{"customfield_10020": 3066}');
+    expect(text).not.toContain('sprint = "Ready for Refinement"');
     expect(text).toContain(ATLASSIAN_RULE);
+  });
+
+  it("without its id, finds the sprint by name among the project's own issues", () => {
+    const text = addToSprintPrompt({ ...item, sprint: { name: "Ready for Refinement" } });
+
+    expect(text).toContain('project = ABC AND sprint = "Ready for Refinement"');
+    expect(text).toMatch(/more than one.*most of these issues/);
+  });
+});
+
+describe("finding a sprint by name", () => {
+  it("looks in the issue's own project when a chat moves it to a sprint", () => {
+    const text = changeJiraIssuePrompt({ key: "CPS-12", sprint: "Ready for Refinement" });
+
+    expect(text).toContain('project = CPS AND sprint = "Ready for Refinement"');
+  });
+
+  it("reads the Ready for refinement sprint with the most of the project's issues when names repeat", () => {
+    const text = sprintEpicsPrompt("CPS", "refinement", null);
+
+    expect(text).toMatch(/more than one is so named.*the most of the project's issues/);
+    expect(text).toContain('"sprint": {"id": number, "name": string');
   });
 });

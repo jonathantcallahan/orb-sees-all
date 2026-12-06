@@ -1333,10 +1333,11 @@ After, ${JSON_ONLY} Shape: {"sent": boolean, "key": string|null, "link": string|
  * Creates an issue for an opportunity in the backlog, as the user asked from its details, and puts it in
  * the open sprint of that name (as createInSprint does through Mochi's own connection).
  */
-export function addToSprintPrompt(a: { projectKey: string; summary: string; description: string; sprint: string }): string {
-  return `Create one Jira issue by calling createJiraIssue once, with projectKey "${a.projectKey.replace(/"/g, "")}", issueTypeName "Story", summary "${a.summary.replace(/"/g, "'")}" and the description below (contentFormat "markdown"), exactly as written: do not reword, shorten, add to, or reformat it, and leave it out if it's empty. ${ATLASSIAN_RULE} Don't set an assignee. If Jira says that project has no Story issue type, create it once more with issueTypeName "Task"; if that fails too, or the summary "cannot be set", don't retry: put Jira's message in error word for word.
+export function addToSprintPrompt(a: { projectKey: string; summary: string; description: string; sprint: { id?: number | null; name: string } }): string {
+  const project = a.projectKey.replace(/"/g, "");
+  return `Create one Jira issue by calling createJiraIssue once, with projectKey "${project}", issueTypeName "Story", summary "${a.summary.replace(/"/g, "'")}" and the description below (contentFormat "markdown"), exactly as written: do not reword, shorten, add to, or reformat it, and leave it out if it's empty. ${ATLASSIAN_RULE} Don't set an assignee. If Jira says that project has no Story issue type, create it once more with issueTypeName "Task"; if that fails too, or the summary "cannot be set", don't retry: put Jira's message in error word for word.
 
-Then put it in the sprint named ${JSON.stringify(a.sprint)}. Find that sprint's id: search \`sprint = ${JSON.stringify(a.sprint)}\` with fields ["customfield_10020"] and maxResults 1, and take the id of the sprint in customfield_10020 with that name (an active or future one). Then editJiraIssue on the new issue once, with fields {"customfield_10020": <its id, a number>}. If there's no such open sprint, or Jira refuses, keep the issue: set sprint null and say why in error.
+Then put it in the sprint ${JSON.stringify(a.sprint.name)}: ${a.sprint.id ? `editJiraIssue on the new issue once, with fields {"customfield_10020": ${a.sprint.id}} (that sprint's id; another team's board can have a sprint by the same name, so use this id, not the name).` : `${sprintByName(project, a.sprint.name)} Then editJiraIssue on the new issue once, with fields {"customfield_10020": <its id, a number>}.`} If there's no such open sprint, or Jira refuses, keep the issue: set sprint null and say why in error.
 ${JIRA_APPLY_RULES}
 
 Description (between the markers):
@@ -1401,6 +1402,14 @@ After, ${JSON_ONLY} Shape: {"sent": boolean, "key": string|null, "link": string|
 }
 
 /**
+ * How Claude finds a project's open sprint by its name: among the project's own issues, since other
+ * teams' boards can have a sprint by the same name ("Ready for Refinement").
+ */
+function sprintByName(project: string, name: string): string {
+  return `Find that sprint's id: search \`project = ${project.replace(/"/g, "")} AND sprint = ${JSON.stringify(name)}\` with fields ["customfield_10020"] and maxResults 50, and look at the sprints in customfield_10020 with that name that are active or future. If there's more than one (another team's sprint by the same name), take the one most of these issues are in.`;
+}
+
+/**
  * Changes one Jira issue as the user reviewed it on a chat's card (see the change_jira_issue action):
  * each field given, once, and nothing else. It reads the issue before and after, so the planner can
  * bring what it shows up to date without reading the sprint again.
@@ -1441,7 +1450,7 @@ export function changeJiraIssuePrompt(c: {
     steps.push(
       c.sprint.trim().toLowerCase() === "backlog"
         ? `Sprint: take it out of its sprint, back to the backlog: editJiraIssue fields {"customfield_10020": null}.`
-        : `Sprint: move it to the sprint named ${JSON.stringify(c.sprint)}. Find that sprint's id: search \`sprint = ${JSON.stringify(c.sprint)}\` with fields ["customfield_10020"] and maxResults 1, and take the id of the sprint in customfield_10020 with that name (an active or future one). Then editJiraIssue fields {"customfield_10020": <its id, a number>}. If there's no such open sprint, put "sprint" in not_changed and say so in error.`,
+        : `Sprint: move it to the sprint named ${JSON.stringify(c.sprint)}. ${sprintByName(c.key.slice(0, c.key.lastIndexOf("-")), c.sprint)} Then editJiraIssue fields {"customfield_10020": <its id, a number>}. If there's no such open sprint, put "sprint" in not_changed and say so in error.`,
     );
   if (c.comment) steps.push(`Comment: add this comment once with addCommentToJiraIssue (contentFormat "markdown"), exactly: ${JSON.stringify(c.comment)}`);
   return `Make these changes to the Jira issue ${c.key}, which I reviewed and approved. ${ATLASSIAN_RULE}
@@ -1521,7 +1530,7 @@ export function sprintEpicsPrompt(project: string, which: SprintChoice, sizeFiel
     which === "current"
       ? `Search \`${base} AND sprint in openSprints()\` with fields ["customfield_10020"] and maxResults 5: the sprint is the active one. If the issues are in more than one active sprint (teams on separate boards), take the one with the most issues (searchResultMode "count" on \`${base} AND sprint = <its id>\`).`
       : which === "refinement"
-        ? `${future} The sprint is the one named "Ready for refinement" (in any case), or, if none is, the one named for refinement.`
+        ? `${future} The sprint is the one named "Ready for refinement" (in any case), or, if none is, the one named for refinement. If more than one is so named (another team's board can have a sprint by the same name that a few of the project's issues are in), take the one with the most of the project's issues (searchResultMode "count" on \`${base} AND sprint = <its id>\`).`
         : `${future} A future sprint with no startDate is usually a backlog bucket ("Backlog", "Ready for refinement", "Icebox"), not a sprint. The upcoming sprint is the one with the earliest startDate; if none has one, the one whose name comes next after the sprint under way (e.g. "Sprint 25" after "Sprint 24"), never a bucket.`;
   return `List the epics with work in the Jira project ${project}'s ${SPRINT_ASKED[which].asked}. ${ATLASSIAN_RULE}
 
@@ -1538,11 +1547,11 @@ Jira's search results are large, so ask only for the fields named here, with the
       : ""
   }
 
-For the sprint: name, start and end (its startDate and endDate as Jira gives them, or null). If the project has no ${SPRINT_ASKED[which].none}, set sprint to null and epics to [].
+For the sprint: id (its id in Jira, a number), name, start and end (its startDate and endDate as Jira gives them, or null). If the project has no ${SPRINT_ASKED[which].none}, set sprint to null and epics to [].
 For each epic: key, title (its summary), status (Jira's status name), category ("done", "in_progress" or "todo", from its status's category), link (https://<the site's host>/browse/<key>), due (its duedate, YYYY-MM-DD, or null when it has none), assignee (the epic's own assignee's displayName, or null when no one has it) and avatar (their 48x48 avatarUrl, or null), parents (the issue it's under, from its parent field, as a one-item list with its key, type (its issue type's name, e.g. "Initiative"), title (its summary) and link (https://<the site's host>/browse/<key>); [] when it has no parent), issues: each of its issues in the sprint, with key, category ("done" if 3 found it, "in_progress" if 4 found it, otherwise "todo"), done_at (a done issue's statuscategorychangedate as Jira gives it, otherwise null), assignee (its assignee's displayName, or null when it's unassigned), avatar (the assignee's 48x48 avatarUrl, or null), type (its issue type's name) and size (its T-shirt size, the size field's value: XS, S, M, L, XL or XXL, or null when it has none), sized: from 7, each of its issues that has a size, as "<size>:<category>" (the category from its statusCategory: "done", "in_progress" or "todo"), e.g. ["M:done", "L:todo"], or null when 7 failed, and progress: its counts from 6, done (the Done count), started (the In Progress count) and total (the first), or null if its count searches failed. An Epic that's in the sprint itself is listed too, even with no issues of its own there. Every other issue in the sprint goes in exactly one epic's issues, or, when it's in no epic, in strays (with key, category, done_at, assignee, avatar, type and size, as an epic's issues have), and unparented is how many strays there are.
 
 If every search fails (an error, or access denied), don't report an empty sprint: set error to what went wrong, in a few words. Only report no epics when a search worked and found none.
 
 ${READ_ONLY}
-${JSON_ONLY} Shape: {"sprint": {"name": string, "start": string|null, "end": string|null}|null, "epics": [{"key": string, "title": string, "status": string|null, "category": "done"|"in_progress"|"todo", "link": string|null, "due": string|null, "assignee": string|null, "avatar": string|null, "parents": [{"key": string, "type": string|null, "title": string|null, "link": string|null}], "sized": [string]|null, "issues": [{"key": string, "category": "done"|"in_progress"|"todo", "done_at": string|null, "assignee": string|null, "avatar": string|null, "type": string|null, "size": string|null}], "progress": {"done": number, "started": number, "total": number}|null}], "unparented": number, "strays": [{"key": string, "category": "done"|"in_progress"|"todo", "done_at": string|null, "assignee": string|null, "avatar": string|null, "type": string|null, "size": string|null}], "error": string|null${sizeField === undefined ? ', "size_field": string|null' : ""}}`;
+${JSON_ONLY} Shape: {"sprint": {"id": number, "name": string, "start": string|null, "end": string|null}|null, "epics": [{"key": string, "title": string, "status": string|null, "category": "done"|"in_progress"|"todo", "link": string|null, "due": string|null, "assignee": string|null, "avatar": string|null, "parents": [{"key": string, "type": string|null, "title": string|null, "link": string|null}], "sized": [string]|null, "issues": [{"key": string, "category": "done"|"in_progress"|"todo", "done_at": string|null, "assignee": string|null, "avatar": string|null, "type": string|null, "size": string|null}], "progress": {"done": number, "started": number, "total": number}|null}], "unparented": number, "strays": [{"key": string, "category": "done"|"in_progress"|"todo", "done_at": string|null, "assignee": string|null, "avatar": string|null, "type": string|null, "size": string|null}], "error": string|null${sizeField === undefined ? ', "size_field": string|null' : ""}}`;
 }

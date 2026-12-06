@@ -644,7 +644,7 @@ describe("Jira and Confluence through Atlassian's Rovo connector", () => {
       prompts.epicCheckPrompt("PAY-1"),
       prompts.epicChildrenPrompt("PAY-1"),
       prompts.createTicketPrompt("Add export", "project: ABC\ntype: Task\n\nBody"),
-      prompts.addToSprintPrompt({ projectKey: "ABC", summary: "Add export", description: "Body", sprint: "Sprint 25" }),
+      prompts.addToSprintPrompt({ projectKey: "ABC", summary: "Add export", description: "Body", sprint: { id: 25, name: "Sprint 25" } }),
       prompts.requirementsPrompt({ doc: { title: "Refunds PRD", link: "https://wiki.example.com/spaces/ABC/pages/123/Refunds+PRD" } }),
       prompts.projectPrompt({ channels: [{ channel_id: "C1", name: "x" }], userId: "U1", previous: null, profile: null, lastRefreshedAt: null, now: new Date("2026-11-16T10:00:00Z") }),
     ];

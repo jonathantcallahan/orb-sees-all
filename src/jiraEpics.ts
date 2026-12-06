@@ -111,17 +111,26 @@ export function upcomingSprint(future: RawSprint[], current: RawSprint | null): 
   return (after === null ? numbered[0] : numbered.find((s) => num(s) > after)) ?? null;
 }
 
-/** The Ready for refinement sprint, of the future ones: the one named so, or else one named for refinement. */
-export function refinementSprint(future: RawSprint[]): RawSprint | null {
-  return future.find((s) => /ready for refinement/i.test(s.name)) ?? future.find((s) => /refine/i.test(s.name)) ?? null;
+/**
+ * The Ready for refinement sprints, of the future ones: those named so, or else those named for
+ * refinement. Usually one, but other teams' boards can have a sprint by the same name that one of the
+ * project's issues ended up in.
+ */
+export function refinementSprints(future: RawSprint[]): RawSprint[] {
+  const named = future.filter((s) => /ready for refinement/i.test(s.name));
+  return named.length ? named : future.filter((s) => /refine/i.test(s.name));
+}
+
+/** Of some sprints, the one with the most of the issues `base` finds: the project's own, when another team's sprint holds a few of them. */
+async function mostIssues(jira: Jira, base: string, sprints: RawSprint[]): Promise<RawSprint | null> {
+  if (sprints.length <= 1) return sprints[0] ?? null;
+  const counts = await Promise.all(sprints.map((s) => countIssues(jira, `${base} AND sprint = ${s.id}`).catch(() => 0)));
+  return sprints[counts.indexOf(Math.max(...counts))];
 }
 
 /** The sprint under way: when the project's issues are in more than one (teams on separate boards), the one with the most of them. */
 async function currentSprint(jira: Jira, base: string, sprintField: string): Promise<RawSprint | null> {
-  const active = await sprintsFound(jira, `${base} AND sprint in openSprints() AND sprint not in futureSprints()`, sprintField, "active");
-  if (active.length <= 1) return active[0] ?? null;
-  const counts = await Promise.all(active.map((s) => countIssues(jira, `${base} AND sprint = ${s.id}`).catch(() => 0)));
-  return active[counts.indexOf(Math.max(...counts))];
+  return mostIssues(jira, base, await sprintsFound(jira, `${base} AND sprint in openSprints() AND sprint not in futureSprints()`, sprintField, "active"));
 }
 
 type Parent = { key: string; type: string | null; title: string | null };
@@ -168,7 +177,7 @@ export async function readSprintEpics(jira: Jira, project: string, which: Sprint
     which === "current"
       ? await currentSprint(jira, base, sprintField)
       : which === "refinement"
-        ? refinementSprint(await future())
+        ? await mostIssues(jira, base, refinementSprints(await future()))
         : await future().then(async (found) =>
             // Only when no future sprint has a start date does it go by the numbering from the sprint under way.
             upcomingSprint(found, found.some((s) => s.startDate) ? null : await currentSprint(jira, base, sprintField)),
@@ -284,6 +293,7 @@ export async function readSprintEpics(jira: Jira, project: string, which: Sprint
   });
   return {
     sprint: {
+      id: sprint.id,
       name: sprint.name,
       start: sprint.startDate ?? null,
       end: sprint.endDate ?? null,
@@ -389,22 +399,26 @@ async function assignable(jira: Jira, key: string, name: string): Promise<string
   return pick?.accountId ?? null;
 }
 
-/** An open (active or future) sprint by name, from the issues in it, else from the boards of the issue's project. */
-async function openSprintNamed(jira: Jira, key: string, name: string, sprintField: string): Promise<RawSprint | null> {
+/**
+ * A project's open (active or future) sprint by name: on the project's own boards, else one the
+ * project's issues are in. Never one found by name alone across Jira, where other teams' boards can
+ * have a sprint by the same name ("Ready for Refinement"). With more than one, the one holding the most
+ * of the project's issues.
+ */
+async function openSprintNamed(jira: Jira, project: string, name: string, sprintField: string): Promise<RawSprint | null> {
   const want = name.trim().toLowerCase();
   const open = (s: RawSprint) => (s.state === "active" || s.state === "future") && s.name.trim().toLowerCase() === want;
-  const inIssues = await searchIssues(jira, `sprint = ${jqlString(name.trim())}`, [sprintField], 20).catch(() => []);
-  const found = inIssues.flatMap((i) => sprintsOf(i.fields, sprintField)).find(open);
-  if (found) return found;
-  // A sprint with no issues in it yet: look on the project's boards.
-  const project = key.split("-")[0];
+  const found = new Map<number, RawSprint>();
   const boards = await jira.get<{ values?: { id: number }[] }>(`/rest/agile/1.0/board?projectKeyOrId=${project}&type=scrum&maxResults=50`).catch(() => ({ values: [] }));
   for (const b of boards.values ?? []) {
     const sprints = await jira.get<{ values?: RawSprint[] }>(`/rest/agile/1.0/board/${b.id}/sprint?state=active,future&maxResults=50`).catch(() => ({ values: [] }));
-    const s = (sprints.values ?? []).find(open);
-    if (s) return s;
+    for (const s of (sprints.values ?? []).filter(open)) found.set(s.id, s);
   }
-  return null;
+  if (!found.size) {
+    const inIssues = await searchIssues(jira, `project = ${project} AND sprint = ${jqlString(name.trim())}`, [sprintField], 50).catch(() => []);
+    for (const s of inIssues.flatMap((i) => sprintsOf(i.fields, sprintField)).filter(open)) found.set(s.id, s);
+  }
+  return mostIssues(jira, `project = ${project}`, [...found.values()]);
 }
 
 /**
@@ -516,7 +530,7 @@ export async function changeIssue(jira: Jira, c: IssueChange): Promise<JiraIssue
         await jira.post("/rest/agile/1.0/backlog/issue", { issues: [key] });
         changed.push("sprint");
       } else {
-        const s = await openSprintNamed(jira, key, c.sprint, sprintField);
+        const s = await openSprintNamed(jira, key.slice(0, key.lastIndexOf("-")), c.sprint, sprintField);
         if (!s) refused("sprint", `there's no open sprint named "${c.sprint}".`);
         else {
           await jira.post(`/rest/agile/1.0/sprint/${s.id}/issue`, {
@@ -585,7 +599,7 @@ async function workType(jira: Jira, project: string): Promise<{ id?: string; nam
  * of that name (as addToSprintPrompt asks Claude): a Story (or the project's kind of work) with its title
  * and description. An issue Jira creates but won't take into the sprint is kept, with why in error.
  */
-export async function createInSprint(jira: Jira, a: { projectKey: string; summary: string; description: string; sprint: string }): Promise<SprintAdded> {
+export async function createInSprint(jira: Jira, a: { projectKey: string; summary: string; description: string; sprint: { id?: number | null; name: string } }): Promise<SprintAdded> {
   const project = a.projectKey.trim().toUpperCase();
   if (!PROJECT_KEY.test(project)) throw new Error(`Not a Jira project key: ${a.projectKey}`);
   const type = await workType(jira, project);
@@ -601,11 +615,12 @@ export async function createInSprint(jira: Jira, a: { projectKey: string; summar
   if (!key || !ISSUE_KEY.test(key)) return { sent: false, key: null, link: null, sprint: null, error: "Jira didn't say which issue it created" };
   const link = issueLink(jira.site, key);
   try {
-    const s = await openSprintNamed(jira, key, a.sprint, sprintFieldOf(await jiraFields(jira)));
-    if (!s) return { sent: true, key, link, sprint: null, error: `Created ${key}, but there's no open sprint named "${a.sprint}" to put it in.` };
+    // The sprint the Epics area read, by its id; by name (in the project) only for a read from before ids were kept.
+    const s = a.sprint.id ? { id: a.sprint.id, name: a.sprint.name } : await openSprintNamed(jira, project, a.sprint.name, sprintFieldOf(await jiraFields(jira)));
+    if (!s) return { sent: true, key, link, sprint: null, error: `Created ${key}, but ${project} has no open sprint named "${a.sprint.name}" to put it in.` };
     await jira.post(`/rest/agile/1.0/sprint/${s.id}/issue`, { issues: [key] });
     return { sent: true, key, link, sprint: s.name, error: null };
   } catch (e) {
-    return { sent: true, key, link, sprint: null, error: `Created ${key}, but Jira didn't put it in ${a.sprint}: ${e instanceof Error ? e.message : String(e)}` };
+    return { sent: true, key, link, sprint: null, error: `Created ${key}, but Jira didn't put it in ${a.sprint.name}: ${e instanceof Error ? e.message : String(e)}` };
   }
 }

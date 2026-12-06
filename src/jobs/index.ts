@@ -653,9 +653,11 @@ export async function addOpportunityToSprint(id: string, project: string, which:
         if (!item) throw new Error("That opportunity is gone");
         if (item.issue) throw new Error(`It's already in Jira as ${item.issue.key}`);
         if (!item.title.trim()) throw new Error("Give it a title first: that's its issue's summary");
-        const sprint = (await db.getSprintEpics())[sprintKey(project, which)]?.sprint?.name;
-        if (!sprint) throw new Error(`${project} has no ${SPRINT_WORD[which]} to add it to`);
-        const input = { projectKey: project, summary: item.title.trim(), description: issueDescription(item), sprint };
+        const read = (await db.getSprintEpics())[sprintKey(project, which)]?.sprint;
+        if (!read?.name) throw new Error(`${project} has no ${SPRINT_WORD[which]} to add it to`);
+        const sprint = read.name;
+        // The very sprint the Epics area shows, by its id: another team's can have the same name.
+        const input = { projectKey: project, summary: item.title.trim(), description: issueDescription(item), sprint: { id: read.id ?? null, name: sprint } };
         if (jira) status(`Adding it to ${sprint} in Jira`);
         const { data, costUsd } = jira
           ? { data: await createInSprint(jira, input), costUsd: 0 }

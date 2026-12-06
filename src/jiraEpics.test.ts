@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./db", () => ({}));
 
 import { jiraClient, type Send } from "./jira";
-import { changeIssue, commentBody, createInSprint, readEpicChildren, readIssuesByKey, readSprintEpics, refinementSprint, upcomingSprint } from "./jiraEpics";
+import { changeIssue, commentBody, createInSprint, readEpicChildren, readIssuesByKey, readSprintEpics, refinementSprints, upcomingSprint } from "./jiraEpics";
 
 let sites = 0;
 
@@ -48,16 +48,41 @@ describe("upcomingSprint", () => {
   });
 });
 
-describe("refinementSprint", () => {
+describe("refinementSprints", () => {
   const s = (id: number, name: string) => ({ id, name, state: "future" });
+  const ids = (found: { id: number }[]) => found.map((f) => f.id);
 
-  it("takes the future sprint named Ready for refinement, in any case", () => {
-    expect(refinementSprint([s(2, "Sprint 25"), s(8, "Refinement ideas"), s(9, "Ready for Refinement")])?.id).toBe(9);
+  it("takes the future sprints named Ready for refinement, in any case", () => {
+    expect(ids(refinementSprints([s(2, "Sprint 25"), s(8, "Refinement ideas"), s(9, "Ready for Refinement"), s(12, "ready for refinement")]))).toEqual([9, 12]);
   });
 
-  it("takes one named for refinement when none is named so, and none when no name says it", () => {
-    expect(refinementSprint([s(2, "Sprint 25"), s(8, "To refine")])?.id).toBe(8);
-    expect(refinementSprint([s(2, "Sprint 25"), s(9, "Backlog")])).toBeNull();
+  it("takes those named for refinement when none is named so, and none when no name says it", () => {
+    expect(ids(refinementSprints([s(2, "Sprint 25"), s(8, "To refine")]))).toEqual([8]);
+    expect(refinementSprints([s(2, "Sprint 25"), s(9, "Backlog")])).toEqual([]);
+  });
+});
+
+describe("reading the Ready for refinement sprint", () => {
+  const TEAM = { id: 3066, name: "Ready for Refinement", state: "future" };
+  const OTHER = { id: 9386, name: "Ready for Refinement", state: "future" };
+
+  it("reads the one holding most of the project's issues when another team's has the same name", async () => {
+    const { jira, sent } = fakeJira((_method, path, body) => {
+      if (path === "/rest/api/3/field") return FIELDS;
+      if (path === "/rest/api/3/search/approximate-count") return { count: body.jql.endsWith("sprint = 3066") ? 50 : 1 };
+      if (path !== "/rest/api/3/search/jql") return undefined;
+      const jql: string = body.jql;
+      if (jql.includes("sprint in futureSprints()"))
+        return jql.includes("sprint not in (") ? empty : { issues: [{ key: "A-58", fields: { customfield_10020: [OTHER] } }, { key: "A-7", fields: { customfield_10020: [TEAM] } }], isLast: true };
+      if (jql.endsWith("sprint = 3066")) return { issues: [{ key: "A-7", fields: { status: status("new") } }], isLast: true };
+      return empty;
+    });
+
+    const out = await readSprintEpics(jira, "A", "refinement", null);
+
+    expect(out.sprint).toEqual({ id: 3066, name: "Ready for Refinement", start: null, end: null });
+    expect(out.strays.map((i) => i.key)).toEqual(["A-7"]);
+    expect(sent.some((r) => r.path === "/rest/api/3/search/jql" && r.body.jql.endsWith("sprint = 9386"))).toBe(false);
   });
 });
 
@@ -114,7 +139,7 @@ describe("readSprintEpics", () => {
   it("reads the sprint, its epics with their issues, counts and sizes, and the issues in no epic", async () => {
     const { jira } = fakeJira(answer);
     const read = await readSprintEpics(jira, "A", "current", undefined);
-    expect(read.sprint).toEqual({ name: "Sprint 24", start: SPRINT_24.startDate, end: SPRINT_24.endDate });
+    expect(read.sprint).toEqual({ id: 24, name: "Sprint 24", start: SPRINT_24.startDate, end: SPRINT_24.endDate });
     // The size field is the one most of the sprint's issues have a size in.
     expect(read.size_field).toBe("customfield_10349");
     const a10 = read.epics.find((e) => e.key === "A-10")!;
@@ -161,7 +186,7 @@ describe("readSprintEpics", () => {
       return jql.startsWith("key in (") || jql.startsWith("parent in (") ? empty : undefined;
     });
     const read = await readSprintEpics(jira, "A", "refinement", "customfield_10276");
-    expect(read.sprint).toEqual({ name: "Ready for Refinement", start: null, end: null });
+    expect(read.sprint).toEqual({ id: 66, name: "Ready for Refinement", start: null, end: null });
     expect(read.strays.map((i) => i.key)).toEqual(["A-7"]);
     expect(sent.some((r) => r.body?.jql?.includes("openSprints()"))).toBe(false);
   });
@@ -326,12 +351,12 @@ describe("changeIssue", () => {
     });
     const out = await changeIssue(jira, { key: "A-1", sprint: "sprint 25" });
     expect(out.changed).toEqual(["sprint"]);
-    expect(sent.find((s) => s.path === "/rest/api/3/search/jql")!.body.jql).toBe('sprint = "sprint 25"');
+    expect(sent.find((s) => s.path === "/rest/api/3/search/jql")!.body.jql).toBe('project = A AND sprint = "sprint 25"');
   });
 });
 
 describe("createInSprint", () => {
-  const input = { projectKey: "abc", summary: "Affiliate links", description: "Share links.\n\nNotes:\n- From the survey", sprint: "Sprint 25" };
+  const input = { projectKey: "abc", summary: "Affiliate links", description: "Share links.\n\nNotes:\n- From the survey", sprint: { id: 25, name: "Sprint 25" } };
   const types = (...names: string[]) => ({ issueTypes: names.map((name, i) => ({ id: String(i + 1), name, subtask: name === "Subtask", hierarchyLevel: name === "Epic" ? 1 : name === "Subtask" ? -1 : 0 })) });
   const answers = (issueTypes: unknown) => (method: string, path: string) => {
     if (path.startsWith("/rest/api/3/issue/createmeta/ABC/issuetypes")) return issueTypes;
@@ -342,7 +367,7 @@ describe("createInSprint", () => {
     return undefined;
   };
 
-  it("creates a story with the opportunity's title and description, in the sprint of that name", async () => {
+  it("creates a story with the opportunity's title and description, in the sprint the Epics area read", async () => {
     const { jira, sent } = fakeJira(answers(types("Epic", "Task", "Story", "Subtask")));
 
     const out = await createInSprint(jira, input);
@@ -354,6 +379,22 @@ describe("createInSprint", () => {
     expect(created.summary).toBe("Affiliate links");
     expect(created.description).toEqual(commentBody(input.description));
     expect(sent.find((r) => r.path === "/rest/agile/1.0/sprint/25/issue")!.body).toEqual({ issues: ["ABC-7"] });
+    expect(sent.some((r) => r.path === "/rest/api/3/search/jql")).toBe(false);
+  });
+
+  it("without the sprint's id, finds it by name on the project's own boards, not another team's", async () => {
+    const { jira, sent } = fakeJira((method, path) => {
+      if (path.startsWith("/rest/agile/1.0/board?projectKeyOrId=ABC")) return { values: [{ id: 197 }] };
+      if (path.startsWith("/rest/agile/1.0/board/197/sprint")) return { values: [{ id: 3066, name: "Ready for Refinement", state: "future" }] };
+      if (path === "/rest/agile/1.0/sprint/3066/issue") return null;
+      return answers(types("Story"))(method, path);
+    });
+
+    const out = await createInSprint(jira, { ...input, sprint: { name: "Ready for Refinement" } });
+
+    expect(out.sprint).toBe("Ready for Refinement");
+    expect(sent.find((r) => r.path === "/rest/agile/1.0/sprint/3066/issue")!.body).toEqual({ issues: ["ABC-7"] });
+    expect(sent.some((r) => r.path === "/rest/api/3/search/jql")).toBe(false);
   });
 
   it("creates a task in a project with no stories, and no description when it has none", async () => {
@@ -369,10 +410,10 @@ describe("createInSprint", () => {
   it("keeps the issue, and says why, when there's no open sprint of that name", async () => {
     const { jira } = fakeJira(answers(types("Story")));
 
-    const out = await createInSprint(jira, { ...input, sprint: "Sprint 99" });
+    const out = await createInSprint(jira, { ...input, sprint: { name: "Sprint 99" } });
 
     expect(out).toMatchObject({ sent: true, key: "ABC-7", sprint: null });
-    expect(out.error).toMatch(/Created ABC-7, but there's no open sprint named "Sprint 99"/);
+    expect(out.error).toMatch(/Created ABC-7, but ABC has no open sprint named "Sprint 99"/);
   });
 });
 

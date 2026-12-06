@@ -752,6 +752,8 @@ export const SprintEpics = z.object({
   /** Null when the project has no such sprint (none under way, or none planned yet). */
   sprint: z
     .object({
+      /** Its id in Jira: which sprint it is, since other teams' boards can have one by the same name. Missing from reads before it was kept. */
+      id: z.number().int().nullish().catch(null),
       name: z.string(),
       /** As Jira gives them: ISO timestamps. */
       start: z.string().nullish(),
