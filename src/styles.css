@@ -2488,6 +2488,9 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 /* The rule under the Team, across the whole column: out through the pane's 18px side padding to its
    borders. The column's own gap spaces it above and below. */
 .epics-rule { margin: 0 -18px; border: none; border-top: 1px solid var(--border); }
+/* The Epics' title, with the switch for their details beside it. */
+.epics-list-head { justify-content: flex-start; gap: 12px; }
+.epics-details { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; font-size: 11px; color: var(--muted); cursor: pointer; }
 .sprint-person-count { min-width: 18px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .epics-project-form { display: flex; flex-direction: column; gap: 6px; }
 .epics-project-form > p { margin: 0; }

@@ -667,6 +667,11 @@ export function BadgeSelect<T extends string>({
   );
 }
 
+/** An on/off switch: a checkbox drawn as a sliding toggle. */
+export function Switch({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+  return <input type="checkbox" role="switch" className="switch" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
+}
+
 /** A small set of choices shown side by side, the picked one raised: for a setting with a few values (the visualizers have more). */
 export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
   return (

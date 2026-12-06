@@ -5,7 +5,7 @@ import { useJobStatus } from "../useAppData";
 import { isSprintChoice, SPRINT_CHOICES, type SprintChoice } from "../schema";
 import { jiraConnection, useJiraDirect } from "../jira";
 import { burndown, type BurndownUnit, DIRECT_STALE_MS, dueText, epicBurndown, EPICS_PROJECT_SETTING, PERSON, type Chart, epicProgress, isGathered, isStale, leftAt, listedEpics, listStoreKey, oldRead, orderEpics, personEpic, personKey, projectKeyFrom, splitIssues, sprintDates, sprintIssues, sprintKey, SPRINT_LABEL, sprintNumber, sprintPeople, STALE_MS, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "../sprintEpics";
-import { CloseIcon, Disclosure, ExternalLink, FoldLabel, HoverTip, RefreshButton, Reveal, Segmented, TshirtIcon, updatedText, WarningIcon } from "./common";
+import { CloseIcon, Disclosure, ExternalLink, FoldLabel, HoverTip, RefreshButton, Reveal, Segmented, Switch, TshirtIcon, updatedText, WarningIcon } from "./common";
 import { Markdown } from "./Markdown";
 import { Avatar } from "./People";
 import { InDock } from "./chatDock";
@@ -21,6 +21,8 @@ const OPEN_KEY = "epics:open";
 /** The issue whose details fill the right column, in its epic's (or list's) place. */
 const ISSUE_KEY = "epics:issue";
 const TEAM_KEY = "epics:team-open";
+/** Whether the epics show their details or just their names: "0" for just names. */
+const DETAILS_KEY = "epics:details";
 /** What the burndown counts: "tickets" or "points". */
 const UNIT_KEY = "epics:burndown-unit";
 /** Whether an epic's issues in the sprint, and the rest of them, are folded away: "0" when they are. */
@@ -283,21 +285,14 @@ export function EpicsArea({ running }: { running: string[] }) {
             )}
             <Burndown tickets={charts.tickets} points={charts.points} />
             <SprintPeople sprint={sprint} open={open} onSelect={select} />
-            <div className="project-list epics-list">
-              {sprint?.sprint && listed.length === 0 && !sprint.error && (
-                <p className="muted small">{sprint.epics.length ? "Every epic with work in this sprint is closed." : "No epics have work in this sprint."}</p>
-              )}
-              {listed.map((e) => (
-                <EpicRow
-                  key={e.key}
-                  epic={e}
-                  issues={e.key === UNAFFILIATED ? undefined : stored?.children[e.key]}
-                  sizes={!!sprint?.size_field}
-                  selected={e.key === shown?.key}
-                  onSelect={() => select(e.key)}
-                />
-              ))}
-            </div>
+            <EpicList
+              epics={listed}
+              read={stored?.children ?? {}}
+              sizes={!!sprint?.size_field}
+              selected={shown?.key ?? null}
+              onSelect={select}
+              empty={sprint?.sprint && listed.length === 0 && !sprint.error ? (sprint.epics.length ? "Every epic with work in this sprint is closed." : "No epics have work in this sprint.") : null}
+            />
           </>
         )}
       </section>
@@ -576,6 +571,59 @@ export function SprintPeople({ sprint, open, onSelect }: { sprint: db.StoredSpri
   );
 }
 
+/**
+ * Under the Team, the Epics: their title, with a switch beside it for their details (remembered). With
+ * details, each epic's card as EpicRow draws it; without, just their names.
+ */
+export function EpicList({
+  epics,
+  read,
+  sizes,
+  selected,
+  onSelect,
+  empty,
+}: {
+  epics: SprintEpic[];
+  /** Each epic's issues as read, by its key. */
+  read: Record<string, db.StoredEpicChildren>;
+  sizes: boolean;
+  selected: string | null;
+  onSelect: (key: string) => void;
+  /** What to say in place of the epics, when there are none to show. */
+  empty: string | null;
+}) {
+  const [details, setDetails] = useState(() => remembered(DETAILS_KEY) !== "0");
+  const show = (on: boolean) => {
+    setDetails(on);
+    remember(DETAILS_KEY, on ? "1" : "0");
+  };
+  return (
+    <>
+      <header className="column-header epics-list-head">
+        <h4 className="section-title">Epics</h4>
+        <label className="epics-details">
+          Details
+          <Switch label="Show each epic's details" checked={details} onChange={show} />
+        </label>
+      </header>
+      <div className={`project-list epics-list${details ? "" : " names-only"}`}>
+        {empty && <p className="muted small">{empty}</p>}
+        {epics.map((e) => (
+          <EpicRow
+            key={e.key}
+            epic={e}
+            issues={e.key === UNAFFILIATED ? undefined : read[e.key]}
+            sizes={sizes}
+            details={details}
+            selected={e.key === selected}
+            onSelect={() => onSelect(e.key)}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
 /** Asks for the Jira project to follow: its key, or a link into it. Return saves it, Escape cancels. */
 function ProjectForm({ initial, onSave, onCancel }: { initial: string | null; onSave: (key: string) => void; onCancel?: () => void }) {
   const [text, setText] = useState(initial ?? "");
@@ -628,12 +676,13 @@ const CATEGORY_TEXT: Record<SprintEpic["category"], string> = { done: "Done", in
  * it in Jira) after what it's under, on a line of its own; and who it's assigned to and its due date (red
  * once it's past and the epic isn't done). Clicking the card (or Return or Space, on it) shows its
  * issues; clicking a key opens it in Jira instead. Unaffiliated says it's no epic in its key's place,
- * and has no status, owner or date.
+ * and has no status, owner or date. Without `details`, it's just its title.
  */
 export function EpicRow({
   epic,
   issues,
   sizes,
+  details = true,
   selected,
   onSelect,
 }: {
@@ -641,6 +690,8 @@ export function EpicRow({
   issues: db.StoredEpicChildren | undefined;
   /** Whether the sprint's read has T-shirt sizes, for the points. */
   sizes: boolean;
+  /** Its status, counts, key, owner and due date, or only its title. */
+  details?: boolean;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -675,71 +726,75 @@ export function EpicRow({
         <HoverTip text={epic.title} whenClipped>
           <span className="epic-row-title clip-text">{epic.title}</span>
         </HoverTip>
-        {!gathered && <span className={`badge plan-status epic-row-status ${EPIC_STATUS[epic.category]}`}>{epic.status || CATEGORY_TEXT[epic.category]}</span>}
+        {details && !gathered && <span className={`badge plan-status epic-row-status ${EPIC_STATUS[epic.category]}`}>{epic.status || CATEGORY_TEXT[epic.category]}</span>}
       </span>
-      <span className="epic-row-mid small muted">
-        {/* Tickets, then points under them, in columns so their counts line up (an empty cell keeps a column). */}
-        <span className="epic-row-set">
-          <span className="epic-row-set-label">Tickets</span>
-          {!gathered && epic.issues.length > 0 ? (
-            <span className="epic-row-in-sprint" title={`${inSprintDone} of its ${epic.issues.length} issues in this sprint done`}>
-              {inSprintDone} of {epic.issues.length}
-            </span>
-          ) : (
-            <span />
-          )}
-          {total > 0 ? (
-            <>
-              <span className="epic-row-count" title={`${done} of its ${total} issues done`}>
-                {done} of {total}
-              </span>
-              <ProgressBar done={done} started={started} total={total} />
-            </>
-          ) : (
-            <>
-              <span />
-              <span />
-            </>
-          )}
-        </span>
-        {allPoints && (
-          <span className="epic-row-set points">
-            <span className="epic-row-set-label">Points</span>
-            {allPoints.total > 0 ? (
-              <>
-                {!gathered && sprintPoints && sprintPoints.total > 0 ? (
-                  <span
-                    className="epic-row-in-sprint"
-                    title={`${sprintPoints.done} of its ${sprintPoints.total} points in this sprint done${sprintPoints.unsized ? `; ${sprintPoints.unsized} of its issues here have no size` : ""}`}
-                  >
-                    {sprintPoints.done} of {sprintPoints.total}
-                  </span>
-                ) : (
-                  <span />
-                )}
-                <span className="epic-row-count" title={`${allPoints.done} of its ${allPoints.total} points done${allPoints.unsized ? `; ${allPoints.unsized} of its issues have no size` : ""}`}>
-                  {allPoints.done} of {allPoints.total}
+      {details && (
+        <>
+          <span className="epic-row-mid small muted">
+            {/* Tickets, then points under them, in columns so their counts line up (an empty cell keeps a column). */}
+            <span className="epic-row-set">
+              <span className="epic-row-set-label">Tickets</span>
+              {!gathered && epic.issues.length > 0 ? (
+                <span className="epic-row-in-sprint" title={`${inSprintDone} of its ${epic.issues.length} issues in this sprint done`}>
+                  {inSprintDone} of {epic.issues.length}
                 </span>
-                <ProgressBar done={allPoints.done} started={allPoints.started} total={allPoints.total} />
-              </>
-            ) : (
-              <span className="epic-row-unsized">No sizes yet</span>
+              ) : (
+                <span />
+              )}
+              {total > 0 ? (
+                <>
+                  <span className="epic-row-count" title={`${done} of its ${total} issues done`}>
+                    {done} of {total}
+                  </span>
+                  <ProgressBar done={done} started={started} total={total} />
+                </>
+              ) : (
+                <>
+                  <span />
+                  <span />
+                </>
+              )}
+            </span>
+            {allPoints && (
+              <span className="epic-row-set points">
+                <span className="epic-row-set-label">Points</span>
+                {allPoints.total > 0 ? (
+                  <>
+                    {!gathered && sprintPoints && sprintPoints.total > 0 ? (
+                      <span
+                        className="epic-row-in-sprint"
+                        title={`${sprintPoints.done} of its ${sprintPoints.total} points in this sprint done${sprintPoints.unsized ? `; ${sprintPoints.unsized} of its issues here have no size` : ""}`}
+                      >
+                        {sprintPoints.done} of {sprintPoints.total}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
+                    <span className="epic-row-count" title={`${allPoints.done} of its ${allPoints.total} points done${allPoints.unsized ? `; ${allPoints.unsized} of its issues have no size` : ""}`}>
+                      {allPoints.done} of {allPoints.total}
+                    </span>
+                    <ProgressBar done={allPoints.done} started={allPoints.started} total={allPoints.total} />
+                  </>
+                ) : (
+                  <span className="epic-row-unsized">No sizes yet</span>
+                )}
+              </span>
             )}
           </span>
-        )}
-      </span>
-      {/* Its key after what it's under, on a line of its own; then who has it and when it's due. */}
-      {!gathered && (
-        <span className="epic-row-meta epic-row-path small muted">
-          <IssuePath parents={epic.parents ?? []} issue={{ key: epic.key, type: "Epic", link: epic.link }} />
-        </span>
-      )}
-      {(gathered || epic.assignee || due) && (
-        <span className="epic-row-meta small muted">
-          {gathered && <span className="epic-key">Not in an epic</span>}
-          {!gathered && epic.assignee && <Owner name={epic.assignee} avatar={epic.avatar} />}
-          {due && <span className={`epic-row-due${due.late ? " late" : ""}`}>{due.text}</span>}
-        </span>
+          {/* Its key after what it's under, on a line of its own; then who has it and when it's due. */}
+          {!gathered && (
+            <span className="epic-row-meta epic-row-path small muted">
+              <IssuePath parents={epic.parents ?? []} issue={{ key: epic.key, type: "Epic", link: epic.link }} />
+            </span>
+          )}
+          {(gathered || epic.assignee || due) && (
+            <span className="epic-row-meta small muted">
+              {gathered && <span className="epic-key">Not in an epic</span>}
+              {!gathered && epic.assignee && <Owner name={epic.assignee} avatar={epic.avatar} />}
+              {due && <span className={`epic-row-due${due.late ? " late" : ""}`}>{due.text}</span>}
+            </span>
+          )}
+        </>
       )}
     </div>
   );

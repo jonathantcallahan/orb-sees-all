@@ -17,7 +17,7 @@ import { ago } from "../tasks";
 import { localDate } from "../scheduler";
 import { parseSelfDmState, SELF_DM_DEFAULT, selfDmEvery, type SelfDmEvery, type SelfDmState } from "../selfDm";
 import type { Theme } from "../theme";
-import { CloseIcon, InfoTip, Reveal, Segmented, Spinner } from "./common";
+import { CloseIcon, InfoTip, Reveal, Segmented, Spinner, Switch } from "./common";
 import { LookPicker } from "./LookPicker";
 import { AmbientControls } from "./AmbientSound";
 import type { OrbLook } from "./PressureBlob";
@@ -82,11 +82,6 @@ function dmHint(every: SelfDmEvery, state: SelfDmState | null, areas: Area[]): s
   if (state.lastError) return `${what} Last check failed: ${state.lastError}`;
   const today = state.day === localDate(new Date());
   return today && state.runs > 0 ? `${what} ${state.runs} checks today, $${state.usd.toFixed(2)}.` : what;
-}
-
-/** An on/off switch: a checkbox drawn as a sliding toggle. */
-function Switch({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
-  return <input type="checkbox" role="switch" className="switch" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
 }
 
 /** A length in whole minutes, saved once you leave the field or press Return. */
