@@ -2438,8 +2438,8 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 .burndown-unit { position: absolute; z-index: 2; }
 .burndown-unit.top-right { top: 6px; right: 6px; }
 .burndown-unit.bottom-left { bottom: 6px; left: 6px; }
-.burndown-unit .segmented { padding: 1px; gap: 1px; }
-.burndown-unit .segmented button { height: 17px; padding: 0 7px; font-size: 10px; }
+.burndown-unit .segmented, .epics-view .segmented { padding: 1px; gap: 1px; }
+.burndown-unit .segmented button, .epics-view .segmented button { height: 17px; padding: 0 7px; font-size: 10px; }
 .burndown-plot { position: relative; height: 160px; cursor: crosshair; outline: none; border-radius: 9px; }
 .burndown-plot:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 2px; }
 /* The lines' area: across the card, side border to side border, but its top and bottom 10px inside,
@@ -2491,9 +2491,10 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 /* The rule under the Team, across the whole column: out through the pane's 18px side padding to its
    borders. The column's own gap spaces it above and below. */
 .epics-rule { margin: 0 -18px; border: none; border-top: 1px solid var(--border); }
-/* The Epics' title, with the switch for their details beside it. */
+/* The Epics' title, with the toggle between their names and details beside it (as small as the
+   burndown's, and 2px higher than the title's margins would put it, so its middle meets the title's letters). */
 .epics-list-head { justify-content: flex-start; gap: 12px; }
-.epics-details { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; font-size: 11px; color: var(--muted); cursor: pointer; }
+.epics-view { display: flex; margin: 8px 0 6px; }
 .sprint-person-count { min-width: 18px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .epics-project-form { display: flex; flex-direction: column; gap: 6px; }
 .epics-project-form > p { margin: 0; }
@@ -2515,6 +2516,10 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 .epic-row-due.late { color: var(--red); }
 /* A card's title on one line, cut short with "…" when it's long; hovering shows all of it (see HoverTip). */
 .epic-row-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Just its name, then who has it, right after it (the name cut short first, then theirs). */
+.epic-row.names-only .epic-row-top { align-items: baseline; gap: 6px; }
+.epic-row.names-only .epic-row-top > .hover-tip-anchor { flex: 0 1 auto; }
+.epic-row-assignee { flex: none; max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Everything under the title in the card's smaller text, as its status lozenge is. */
 .epic-row-meta, .epic-row-mid { display: flex; align-items: center; gap: 8px; font-size: 11px; }
 /* An epic's middle rows, from the left: its tickets, then its points under them, each after its label:

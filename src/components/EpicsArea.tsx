@@ -5,7 +5,7 @@ import { useJobStatus } from "../useAppData";
 import { isSprintChoice, SPRINT_CHOICES, type SprintChoice } from "../schema";
 import { jiraConnection, useJiraDirect } from "../jira";
 import { burndown, type BurndownUnit, DIRECT_STALE_MS, dueText, epicBurndown, EPICS_PROJECT_SETTING, PERSON, type Chart, epicProgress, isGathered, isStale, leftAt, listedEpics, listStoreKey, oldRead, orderEpics, personEpic, personKey, projectKeyFrom, splitIssues, sprintDates, sprintIssues, sprintKey, SPRINT_LABEL, sprintNumber, sprintPeople, STALE_MS, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "../sprintEpics";
-import { CloseIcon, Disclosure, ExternalLink, FoldLabel, HoverTip, RefreshButton, Reveal, Segmented, Switch, TshirtIcon, updatedText, WarningIcon } from "./common";
+import { CloseIcon, Disclosure, ExternalLink, FoldLabel, HoverTip, RefreshButton, Reveal, Segmented, TshirtIcon, updatedText, WarningIcon } from "./common";
 import { Markdown } from "./Markdown";
 import { Avatar } from "./People";
 import { InDock } from "./chatDock";
@@ -572,8 +572,9 @@ export function SprintPeople({ sprint, open, onSelect }: { sprint: db.StoredSpri
 }
 
 /**
- * Under the Team, the Epics: their title, with a switch beside it for their details (remembered). With
- * details, each epic's card as EpicRow draws it; without, just their names.
+ * Under the Team, the Epics: their title, with a toggle beside it between just their names and their
+ * details (remembered), like the burndown's Tickets and Points. With details, each epic's card as
+ * EpicRow draws it; without, just their names.
  */
 export function EpicList({
   epics,
@@ -601,10 +602,17 @@ export function EpicList({
     <>
       <header className="column-header epics-list-head">
         <h4 className="section-title">Epics</h4>
-        <label className="epics-details">
-          Details
-          <Switch label="Show each epic's details" checked={details} onChange={show} />
-        </label>
+        <span className="epics-view">
+          <Segmented
+            label="Show the epics'"
+            value={details ? "details" : "names"}
+            options={[
+              { value: "names", label: "Names" },
+              { value: "details", label: "Details" },
+            ]}
+            onChange={(v) => show(v === "details")}
+          />
+        </span>
       </header>
       <div className={`project-list epics-list${details ? "" : " names-only"}`}>
         {empty && <p className="muted small">{empty}</p>}
@@ -676,7 +684,7 @@ const CATEGORY_TEXT: Record<SprintEpic["category"], string> = { done: "Done", in
  * it in Jira) after what it's under, on a line of its own; and who it's assigned to and its due date (red
  * once it's past and the epic isn't done). Clicking the card (or Return or Space, on it) shows its
  * issues; clicking a key opens it in Jira instead. Unaffiliated says it's no epic in its key's place,
- * and has no status, owner or date. Without `details`, it's just its title.
+ * and has no status, owner or date. Without `details`, it's just its title and who it's assigned to.
  */
 export function EpicRow({
   epic,
@@ -708,7 +716,7 @@ export function EpicRow({
       : (epicPoints(epic.sized, epic.progress?.total) ?? (issues && !issues.error && issues.issues.some((i) => i.size !== undefined) ? pointsTally(issues.issues) : null));
   return (
     <div
-      className={`card project epic-row${selected ? " selected" : ""}`}
+      className={`card project epic-row${details ? "" : " names-only"}${selected ? " selected" : ""}`}
       role="button"
       tabIndex={0}
       aria-current={selected ? "true" : undefined}
@@ -727,6 +735,7 @@ export function EpicRow({
           <span className="epic-row-title clip-text">{epic.title}</span>
         </HoverTip>
         {details && !gathered && <span className={`badge plan-status epic-row-status ${EPIC_STATUS[epic.category]}`}>{epic.status || CATEGORY_TEXT[epic.category]}</span>}
+        {!details && !gathered && epic.assignee && <span className="epic-row-assignee small muted">{epic.assignee}</span>}
       </span>
       {details && (
         <>
