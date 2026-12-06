@@ -735,7 +735,13 @@ export function EpicRow({
           <span className="epic-row-title clip-text">{epic.title}</span>
         </HoverTip>
         {details && !gathered && <span className={`badge plan-status epic-row-status ${EPIC_STATUS[epic.category]}`}>{epic.status || CATEGORY_TEXT[epic.category]}</span>}
-        {!details && !gathered && epic.assignee && <span className="epic-row-assignee small muted">{epic.assignee}</span>}
+        {/* Who has it, as the People section's badges show someone. */}
+        {!details && !gathered && epic.assignee && (
+          <span className="badge person-badge epic-row-assignee" title={`Assigned to ${epic.assignee}`}>
+            <Avatar name={epic.assignee} src={epic.avatar ?? null} size={14} />
+            <span className="epic-row-assignee-name">{epic.assignee}</span>
+          </span>
+        )}
       </span>
       {details && (
         <>
