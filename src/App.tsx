@@ -699,10 +699,13 @@ export default function App() {
   );
 }
 
+/** The bolt in Epics' icon: from its top right point down to the left, across, down to its bottom point, and back up. */
+const EPIC_BOLT = "M8.3 2.6L4.4 7.7H7L5.7 11.4L9.6 6.3H7";
+
 /**
  * The Detail view's areas, in the rail's order, each drawn like the layout icons (filled for the area
  * you're in, outlined for the others): Updates, one square split into three bands; Tasks, four small
- * squares making a larger one; Projects, a single square; Epics, a three by three grid of squares;
+ * squares making a larger one; Projects, a single square; Epics, a lightning bolt in a square;
  * Watched topics, a square split along its diagonal; Dashboard, a square split by a chart's line
  * rising to its top right (outlined, one square with the line across it). Then, under a line across the rail, Backlog and
  * Insights, drawn softer (see SoftIcon): a triangle and a circle fading into the background, which
@@ -733,7 +736,11 @@ const DETAIL_TABS: { id: DetailTab; label: string; rects: Rect[]; paths?: string
   {
     id: "epics",
     label: "Epics",
-    rects: [1, 5.4, 9.8].flatMap((y) => [1, 5.4, 9.8].map((x): Rect => [x, y, 3.2, 3.2, 0.8])),
+    rects: [],
+    // A lightning bolt in a square, as Jira marks an epic: open, the square with the bolt cut out of it;
+    // otherwise the square's outline with the bolt drawn in it.
+    outline: { rects: [[1, 1, 12, 12, 1.6]], lines: [`${EPIC_BOLT}Z`] },
+    paths: [`M2.6 1H11.4A1.6 1.6 0 0 1 13 2.6V11.4A1.6 1.6 0 0 1 11.4 13H2.6A1.6 1.6 0 0 1 1 11.4V2.6A1.6 1.6 0 0 1 2.6 1Z${EPIC_BOLT}Z`],
   },
   {
     id: "watched",
@@ -831,6 +838,8 @@ function viewIcon(rects: Rect[], outlined: boolean, size = 14, paths: string[] =
           d={d}
           transform={outlined ? `translate(7 7) scale(${(12 - stroke) / 12}) translate(-7 -7)` : undefined}
           fill={outlined ? "none" : "currentColor"}
+          // A shape inside another is cut out of it (Epics' bolt).
+          fillRule="evenodd"
           stroke={outlined ? "currentColor" : "none"}
           strokeWidth={outlined ? stroke / ((12 - stroke) / 12) : 0}
           strokeLinejoin="round"
