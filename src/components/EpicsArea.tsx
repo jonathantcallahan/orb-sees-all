@@ -13,7 +13,7 @@ import { JiraKey } from "./JiraIcons";
 import { epicPoints, OVERLOAD_POINTS, pointsOf, pointsTally, sizeOf } from "../sizes";
 import { SprintChat, type SprintChatAbout } from "./SprintChat";
 import { PillSelect } from "./TaskFilters";
-import { epicChatKey, personChatKey, sprintsChatKey } from "../sprintChat";
+import { epicChatKey, issueChatKey, personChatKey, sprintsChatKey } from "../sprintChat";
 
 /** Which sprint is shown, which epic is open, and whether the Team is folded away, remembered between launches. */
 const CHOICE_KEY = "epics:sprint";
@@ -155,8 +155,9 @@ export function EpicsArea({ running }: { running: string[] }) {
         : isGathered(shown.key)
           ? null
           : { kind: "epic", epic: shown.key, title: shown.title };
-  const chatKey = chatAbout ? (chatAbout.kind === "epic" ? epicChatKey(chatAbout.epic) : personChatKey(chatAbout.project, chatAbout.name)) : null;
-  const chatting = chatOpen && !!chatKey;
+  const epicChat = chatAbout ? (chatAbout.kind === "epic" ? epicChatKey(chatAbout.epic) : chatAbout.kind === "person" ? personChatKey(chatAbout.project, chatAbout.name) : null) : null;
+  // An issue's details have a chat of their own, opened apart from its epic's.
+  const [issueChatOpen, setIssueChatOpen] = useState(false);
   const readShown = () => {
     if (!shown || !shownKey || !project) return;
     read(epicJob, () => (isGathered(shown.key) ? loadIssuesByKey(shownKey, shown.issues.map((i) => i.key), project) : loadEpicChildren(shown.key, project)));
@@ -198,6 +199,12 @@ export function EpicsArea({ running }: { running: string[] }) {
     if (!stored || !issueShown || tried.current.has(issueJob) || running.includes(issueJob)) return;
     if (stale(issueRead?.at)) readIssue();
   }, [stored, issueShown, direct]);
+
+  // The chat under the column: the shown issue's while its details are open, else the epic's (or person's).
+  const issueTitle = issueShown ? (issueRead?.title ?? children?.issues.find((i) => i.key === issueShown)?.title ?? issueShown) : null;
+  const dockAbout: SprintChatAbout | null = issueShown ? { kind: "issue", issue: issueShown, title: issueTitle ?? issueShown } : chatAbout;
+  const chatKey = issueShown ? issueChatKey(issueShown) : epicChat;
+  const chatting = (issueShown ? issueChatOpen : chatOpen) && !!chatKey;
 
   if (project === undefined) return null;
   // The burndown, in tickets and in points: the selected epic's over its life (once its issues are read
@@ -305,6 +312,7 @@ export function EpicsArea({ running }: { running: string[] }) {
                 reading={running.includes(issueJob)}
                 failed={failed[issueJob]}
                 onRead={readIssue}
+                chat={{ on: chatting, toggle: () => setIssueChatOpen(!chatting) }}
                 onBack={() => openIssue(null)}
                 onClose={() => openEpic(null)}
               />
@@ -326,10 +334,10 @@ export function EpicsArea({ running }: { running: string[] }) {
               <p className="muted small chat-dock-empty">{listed.length ? "Click an epic to see its issues" : ""}</p>
             )}
           </section>
-          {chatting && chatAbout && chatKey && (
+          {chatting && dockAbout && chatKey && (
             <section className="detail-pane chat-dock project-chat-pane">
               <InDock>
-                <SprintChat key={chatKey} chatKey={chatKey} about={chatAbout} onClose={() => setChatOpen(false)} />
+                <SprintChat key={chatKey} chatKey={chatKey} about={dockAbout} onClose={() => (issueShown ? setIssueChatOpen(false) : setChatOpen(false))} />
               </InDock>
             </section>
           )}
@@ -958,6 +966,7 @@ export function IssueDetailView({
   reading,
   failed,
   onRead,
+  chat,
   onBack,
   onClose,
 }: {
@@ -972,6 +981,8 @@ export function IssueDetailView({
   reading: boolean;
   failed: string | undefined;
   onRead: () => void;
+  /** Its chat's button: whether the chat is open, and opening or closing it. */
+  chat: { on: boolean; toggle: () => void };
   onBack: () => void;
   onClose: () => void;
 }) {
@@ -1025,6 +1036,9 @@ export function IssueDetailView({
             <BackIcon />
           </button>
           <h2 className="epic-issues-title">{title}</h2>
+          <button className={`project-chat-button${chat.on ? " on" : ""}`} aria-pressed={chat.on} aria-label={chat.on ? "Close its chat" : "Chat about this issue"} onClick={chat.toggle}>
+            Chat
+          </button>
         </div>
         <span className="row epic-issues-tools">
           <RefreshButton busy={reading} onClick={onRead} title="Read it again" status={status} tip={read ? `Updated ${updatedText(read.at)}` : undefined} />

@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { z } from "zod";
 import { codeScope, placeLeftovers, unplacedRequirements, withEpicCreated, withInitiativeApplied, withItemCreated, withItemMoved, withRequirementIssue, withStoryApplied } from "../plan";
 import { projectChatKey, projectOfChat, projectRecordText } from "../projectChat";
-import { epicChatText, personChatText, sprintChatSubject, sprintsChatText } from "../sprintChat";
+import { epicChatText, issueChatText, personChatText, sprintChatSubject, sprintsChatText } from "../sprintChat";
 import { dashboardChatPrompt, dashboardChatSubject, dashboardChatText, type DashboardChatAbout } from "../dashboardChat";
 import { activeChannels, activeEpics, channelSharers, jiraSite, readChannels, mergeProfile, withCloudJiraLinks, newRelatedChannels, planDiscovery, projectContext, projectName, projectKind, projectPriority, projectStatus, guideTitle, pathToShip, shipTarget, requirementCounts, requirementRows, requirementsDue, slackTarget, slackThread } from "../projects";
 import { acceptedRefinements, buildIndex, type IndexEntry } from "../taskIndex";
@@ -2154,17 +2154,19 @@ export async function startSprintChat(key: string, about: Parameters<typeof spri
   runTaskSession(key, sprintChatPrompt(key, about, message), true).then(onTurn, onTurn);
 }
 
-/** What the Epics area shows of a chat's sprints, epic or person, told to its chat each turn; "" for any other chat. */
+/** What the Epics area shows of a chat's sprints, epic, person or issue, told to its chat each turn; "" for any other chat. */
 async function sprintChatContext(taskId: string): Promise<string> {
   const subject = sprintChatSubject(taskId);
   if (!subject) return "";
-  const [sprints, children] = await Promise.all([db.getSprintEpics(), db.getEpicChildren()]);
+  const [sprints, children, issues] = await Promise.all([db.getSprintEpics(), db.getEpicChildren(), subject.kind === "issue" ? db.getIssueDetails() : {}]);
   const text =
     subject.kind === "sprints"
       ? sprintsChatText(subject.project, sprints, children)
       : subject.kind === "epic"
         ? epicChatText(subject.epic, sprints, children)
-        : personChatText(subject.project, subject.name, sprints, children);
+        : subject.kind === "issue"
+          ? issueChatText(subject.issue, issues, children)
+          : personChatText(subject.project, subject.name, sprints, children);
   return text ?? "The Epics area hasn't read this yet: read it from Jira.";
 }
 

@@ -1,23 +1,25 @@
-import type { StoredEpicChildren, StoredSprintEpics } from "./db";
+import type { StoredEpicChildren, StoredIssueDetail, StoredSprintEpics } from "./db";
 import { epicPoints, OVERLOAD_POINTS, pointsOf, sizeOf } from "./sizes";
 import { SPRINT_CHOICES, type SprintChoice } from "./schema";
 import { burndown, listStoreKey, orderEpics, personEpic, personKey, SPRINT_WORD, sprintIssues, sprintKey, sprintPeople, UNAFFILIATED, type SprintEpic } from "./sprintEpics";
 
 /**
  * The Epics area's chats: the area's own, about the Jira project's sprints as a whole; one about an
- * epic; and one about a person's work in the sprint. Each is a Mochi chat (its key starts like the
+ * epic; one about a person's work in the sprint; and one about an issue, from its details. Each is a Mochi chat (its key starts like the
  * Mochi chat's, so it's treated as one: the planner's context, and changes proposed as cards) told
  * each turn what the Epics area shows about its subject.
  */
 export const SPRINTS_CHAT = "global:sprints:";
 export const EPIC_CHAT = "global:epic:";
 export const PERSON_CHAT = "global:person:";
+export const ISSUE_CHAT = "global:issue:";
 
-/** What an Epics area chat is about: the project's sprints, an epic, or a person's work in the project's sprints. */
+/** What an Epics area chat is about: the project's sprints, an epic, a person's work in the project's sprints, or one issue. */
 export type SprintChatAbout =
   | { kind: "sprints"; project: string }
   | { kind: "epic"; epic: string; title: string }
-  | { kind: "person"; name: string | null; project: string };
+  | { kind: "person"; name: string | null; project: string }
+  | { kind: "issue"; issue: string; title: string };
 
 /** The Epics area's own chat, by the Jira project it follows. */
 export const sprintsChatKey = (project: string) => `${SPRINTS_CHAT}${project}`;
@@ -25,15 +27,19 @@ export const sprintsChatKey = (project: string) => `${SPRINTS_CHAT}${project}`;
 /** An epic's chat, by its Jira key. */
 export const epicChatKey = (epic: string) => `${EPIC_CHAT}${epic}`;
 
+/** An issue's chat, by its Jira key. */
+export const issueChatKey = (issue: string) => `${ISSUE_CHAT}${issue}`;
+
 /** A person's chat, by the Jira project the Epics area follows and their name ("" for the unassigned). */
 export const personChatKey = (project: string, name: string | null) => `${PERSON_CHAT}${project}:${name ?? ""}`;
 
-/** What a chat is about, from its key: a project's sprints, an epic, a person in a project's sprints, or none of these. */
+/** What a chat is about, from its key: a project's sprints, an epic, a person in a project's sprints, an issue, or none of these. */
 export function sprintChatSubject(
   key: string,
-): { kind: "sprints"; project: string } | { kind: "epic"; epic: string } | { kind: "person"; project: string; name: string | null } | null {
+): { kind: "sprints"; project: string } | { kind: "epic"; epic: string } | { kind: "person"; project: string; name: string | null } | { kind: "issue"; issue: string } | null {
   if (key.startsWith(SPRINTS_CHAT)) return key.length > SPRINTS_CHAT.length ? { kind: "sprints", project: key.slice(SPRINTS_CHAT.length) } : null;
   if (key.startsWith(EPIC_CHAT)) return { kind: "epic", epic: key.slice(EPIC_CHAT.length) };
+  if (key.startsWith(ISSUE_CHAT)) return key.length > ISSUE_CHAT.length ? { kind: "issue", issue: key.slice(ISSUE_CHAT.length) } : null;
   if (!key.startsWith(PERSON_CHAT)) return null;
   const rest = key.slice(PERSON_CHAT.length);
   const at = rest.indexOf(":");
@@ -168,4 +174,49 @@ export function personChatText(
     }
   }
   return any ? out.join("\n") : null;
+}
+
+/**
+ * An issue as its details in the Epics area show it, for its chat: its title, status, who has it and
+ * who filed it, its size, priority, sprints, due date and labels, the epic it's in, its description and
+ * its latest comments. Before it's read in full, what an epic's (or a list's) read has of it. Null when
+ * neither has it.
+ */
+export function issueChatText(issueKey: string, issues: Record<string, StoredIssueDetail>, children: Record<string, StoredEpicChildren>): string | null {
+  const full = issues[issueKey];
+  if (full && !full.error) {
+    const size = sizeOf(full.size);
+    const out = [
+      `This chat is about the Jira issue ${full.key}, "${full.title}"${full.link ? ` (${full.link})` : ""}. As my planner's Epics area shows it now (read ${full.at}):`,
+      `Status: ${full.status ?? full.category}${full.type ? `; a ${full.type}` : ""}${full.priority ? `; priority ${full.priority}` : ""}`,
+      `Assigned to ${full.assignee ?? "no one"}${full.reporter ? `; filed by ${full.reporter}` : ""}`,
+    ];
+    const more = [
+      size && `size ${size} (${pointsOf(size)} points)`,
+      full.sprints.length ? `in ${full.sprints.join(", ")}` : "in no open sprint",
+      full.due ? `due ${full.due}` : "no due date",
+      full.labels.length && `labels ${full.labels.join(", ")}`,
+      full.parent && `under ${full.parent.type ?? "issue"} ${full.parent.key}${full.parent.title ? `, "${full.parent.title}"` : ""}`,
+      full.created && `created ${full.created.slice(0, 10)}`,
+      full.updated && `updated ${full.updated.slice(0, 10)}`,
+    ].filter(Boolean);
+    out.push(`${more.join("; ")}.`);
+    out.push(full.description.trim() ? `Its description:\n${full.description.trim()}` : "It has no description.");
+    if (full.comment_count) {
+      out.push(full.comment_count > full.comments.length ? `Its latest ${full.comments.length} of ${full.comment_count} comments, oldest first:` : "Its comments, oldest first:");
+      for (const c of full.comments) out.push(`- ${c.author ?? "Someone"}${c.at ? ` (${c.at.slice(0, 10)})` : ""}: ${c.text.trim().replace(/\n+/g, " ")}`);
+    } else out.push("It has no comments.");
+    return out.join("\n");
+  }
+  for (const read of Object.values(children)) {
+    const d = read.issues.find((i) => i.key === issueKey);
+    if (!d) continue;
+    const size = sizeOf(d.size);
+    return [
+      `This chat is about the Jira issue ${d.key}, "${d.title}"${d.link ? ` (${d.link})` : ""}. My planner hasn't read it in full yet; its card in the Epics area shows:`,
+      `Status: ${d.status}${d.type ? `; a ${d.type}` : ""}; assigned to ${d.assignee || "no one"}${size ? `; size ${size} (${pointsOf(size)} points)` : ""}${d.due ? `; due ${d.due}` : ""}`,
+      "Read it from Jira (its description and comments) when you need more.",
+    ].join("\n");
+  }
+  return null;
 }

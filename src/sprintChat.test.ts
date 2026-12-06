@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { epicChatKey, epicChatText, personChatKey, personChatText, sprintChatSubject, sprintsChatKey, sprintsChatText } from "./sprintChat";
-import type { StoredEpicChildren, StoredSprintEpics } from "./db";
+import { epicChatKey, epicChatText, issueChatKey, issueChatText, personChatKey, personChatText, sprintChatSubject, sprintsChatKey, sprintsChatText } from "./sprintChat";
+import type { StoredEpicChildren, StoredIssueDetail, StoredSprintEpics } from "./db";
+import { sprintChatPrompt } from "./openInClaude";
 
 const issue = (key: string, category: "done" | "in_progress" | "todo", assignee: string | null) => ({ key, category, assignee, avatar: null });
 const sprint: StoredSprintEpics = {
@@ -84,5 +85,66 @@ describe("the Epics area's chats", () => {
     expect(text).toContain("The Ready for refinement sprint, Ready for Refinement: 1 issues, 0 done and 0 in progress.");
     expect(text).toContain("In no epic:\n- PAY-40 [to do]; unassigned");
     expect(sprintsChatText("PAY", { ...sprints, "PAY:refinement": { ...refinement, sprint: null, strays: [], unparented: 0 } }, {})).toContain("There's no Ready for refinement sprint.");
+  });
+});
+
+describe("an issue's chat", () => {
+  const children: Record<string, StoredEpicChildren> = {
+    "PAY-1": { at: "2026-11-24T12:00:00Z", issues: [{ key: "PAY-4", title: "Refund emails", status: "In Review", category: "in_progress", type: "Task", size: "XL", due: "2026-11-20", assignee: "Ben", link: "https://example.atlassian.net/browse/PAY-4" }] },
+  };
+  const full: StoredIssueDetail = {
+    at: "2026-12-06T10:00:00Z",
+    key: "PAY-4",
+    title: "Refund emails",
+    status: "In Review",
+    category: "in_progress",
+    type: "Task",
+    priority: "High",
+    assignee: "Ben",
+    avatar: null,
+    reporter: "Ana",
+    created: "2026-10-12T10:00:00Z",
+    updated: "2026-12-05T16:00:00Z",
+    due: "2026-11-20",
+    size: "XL",
+    sprints: ["Sprint 24"],
+    labels: ["refunds"],
+    parent: { key: "PAY-1", type: "Epic", title: "Refunds" },
+    description: "Tell publishers.\n\n- Approved\n- Turned down",
+    comments: [{ author: "Ana", at: "2026-12-03T09:00:00Z", text: "Copy is in the doc.\nLegal signed off." }],
+    comment_count: 14,
+    link: "https://example.atlassian.net/browse/PAY-4",
+    error: null,
+  };
+
+  it("is about the issue its key names", () => {
+    expect([sprintChatSubject(issueChatKey("PAY-4")), sprintChatSubject("global:issue:")]).toEqual([{ kind: "issue", issue: "PAY-4" }, null]);
+  });
+
+  it("is told the issue's fields, description and latest comments once it's read", () => {
+    const text = issueChatText("PAY-4", { "PAY-4": full }, children)!;
+
+    expect(text).toContain('This chat is about the Jira issue PAY-4, "Refund emails" (https://example.atlassian.net/browse/PAY-4)');
+    expect(text).toContain("Status: In Review; a Task; priority High");
+    expect(text).toContain("Assigned to Ben; filed by Ana");
+    expect(text).toContain("size XL (8 points); in Sprint 24; due 2026-11-20; labels refunds; under Epic PAY-1, \"Refunds\"; created 2026-10-12; updated 2026-12-05.");
+    expect(text).toContain("Its description:\nTell publishers.\n\n- Approved\n- Turned down");
+    expect(text).toContain("Its latest 1 of 14 comments, oldest first:\n- Ana (2026-12-03): Copy is in the doc. Legal signed off.");
+  });
+
+  it("is told what its card has before it's read, and nothing for an issue the area doesn't have", () => {
+    const text = issueChatText("PAY-4", {}, children)!;
+
+    expect(text).toContain("My planner hasn't read it in full yet");
+    expect(text).toContain("Status: In Review; a Task; assigned to Ben; size XL (8 points); due 2026-11-20");
+    expect(issueChatText("PAY-99", {}, children)).toBeNull();
+  });
+
+  it("opens on the issue", () => {
+    const text = sprintChatPrompt(issueChatKey("PAY-4"), { kind: "issue", issue: "PAY-4", title: "Refund emails" }, "What's blocking it?");
+
+    expect(text).toContain('I\'m talking to you about one Jira issue, PAY-4 ("Refund emails")');
+    expect(text).toContain("what its Epics area shows about this issue (its fields, its description and its latest comments)");
+    expect(text).toMatch(/My message: What's blocking it\?$/);
   });
 });

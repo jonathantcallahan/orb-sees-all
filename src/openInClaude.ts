@@ -430,7 +430,7 @@ export function projectChatPrompt(key: string, project: { name: string; id: stri
 }
 
 /**
- * The opening of a chat from the Epics area, about an epic or about a person's work in the sprint: a
+ * The opening of a chat from the Epics area, about an epic, an issue or a person's work in the sprint: a
  * Mochi chat that proposes the same changes, told each turn what the Epics area shows of its subject.
  */
 export function sprintChatPrompt(key: string, about: SprintChatAbout, firstMessage: string): string {
@@ -439,6 +439,8 @@ export function sprintChatPrompt(key: string, about: SprintChatAbout, firstMessa
       ? `the Jira project ${about.project}'s sprints as a whole: how the current sprint is going, which epics are on track and which are at risk, who has what and whether anyone has too much, what's blocked, and what's planned for the next sprint`
       : about.kind === "epic"
       ? `one of my Jira epics, ${about.epic} ("${about.title}"): where it stands, its issues and who has them, what's left, what's blocked, and whether it'll make its due date`
+      : about.kind === "issue"
+      ? `one Jira issue, ${about.issue} ("${about.title}"): what it asks for, where it stands, who has it, what its comments say, what's blocking it, and what's next`
       : about.name
         ? `${about.name}'s work in the Jira project ${about.project}'s sprints: their issues there, where each stands, what they're blocked on, and what's next for them`
         : `the issues no one has in the Jira project ${about.project}'s sprints: what they are and who could take them`;
@@ -446,7 +448,9 @@ export function sprintChatPrompt(key: string, about: SprintChatAbout, firstMessa
     sessionMarker(key),
     "",
     `You're the assistant inside my day planner, Mochi. I'm talking to you about ${subject}.`,
-    "Each turn, my planner tells you what its Epics area shows about this (the sprints' issues, their status and who has them, and each epic's status, due date and counts), along with everything else it shows. Answer from that first. Read Jira (the issues themselves, their comments and links), Slack, email, the calendar and Drive when you need more, but keep it brief.",
+    about.kind === "issue"
+      ? "Each turn, my planner tells you what its Epics area shows about this issue (its fields, its description and its latest comments), along with everything else it shows. Answer from that first. Read Jira (the issue's full comments, its links, the epic it's in), Slack, email, the calendar and Drive when you need more, but keep it brief."
+      : "Each turn, my planner tells you what its Epics area shows about this (the sprints' issues, their status and who has them, and each epic's status, due date and counts), along with everything else it shows. Answer from that first. Read Jira (the issues themselves, their comments and links), Slack, email, the calendar and Drive when you need more, but keep it brief.",
     "You can't change the planner yourself. Propose each change as its own block, which the planner shows me as a card to apply or turn down:",
     "[orb] action",
     '{"type": "...", ...}',
