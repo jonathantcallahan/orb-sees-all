@@ -724,6 +724,44 @@ export const EpicChildren = z.object({
 });
 export type EpicChildren = z.infer<typeof EpicChildren>;
 
+/** The most of an issue's comments kept for its detail view: the latest. */
+export const COMMENTS_KEPT = 10;
+
+/** One Jira issue in full, for its detail view in the Epics area (see readIssueDetail and issueDetailPrompt). */
+export const IssueDetail = z.object({
+  key: z.string(),
+  title: z.string(),
+  status: z.string().nullish().catch(null),
+  category: z.enum(["done", "in_progress", "todo"]).catch("todo"),
+  type: z.string().nullish().catch(null),
+  priority: z.string().nullish().catch(null),
+  assignee: z.string().nullish().catch(null),
+  avatar: z.string().nullish().catch(null),
+  reporter: z.string().nullish().catch(null),
+  /** As Jira gives them: ISO timestamps. */
+  created: z.string().nullish().catch(null),
+  updated: z.string().nullish().catch(null),
+  /** YYYY-MM-DD, null when it has none. */
+  due: z.string().nullish().catch(null),
+  /** Its T-shirt size (XS to XXL), null when it has none. */
+  size: z.string().nullish().catch(null),
+  /** The open sprints it's in (active or future), by name. */
+  sprints: z.array(z.string()).catch([]).default([]),
+  labels: z.array(z.string()).catch([]).default([]),
+  /** The issue it's under (its epic, usually), null for none. */
+  parent: z.object({ key: z.string(), type: z.string().nullish().catch(null), title: z.string().nullish().catch(null) }).nullish().catch(null),
+  /** Its description, as Markdown; "" for none. */
+  description: z.string().catch("").default(""),
+  /** Its latest comments, the oldest of them first, each as Markdown. */
+  comments: z.array(z.object({ author: z.string().nullish().catch(null), at: z.string().nullish().catch(null), text: z.string().catch("") })).catch([]).default([]),
+  /** How many comments it has in all, of which the latest are kept. */
+  comment_count: z.number().int().nonnegative().catch(0).default(0),
+  link: z.string().nullish().catch(null),
+  /** Why it couldn't be read (gone, or not shown to this account). */
+  error: z.string().nullish(),
+});
+export type IssueDetail = z.infer<typeof IssueDetail>;
+
 /**
  * Which of a Jira project's sprints the Epics area shows: the one under way, the next, or Ready for
  * refinement (a future sprint with no dates, where issues wait until they're refined).

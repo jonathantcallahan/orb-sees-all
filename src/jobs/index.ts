@@ -11,7 +11,7 @@ import { acceptedRefinements, buildIndex, type IndexEntry } from "../taskIndex";
 import { ASK_PERMISSION_MODE, CHAT_PERMISSION_MODE, notesPrompt, runClaude, runSessionTurn, watchTool, TOOLS, type ClaudeResult } from "../claude";
 import { askInChat, clearAsks, dropAsk, setNoAutoMode } from "../chatAsks";
 import * as db from "../db";
-import { addToSprintPrompt, applyInitiativePrompt, applyStoryPrompt, dashboardPrompt, insightPlacePrompt, insightsFromLinkPrompt, changeJiraIssuePrompt, createDocPrompt, readDocPrompt, suggestEditsPrompt, createEpicPrompt, createEventPrompt, createItemPrompt, createTicketPrompt, moveIssuePrompt, distillPrompt, epicCheckPrompt, epicChildrenPrompt, sprintEpicsPrompt, issuesByKeyPrompt, learnRolePrompt, recheckStepsPrompt, requirementsPrompt, sendToChannelPrompt, setUserProfile, unplacedNote } from "../prompts";
+import { addToSprintPrompt, issueDetailPrompt, applyInitiativePrompt, applyStoryPrompt, dashboardPrompt, insightPlacePrompt, insightsFromLinkPrompt, changeJiraIssuePrompt, createDocPrompt, readDocPrompt, suggestEditsPrompt, createEpicPrompt, createEventPrompt, createItemPrompt, createTicketPrompt, moveIssuePrompt, distillPrompt, epicCheckPrompt, epicChildrenPrompt, sprintEpicsPrompt, issuesByKeyPrompt, learnRolePrompt, recheckStepsPrompt, requirementsPrompt, sendToChannelPrompt, setUserProfile, unplacedNote } from "../prompts";
 import { actionDocsVersion, sprintChatPrompt, globalActionDocs, globalChatPrompt, globalTaskRules, hasOldActionDocs, projectChatPrompt, sessionMarker, tddChatNote, tddChatPrompt, updatedActionDocs } from "../openInClaude";
 import { TITLE_RULE } from "../baseLessons";
 import { asksAboutDocs, googleDocId, parseDocEdit, planSuggestions, type DocEdit } from "../docEdits";
@@ -20,7 +20,7 @@ import { adhocPrompt, assessPrompt, tddDraftPrompt, calendarPrompt, checkBlocker
 import { localDate, shouldRunMorning } from "../scheduler";
 import { actionsFromPlan, openOutcomes, stillWatched, WATCH_CHAT } from "../watched";
 import { afterMissedRead, parseSelfDmState, SELF_DM_TRIES, selfDmEvery, selfDmOldest, selfDmReplies, takeFromPoll, unreadReason, type SelfDmOutcome } from "../selfDm";
-import { AdhocSnapshot, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker } from "../schema";
+import { AdhocSnapshot, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, IssueDetail, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker } from "../schema";
 import { blockerKey, keepDoneInToday, longTitled, sinceWhen, stateOf, stillOpen, workedOn } from "../tasks";
 import { doneStaysSince } from "../todayDone";
 import { readingContext } from "../reading";
@@ -35,7 +35,7 @@ import { acceptedSessionMatches, nextScanSince, scanCandidates, scanEntry, scanS
 import { childrenWithChange, EPICS_PROJECT_SETTING, keepsLastRead, SPRINT_WORD, sprintKey, sprintWithChange } from "../sprintEpics";
 import { sizeFieldSetting, SIZES_READ } from "../sizes";
 import { jiraConnection } from "../jira";
-import { changeIssue, createInSprint, readEpicChildren, readIssuesByKey, readSprintEpics } from "../jiraEpics";
+import { changeIssue, createInSprint, readEpicChildren, readIssueDetail, readIssuesByKey, readSprintEpics } from "../jiraEpics";
 import { issueDescription, statusInSprint, type BacklogItem } from "../backlog";
 import { JobQueue } from "./queue";
 import { byRecency, collectTracking, epicItem, projectRepos, recheckGithubItem, type TrackedItem } from "./tracking";
@@ -2447,6 +2447,36 @@ export async function loadEpicChildren(key: string, project: string): Promise<vo
               maxTurns: 10,
             });
         await db.saveEpicChildren(key, keptIssues(data, field));
+        bump();
+        return { value: undefined, costUsd };
+      }),
+    !jira,
+  );
+}
+
+/** The job reading one issue in full for its detail view, by the issue's key. */
+export const issueJobKey = (key: string) => `issue:${key}`;
+
+/** Reads one Jira issue in full for its detail view in the Epics area: through Mochi's own connection to Jira when there is one, else by Claude. */
+export async function loadIssueDetail(key: string, project: string): Promise<void> {
+  const jira = await jiraConnection();
+  return track(
+    issueJobKey(key),
+    (status) =>
+      logged("issue", key, async () => {
+        const field = await sizeField(project);
+        if (jira) status(`Reading ${key} from Jira`);
+        const { data, costUsd } = jira
+          ? { data: await readIssueDetail(jira, key, field), costUsd: 0 }
+          : await runClaude({
+              onStatus: status,
+              prompt: issueDetailPrompt(key, field),
+              schema: IssueDetail,
+              tools: TOOLS.jiraRead,
+              model: "sonnet",
+              maxTurns: 4,
+            });
+        await db.saveIssueDetail(key, data);
         bump();
         return { value: undefined, costUsd };
       }),

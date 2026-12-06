@@ -19,7 +19,8 @@ import {
   type RawIssue,
   type RawSprint,
 } from "./jira";
-import type { EpicChildren, JiraIssueChanged, SprintAdded, SprintChoice, SprintEpics } from "./schema";
+import { COMMENTS_KEPT, type EpicChildren, type IssueDetail, type JiraIssueChanged, type SprintAdded, type SprintChoice, type SprintEpics } from "./schema";
+import { adfToMarkdown } from "./adf";
 import { sizeFieldJql, sizeOf } from "./sizes";
 import { sprintNumber } from "./sprintEpics";
 
@@ -324,6 +325,42 @@ function detailOf(r: RawIssue, site: string, sizeField: string | null | undefine
     link: issueLink(site, r.key),
     created: f.created ?? null,
     done_at: category === "done" ? (f.statuscategorychangedate ?? null) : null,
+  };
+}
+
+/** One issue in full, for its detail view (as issueDetailPrompt asks Claude): its fields, its description and its latest comments. */
+export async function readIssueDetail(jira: Jira, key: string, sizeField: string | null | undefined): Promise<IssueDetail> {
+  if (!ISSUE_KEY.test(key)) throw new Error(`Not a Jira issue key: ${key}`);
+  const sprintField = sprintFieldOf(await jiraFields(jira));
+  const names = ["summary", "status", "issuetype", "priority", "assignee", "reporter", "created", "updated", "duedate", "labels", "parent", "description", "comment", sprintField, ...(sizeField ? [sizeField] : [])];
+  const r = await jira.get<RawIssue>(`/rest/api/3/issue/${key}?fields=${names.join(",")}`);
+  const f = r.fields ?? {};
+  const all: any[] = Array.isArray(f.comment?.comments) ? f.comment.comments : [];
+  const parent = typeof f.parent?.key === "string" ? { key: f.parent.key as string, type: f.parent.fields?.issuetype?.name ?? null, title: f.parent.fields?.summary ?? null } : null;
+  return {
+    key: r.key ?? key,
+    title: f.summary ?? key,
+    status: f.status?.name ?? null,
+    category: categoryOf(f.status),
+    type: f.issuetype?.name ?? null,
+    priority: f.priority?.name ?? null,
+    assignee: f.assignee?.displayName ?? null,
+    avatar: avatarOf(f.assignee),
+    reporter: f.reporter?.displayName ?? null,
+    created: f.created ?? null,
+    updated: f.updated ?? null,
+    due: f.duedate ?? null,
+    size: sizeIn(f, sizeField),
+    sprints: sprintsOf(f, sprintField)
+      .filter((s) => s.state === "active" || s.state === "future")
+      .map((s) => s.name),
+    labels: Array.isArray(f.labels) ? f.labels.filter((l: unknown): l is string => typeof l === "string") : [],
+    parent,
+    description: adfToMarkdown(f.description),
+    comments: all.slice(-COMMENTS_KEPT).map((c) => ({ author: c.author?.displayName ?? null, at: c.created ?? null, text: adfToMarkdown(c.body) })),
+    comment_count: typeof f.comment?.total === "number" ? f.comment.total : all.length,
+    link: issueLink(jira.site, r.key ?? key),
+    error: null,
   };
 }
 

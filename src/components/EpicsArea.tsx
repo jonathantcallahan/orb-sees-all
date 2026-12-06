@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as db from "../db";
-import { dataVersion, loadEpicChildren, loadIssuesByKey, loadSprintEpics } from "../jobs";
+import { dataVersion, issueJobKey, loadEpicChildren, loadIssueDetail, loadIssuesByKey, loadSprintEpics } from "../jobs";
 import { useJobStatus } from "../useAppData";
 import { isSprintChoice, SPRINT_CHOICES, type SprintChoice } from "../schema";
 import { jiraConnection, useJiraDirect } from "../jira";
 import { burndown, type BurndownUnit, DIRECT_STALE_MS, dueText, epicBurndown, EPICS_PROJECT_SETTING, PERSON, type Chart, epicProgress, isGathered, isStale, leftAt, listedEpics, listStoreKey, oldRead, orderEpics, personEpic, personKey, projectKeyFrom, splitIssues, sprintDates, sprintIssues, sprintKey, SPRINT_LABEL, sprintNumber, sprintPeople, STALE_MS, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "../sprintEpics";
-import { CloseIcon, Disclosure, FoldLabel, HoverTip, RefreshButton, Reveal, Segmented, TshirtIcon, updatedText, WarningIcon } from "./common";
+import { CloseIcon, Disclosure, ExternalLink, FoldLabel, HoverTip, RefreshButton, Reveal, Segmented, TshirtIcon, updatedText, WarningIcon } from "./common";
+import { Markdown } from "./Markdown";
 import { Avatar } from "./People";
 import { InDock } from "./chatDock";
 import { JiraKey } from "./JiraIcons";
@@ -17,11 +18,15 @@ import { epicChatKey, personChatKey, sprintsChatKey } from "../sprintChat";
 /** Which sprint is shown, which epic is open, and whether the Team is folded away, remembered between launches. */
 const CHOICE_KEY = "epics:sprint";
 const OPEN_KEY = "epics:open";
+/** The issue whose details fill the right column, in its epic's (or list's) place. */
+const ISSUE_KEY = "epics:issue";
 const TEAM_KEY = "epics:team-open";
 /** What the burndown counts: "tickets" or "points". */
 const UNIT_KEY = "epics:burndown-unit";
 /** Whether an epic's issues in the sprint, and the rest of them, are folded away: "0" when they are. */
 const GROUP_KEY = { sprint: "epics:issues-sprint-open", rest: "epics:issues-rest-open" } as const;
+/** Whether an issue's description and comments are folded away: "0" when they are. */
+const DETAIL_KEY = { description: "epics:issue-description-open", comments: "epics:issue-comments-open" } as const;
 
 function remembered(key: string): string | null {
   try {
@@ -68,7 +73,8 @@ export function EpicsArea({ running }: { running: string[] }) {
     return isSprintChoice(r) ? r : "current";
   });
   const [open, setOpen] = useState<string | null>(() => remembered(OPEN_KEY));
-  const [stored, setStored] = useState<{ sprints: Record<string, db.StoredSprintEpics>; children: Record<string, db.StoredEpicChildren> } | null>(null);
+  const [issue, setIssue] = useState<string | null>(() => remembered(ISSUE_KEY));
+  const [stored, setStored] = useState<{ sprints: Record<string, db.StoredSprintEpics>; children: Record<string, db.StoredEpicChildren>; issues: Record<string, db.StoredIssueDetail> } | null>(null);
   // Why a read failed, by job key, until it's tried again.
   const [failed, setFailed] = useState<Record<string, string>>({});
   // Reads started since the area opened, so a failed one isn't started over and over.
@@ -79,7 +85,7 @@ export function EpicsArea({ running }: { running: string[] }) {
   }, []);
   useEffect(() => {
     let live = true;
-    Promise.all([db.getSprintEpics(), db.getEpicChildren()]).then(([sprints, children]) => live && setStored({ sprints, children }));
+    Promise.all([db.getSprintEpics(), db.getEpicChildren(), db.getIssueDetails()]).then(([sprints, children, issues]) => live && setStored({ sprints, children, issues }));
     return () => {
       live = false;
     };
@@ -89,9 +95,15 @@ export function EpicsArea({ running }: { running: string[] }) {
     setWhich(c);
     remember(CHOICE_KEY, c);
   };
+  /** Shows an issue's details in the right column (null: back to its epic's issues). */
+  const openIssue = (key: string | null) => {
+    setIssue(key);
+    remember(ISSUE_KEY, key);
+  };
   const openEpic = (key: string | null) => {
     setOpen(key);
     remember(OPEN_KEY, key);
+    openIssue(null);
   };
   // The area's own chat, about the project's sprints, filling the right column while it's open.
   const [areaChat, setAreaChat] = useState(false);
@@ -174,6 +186,18 @@ export function EpicsArea({ running }: { running: string[] }) {
     const resized = !!sprint?.size_field && !!children && !children.error && children.size_field !== sprint.size_field;
     if (stale(children?.at) || missing || undated || untyped || resized) readShown();
   }, [stored, shownKey, direct]);
+
+  // The issue whose details are shown: one of the open epic's (or list's), read when it hasn't been or is old.
+  const issueShown = shown && issue ? issue : null;
+  const issueJob = issueShown ? issueJobKey(issueShown) : "";
+  const issueRead = issueShown ? stored?.issues[issueShown] : undefined;
+  const readIssue = () => {
+    if (issueShown && project) read(issueJob, () => loadIssueDetail(issueShown, project));
+  };
+  useEffect(() => {
+    if (!stored || !issueShown || tried.current.has(issueJob) || running.includes(issueJob)) return;
+    if (stale(issueRead?.at)) readIssue();
+  }, [stored, issueShown, direct]);
 
   if (project === undefined) return null;
   // The burndown, in tickets and in points: the selected epic's over its life (once its issues are read
@@ -270,7 +294,21 @@ export function EpicsArea({ running }: { running: string[] }) {
       ) : (
         <div className={`project-pane epic-pane${chatting ? " with-chat" : ""}`}>
           <section className="column detail-pane epic-issues-pane">
-            {shown ? (
+            {shown && issueShown ? (
+              <IssueDetailView
+                issueKey={issueShown}
+                card={children?.issues.find((i) => i.key === issueShown)}
+                read={issueRead}
+                parents={issueParents(shown, sprint?.epics ?? [], issueShown)}
+                back={shown.title}
+                job={issueJob}
+                reading={running.includes(issueJob)}
+                failed={failed[issueJob]}
+                onRead={readIssue}
+                onBack={() => openIssue(null)}
+                onClose={() => openEpic(null)}
+              />
+            ) : shown ? (
               <EpicIssues
                 epic={shown}
                 epics={sprint?.epics ?? []}
@@ -281,6 +319,7 @@ export function EpicsArea({ running }: { running: string[] }) {
                 failed={failed[epicJob]}
                 onRead={readShown}
                 chat={chatKey ? { on: chatting, toggle: () => setChatOpen(!chatting) } : null}
+                onOpenIssue={openIssue}
                 onClose={() => openEpic(null)}
               />
             ) : (
@@ -690,6 +729,12 @@ type Crumb = { key: string; type?: string | null; title?: string | null; link?: 
 /** An epic as the last of its issues' breadcrumb: after the issues it's under, from the top down. */
 const epicCrumbs = (e: SprintEpic): Crumb[] => [...(e.parents ?? []), { key: e.key, type: "Epic", title: e.title, link: e.link }];
 
+/** What an issue is under, for its breadcrumb: the epic shown, or (a person's, Unaffiliated's) the sprint's epic that has it. */
+const issueParents = (shown: SprintEpic, epics: SprintEpic[], key: string): Crumb[] => {
+  const under = isGathered(shown.key) ? epics.find((e) => e.issues.some((i) => i.key === key)) : shown;
+  return under ? epicCrumbs(under) : [];
+};
+
 /**
  * An issue's key after the issues it's under, from the top down: each a key after its type's mark, with
  * a light gray "/" between them. Hovering one it's under shows its title.
@@ -731,6 +776,7 @@ export function EpicIssues({
   epics,
   job,
   chat,
+  onOpenIssue,
   onClose,
   sprintName,
   read,
@@ -745,6 +791,8 @@ export function EpicIssues({
   job: string;
   /** Its chat's button: whether the chat is open, and opening or closing it. None for Unaffiliated. */
   chat: { on: boolean; toggle: () => void } | null;
+  /** Shows an issue's details in the column, in the epic's place. */
+  onOpenIssue: (key: string) => void;
   /** Closes the column: nothing selected, and the burndown back to the whole sprint. */
   onClose: () => void;
   sprintName: string | null;
@@ -757,11 +805,7 @@ export function EpicIssues({
   const status = useJobStatus(job);
   const gathered = isGathered(epic.key);
   const { sprint, rest } = splitIssues(read?.issues ?? [], new Set(epic.issues.map((i) => i.key)));
-  // What each issue is under: this epic, or (a person's, Unaffiliated's) the sprint's epic that has it.
-  const parents = (key: string): Crumb[] => {
-    const under = gathered ? epics.find((e) => e.issues.some((i) => i.key === key)) : epic;
-    return under ? epicCrumbs(under) : [];
-  };
+  const parents = (key: string) => issueParents(epic, epics, key);
   return (
     <>
       <header className="column-header epic-issues-head">
@@ -792,8 +836,8 @@ export function EpicIssues({
       )}
       {(failed || read?.error) && !reading && <p className="error small">Couldn't read its issues: {failed ?? read?.error}</p>}
       {read && !read.error && read.issues.length === 0 && <p className="muted small">It has no issues.</p>}
-      {sprint.length > 0 && <IssueGroup fold="sprint" title={sprintName ? `In ${sprintName}` : "In this sprint"} issues={sprint} parents={parents} />}
-      {rest.length > 0 && <IssueGroup fold="rest" title={sprint.length ? "Rest of the epic" : "Its issues"} issues={rest} parents={parents} />}
+      {sprint.length > 0 && <IssueGroup fold="sprint" title={sprintName ? `In ${sprintName}` : "In this sprint"} issues={sprint} parents={parents} onOpen={onOpenIssue} />}
+      {rest.length > 0 && <IssueGroup fold="rest" title={sprint.length ? "Rest of the epic" : "Its issues"} issues={rest} parents={parents} onOpen={onOpenIssue} />}
     </>
   );
 }
@@ -809,12 +853,15 @@ function IssueGroup({
   title,
   issues,
   parents,
+  onOpen,
 }: {
   fold: keyof typeof GROUP_KEY;
   title: string;
   issues: db.StoredEpicChildren["issues"];
   /** The issues each is under, for its breadcrumb. */
   parents: (key: string) => Crumb[];
+  /** Shows an issue's details, from its name. */
+  onOpen: (key: string) => void;
 }) {
   const [open, setOpen] = useState(() => remembered(GROUP_KEY[fold]) !== "0");
   const toggle = () => {
@@ -834,7 +881,9 @@ function IssueGroup({
               <div key={i.key} className="card project epic-row issue-card">
                 <span className="epic-row-top">
                   <HoverTip text={i.title} whenClipped>
-                    <span className="epic-row-title clip-text">{i.title}</span>
+                    <button className="epic-row-title clip-text issue-open" onClick={() => onOpen(i.key)}>
+                      {i.title}
+                    </button>
                   </HoverTip>
                   <span className={`badge plan-status epic-row-status ${EPIC_STATUS[i.category]}`}>{i.status || CATEGORY_TEXT[i.category]}</span>
                 </span>
@@ -859,5 +908,173 @@ function IssueGroup({
         </div>
       </Reveal>
     </section>
+  );
+}
+
+/** A day, short: "Dec 6", with the year when it isn't this one ("Mar 2, 2025"). */
+function dayText(iso: string | null | undefined): string | null {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(t)) return null;
+  const d = new Date(t);
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+}
+
+const BackIcon = () => (
+  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+    <path d="M6.5 1.5 3 5l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** A part of an issue's details under a heading that folds it away (remembered for every issue). */
+function DetailSection({ fold, title, count, children }: { fold: keyof typeof DETAIL_KEY; title: string; count?: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(() => remembered(DETAIL_KEY[fold]) !== "0");
+  const toggle = () => {
+    setOpen(!open);
+    remember(DETAIL_KEY[fold], open ? "0" : "1");
+  };
+  return (
+    <section className="epic-issue-group issue-detail-section">
+      <h4 className="epic-issue-group-head">
+        <FoldLabel label={title} count={count} open={open} onToggle={toggle} />
+      </h4>
+      <Reveal open={open}>{children}</Reveal>
+    </section>
+  );
+}
+
+/**
+ * One issue's details, in the right column in its epic's (or list's) place: back to the epic, its
+ * title, its breadcrumb, then its status, who has it, who filed it, its size, priority, sprint, due date,
+ * labels and dates, its description and its latest comments. What its card already had shows at once;
+ * the rest as it's read.
+ */
+export function IssueDetailView({
+  issueKey,
+  card,
+  read,
+  parents,
+  back,
+  job,
+  reading,
+  failed,
+  onRead,
+  onBack,
+  onClose,
+}: {
+  issueKey: string;
+  /** The issue as its card has it, until it's read in full. */
+  card: db.StoredEpicChildren["issues"][number] | undefined;
+  read: db.StoredIssueDetail | undefined;
+  parents: Crumb[];
+  /** What back goes to: the epic's (or list's) title. */
+  back: string;
+  job: string;
+  reading: boolean;
+  failed: string | undefined;
+  onRead: () => void;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const status = useJobStatus(job);
+  const full = read && !read.error ? read : undefined;
+  const title = full?.title ?? card?.title ?? issueKey;
+  const category = full?.category ?? card?.category ?? "todo";
+  const statusName = full?.status ?? card?.status;
+  const assignee = full ? full.assignee : card?.assignee;
+  const avatar = full ? full.avatar : card?.avatar;
+  const size = sizeOf(full ? full.size : card?.size);
+  const due = dueText(full ? full.due : card?.due, category);
+  const link = full?.link ?? card?.link ?? null;
+  const type = full?.type ?? card?.type;
+  const rows: [string, React.ReactNode][] = [
+    ["Status", <span className={`badge plan-status epic-row-status ${EPIC_STATUS[category]}`}>{statusName || CATEGORY_TEXT[category]}</span>],
+    ["Assignee", assignee ? <Owner name={assignee} avatar={avatar} /> : <span className="muted">Unassigned</span>],
+  ];
+  if (full?.reporter) rows.push(["Reporter", full.reporter]);
+  if (size)
+    rows.push([
+      "Size",
+      <span className="badge size-badge" title={`T-shirt size ${size}: ${pointsOf(size)} ${pointsOf(size) === 1 ? "point" : "points"}`}>
+        <TshirtIcon />
+        {size}
+      </span>,
+    ]);
+  if (full?.priority) rows.push(["Priority", full.priority]);
+  if (full?.sprints.length) rows.push([full.sprints.length > 1 ? "Sprints" : "Sprint", full.sprints.join(", ")]);
+  if (due) rows.push(["Due", <span className={`epic-row-due${due.late ? " late" : ""}`}>{due.text}</span>]);
+  if (full?.labels.length)
+    rows.push([
+      "Labels",
+      <span className="issue-detail-labels">
+        {full.labels.map((l) => (
+          <span key={l} className="badge backlog-badge">
+            {l}
+          </span>
+        ))}
+      </span>,
+    ]);
+  const created = dayText(full?.created ?? card?.created);
+  const updated = dayText(full?.updated);
+  if (created) rows.push(["Created", created]);
+  if (updated && updated !== created) rows.push(["Updated", updated]);
+  return (
+    <>
+      <header className="column-header epic-issues-head issue-detail-head">
+        <div className="title-line">
+          <button className="icon-button issue-back" title={`Back to ${back}`} aria-label={`Back to ${back}`} onClick={onBack}>
+            <BackIcon />
+          </button>
+          <h2 className="epic-issues-title">{title}</h2>
+        </div>
+        <span className="row epic-issues-tools">
+          <RefreshButton busy={reading} onClick={onRead} title="Read it again" status={status} tip={read ? `Updated ${updatedText(read.at)}` : undefined} />
+          <button className="icon-button" title="Close" aria-label={`Close ${title}`} onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </span>
+      </header>
+      <p className="epic-row-meta epic-row-path small muted issue-detail-path">
+        <IssuePath parents={parents} issue={{ key: issueKey, type, link }} />
+      </p>
+      {(failed || read?.error) && !reading && <p className="error small">Couldn't read it: {failed ?? read?.error}</p>}
+      <div className="issue-detail-fields small">
+        {rows.map(([label, value]) => (
+          <Fragment key={label}>
+            <span className="muted">{label}</span>
+            <span className="issue-detail-value">{value}</span>
+          </Fragment>
+        ))}
+      </div>
+      {full && (
+        <DetailSection fold="description" title="Description">
+          <div className="issue-detail-text">{full.description.trim() ? <Markdown text={full.description} /> : <p className="muted small">No description</p>}</div>
+        </DetailSection>
+      )}
+      {full && full.comment_count > 0 && (
+        <DetailSection fold="comments" title="Comments" count={full.comment_count}>
+          <ol className="issue-comments">
+            {full.comments.map((c, i) => (
+              <li key={i} className="issue-comment">
+                <span className="issue-comment-head small muted">
+                  {c.author ?? "Someone"}
+                  {dayText(c.at) && <> · {dayText(c.at)}</>}
+                </span>
+                <div className="issue-detail-text">
+                  <Markdown text={c.text} />
+                </div>
+              </li>
+            ))}
+          </ol>
+          {full.comment_count > full.comments.length && link && (
+            <p className="small muted">
+              The latest {full.comments.length} of {full.comment_count}.{" "}
+              <ExternalLink href={link} className="md-link">
+                See them all in Jira
+              </ExternalLink>
+            </p>
+          )}
+        </DetailSection>
+      )}
+    </>
   );
 }

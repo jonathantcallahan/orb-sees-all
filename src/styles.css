@@ -2517,6 +2517,22 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 .epic-issue-group > .reveal { margin-inline: -9px; }
 .epic-issue-list { display: flex; flex-direction: column; }
 .epic-row.issue-card { cursor: default; }
+/* An issue's name opens its details: it reads as its title, and as a link when pointed at. */
+button.epic-row-title.issue-open { max-width: 100%; padding: 0; border: none; border-radius: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.epic-row-title.issue-open:hover { color: var(--accent); text-decoration: underline; }
+button.epic-row-title.issue-open:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; border-radius: 3px; }
+/* An issue's details, in its epic's place: back to the epic before its title, its breadcrumb under it,
+   then its fields as label and value, its description and its comments. */
+.issue-detail-head .title-line { align-items: flex-start; gap: 6px; }
+.issue-back { flex: none; margin: -3px 0 0 -6px; }
+.issue-detail-path { margin: 2px 0 0; }
+.issue-detail-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 7px 16px; margin-top: 14px; }
+.issue-detail-value { display: flex; align-items: center; min-width: 0; color: var(--text); }
+.issue-detail-labels { display: flex; flex-wrap: wrap; gap: 4px; }
+.issue-detail-section > .reveal { margin-inline: 0; }
+.issue-detail-text .md { font-size: 12.5px; }
+.issue-comments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.issue-comment { display: flex; flex-direction: column; gap: 3px; padding-left: 10px; border-left: 2px solid var(--border); }
 /* An issue's T-shirt size, after who has it: a badge with a T-shirt. */
 .size-badge { display: inline-flex; flex: none; align-items: center; gap: 4px; }
 /* An issue's key after the issues it's under (its initiative, its epic), with a light gray "/" between them. */

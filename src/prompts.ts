@@ -15,7 +15,7 @@ let profile = DEFAULT_PROFILE;
 export function setUserProfile(text: string | null | undefined) {
   profile = text?.trim() || DEFAULT_PROFILE;
 }
-import type { AdhocTask, Blocker, ProjectProfile, ProjectSnapshot, QuickReply, SprintChoice } from "./schema";
+import { COMMENTS_KEPT, type AdhocTask, type Blocker, type ProjectProfile, type ProjectSnapshot, type QuickReply, type SprintChoice } from "./schema";
 
 const READ_ONLY = "Never send, post, react, draft, or modify anything. Only read.";
 const JSON_ONLY = "Output ONLY the JSON object: no prose, no code fence.";
@@ -1489,6 +1489,14 @@ export function epicChildrenPrompt(key: string, sizeField?: string | null): stri
   return `List the child issues of the Jira epic ${key}: searchJiraIssuesUsingJql with \`parent = ${key} ORDER BY status ASC, updated DESC\` (fields summary, status, issuetype, duedate, assignee, created, statuscategorychangedate${sizeField ? `, ${sizeField}` : ""}; maxResults 25, following nextPageToken for up to 4 pages: each issue's assignee and status make the results large). ${ATLASSIAN_RULE} If that finds nothing, try \`"Epic Link" = ${key}\`, then \`parentEpic = ${key}\`, since projects link issues to epics differently.
 
 ${issuesOut(sizeField)}`;
+}
+
+/** One Jira issue in full, for its detail view in the Epics area (as readIssueDetail reads it through Mochi's own connection). */
+export function issueDetailPrompt(key: string, sizeField?: string | null): string {
+  return `Read the Jira issue ${key} once with getJiraIssue (fields ["summary", "status", "issuetype", "priority", "assignee", "reporter", "created", "updated", "duedate", "labels", "parent", "description", "comment", "customfield_10020"${sizeField ? `, "${sizeField}"` : ""}], responseContentFormat "markdown"). ${ATLASSIAN_RULE} Don't read anything else, and don't change anything.
+
+${JSON_ONLY} Shape: {"key": string, "title": string, "status": string|null, "category": "done"|"in_progress"|"todo", "type": string|null, "priority": string|null, "assignee": string|null, "avatar": string|null, "reporter": string|null, "created": string|null, "updated": string|null, "due": string|null, "size": string|null, "sprints": [string], "labels": [string], "parent": {"key": string, "type": string|null, "title": string|null}|null, "description": string, "comments": [{"author": string|null, "at": string|null, "text": string}], "comment_count": number, "link": string|null, "error": string|null}.
+title is its summary; status Jira's status name, and category from its status's category; type its issue type's name; assignee and reporter their displayName (avatar the assignee's 48x48 avatarUrl), or null; created and updated as Jira gives them; due its duedate (YYYY-MM-DD) or null; size ${sizeField ? `its T-shirt size from ${sizeField} (XS, S, M, L, XL or XXL), or null` : "null"}; sprints the names of the sprints in customfield_10020 whose state is "active" or "future"; parent its parent's key, issue type and summary, or null; description its description as Markdown, exactly as Jira gives it ("" for none); comments its latest ${COMMENTS_KEPT} comments, the oldest of them first, each with its author's displayName, its created time and its body as Markdown, exactly; comment_count how many it has in all; link https://<the site's host>/browse/${key}. If it can't be read (it doesn't exist, or isn't shown to me), set error to why in a few words, with title "${key}".`;
 }
 
 /** The most issues a list read by key reads: four pages of 25, as an epic's issues. */

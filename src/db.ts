@@ -2,7 +2,7 @@ import { withUpdate, type WatchedOutcome, type WatchedStatus, type WatchedTopic,
 import type { SessionLink } from "./sessions";
 import type { SessionScanDecision } from "./sessionScan";
 import Database from "@tauri-apps/plugin-sql";
-import type { AdhocTask, EpicChildren, SprintEpics, BlockerCheck, CalendarDay, TaskCheck, ManualAssessment, Priority, NewsItem, PathToShip, ProfilePerson, ProjectKind, ProjectPriority, ProjectProfile, ProjectSnapshot, QuickReply, Requirement, RequirementProgress, RequirementsRead, TaskPlan } from "./schema";
+import type { AdhocTask, EpicChildren, IssueDetail, SprintEpics, BlockerCheck, CalendarDay, TaskCheck, ManualAssessment, Priority, NewsItem, PathToShip, ProfilePerson, ProjectKind, ProjectPriority, ProjectProfile, ProjectSnapshot, QuickReply, Requirement, RequirementProgress, RequirementsRead, TaskPlan } from "./schema";
 import { withMovedUpdates } from "./inboxMoves";
 import { avatarIndex, foldProfile, newProjectId, projectName, recordedPeople, withRequirementsRead, type DiscoveryPlan, type ProjectChannel, type ProjectEpicLink, type SharedChannel } from "./projects";
 import type { ProjectTracking } from "./jobs/tracking";
@@ -706,6 +706,7 @@ type Store =
   | "project_tracking"
   | "epic_children"
   | "sprint_epics"
+  | "issue_details"
   | "merged_from"
   | "seen"
   | "inbox_moves"
@@ -825,6 +826,10 @@ export const getProjectTracking = () => getRows<ProjectTracking>("project_tracki
 export type StoredEpicChildren = EpicChildren & { at: string };
 export const getEpicChildren = () => getRows<StoredEpicChildren>("epic_children");
 export const saveEpicChildren = (key: string, children: EpicChildren) => putRow("epic_children", key, { ...children, at: nowIso() });
+/** A Jira issue in full as last read, for its detail view, by its key. */
+export type StoredIssueDetail = IssueDetail & { at: string };
+export const getIssueDetails = () => getRows<StoredIssueDetail>("issue_details");
+export const saveIssueDetail = (key: string, issue: IssueDetail) => putRow("issue_details", key, { ...issue, at: nowIso() });
 /** A Jira project's current or upcoming sprint and its epics as last read, by sprintKey(project, which). */
 export type StoredSprintEpics = SprintEpics & { at: string };
 export const getSprintEpics = () => getRows<StoredSprintEpics>("sprint_epics");

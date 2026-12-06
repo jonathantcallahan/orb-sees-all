@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./db", () => ({}));
 
 import { jiraClient, type Send } from "./jira";
-import { changeIssue, commentBody, createInSprint, readEpicChildren, readIssuesByKey, readSprintEpics, refinementSprints, upcomingSprint } from "./jiraEpics";
+import { changeIssue, commentBody, createInSprint, readIssueDetail, readEpicChildren, readIssuesByKey, readSprintEpics, refinementSprints, upcomingSprint } from "./jiraEpics";
 
 let sites = 0;
 
@@ -352,6 +352,69 @@ describe("changeIssue", () => {
     const out = await changeIssue(jira, { key: "A-1", sprint: "sprint 25" });
     expect(out.changed).toEqual(["sprint"]);
     expect(sent.find((s) => s.path === "/rest/api/3/search/jql")!.body.jql).toBe('project = A AND sprint = "sprint 25"');
+  });
+});
+
+describe("readIssueDetail", () => {
+  const comment = (n: number) => ({ author: person(`P${n}`), created: `2026-12-0${(n % 9) + 1}T10:00:00.000+0000`, body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `Comment ${n}` }] }] } });
+  const issue = {
+    key: "A-4",
+    fields: {
+      summary: "Refund emails",
+      status: status("indeterminate", "In Review"),
+      issuetype: { name: "Task" },
+      priority: { name: "High" },
+      assignee: person("Ben"),
+      reporter: person("Ana"),
+      created: "2026-10-12T10:00:00.000+0000",
+      updated: "2026-12-05T16:00:00.000+0000",
+      duedate: "2026-11-20",
+      labels: ["refunds", 7],
+      parent: { key: "A-1", fields: { summary: "Refunds", issuetype: { name: "Epic" } } },
+      description: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Tell them", marks: [{ type: "strong" }] }] }] },
+      comment: { total: 12, comments: Array.from({ length: 12 }, (_, i) => comment(i + 1)) },
+      customfield_10020: [SPRINT_24, { id: 3, name: "Sprint 3", state: "closed" }],
+      customfield_10349: { value: "XL" },
+    },
+  };
+
+  it("reads its fields, its description as Markdown and its latest comments", async () => {
+    const { jira, sent } = fakeJira((_method, path) => {
+      if (path === "/rest/api/3/field") return FIELDS;
+      if (path.startsWith("/rest/api/3/issue/A-4?fields=")) return issue;
+      return undefined;
+    });
+
+    const out = await readIssueDetail(jira, "A-4", "customfield_10349");
+
+    expect(out).toMatchObject({
+      key: "A-4",
+      title: "Refund emails",
+      status: "In Review",
+      category: "in_progress",
+      type: "Task",
+      priority: "High",
+      assignee: "Ben",
+      reporter: "Ana",
+      due: "2026-11-20",
+      size: "XL",
+      sprints: ["Sprint 24"],
+      labels: ["refunds"],
+      parent: { key: "A-1", type: "Epic", title: "Refunds" },
+      description: "**Tell them**",
+      comment_count: 12,
+      link: `${jira.site}/browse/A-4`,
+      error: null,
+    });
+    expect(out.comments.map((c) => c.text)).toEqual(["Comment 3", "Comment 4", "Comment 5", "Comment 6", "Comment 7", "Comment 8", "Comment 9", "Comment 10", "Comment 11", "Comment 12"]);
+    expect(out.comments[0].author).toBe("P3");
+    expect(sent.find((r) => r.path.startsWith("/rest/api/3/issue/A-4"))!.path).toContain("customfield_10020,customfield_10349");
+  });
+
+  it("turns down what isn't an issue key", async () => {
+    const { jira } = fakeJira(() => undefined);
+
+    await expect(readIssueDetail(jira, "A-4; drop", null)).rejects.toThrow(/Not a Jira issue key/);
   });
 });
 

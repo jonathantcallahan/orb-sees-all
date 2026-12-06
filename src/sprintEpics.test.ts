@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { EpicChildren, SprintEpics } from "./schema";
+import { EpicChildren, IssueDetail, SprintEpics } from "./schema";
 import { burndown, childrenWithChange, dueText, keepsLastRead, epicBurndown, epicProgress, isStale, leftAt, oldRead, sprintPeople, listedEpics, orderEpics, projectKeyFrom, splitIssues, sprintDates, sprintKey, sprintNumber, sprintsToAddTo, STALE_MS, listStoreKey, personEpic, personKey, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "./sprintEpics";
 import { ATLASSIAN_RULE } from "./baseLessons";
-import { addToSprintPrompt, changeJiraIssuePrompt, issuesByKeyPrompt, sprintEpicsPrompt } from "./prompts";
+import { addToSprintPrompt, changeJiraIssuePrompt, issueDetailPrompt, issuesByKeyPrompt, sprintEpicsPrompt } from "./prompts";
 import { sprintWithChange, type ChangedIssue } from "./sprintEpics";
 import { OVERLOAD_POINTS, SIZES_READ } from "./sizes";
 
@@ -688,5 +688,24 @@ describe("finding a sprint by name", () => {
 
     expect(text).toMatch(/more than one is so named.*the most of the project's issues/);
     expect(text).toContain('"sprint": {"id": number, "name": string');
+  });
+});
+
+describe("an issue's details", () => {
+  it("reads the issue once, read-only, with its description and comments as Markdown", () => {
+    const text = issueDetailPrompt("CPS-12", "customfield_10349");
+
+    expect(text).toContain("Read the Jira issue CPS-12 once with getJiraIssue");
+    expect(text).toContain('"comment", "customfield_10020", "customfield_10349"');
+    expect(text).toContain('responseContentFormat "markdown"');
+    expect(text).toContain("don't change anything");
+    expect(text).toContain("its latest 10 comments");
+    expect(text).toContain(ATLASSIAN_RULE);
+  });
+
+  it("parses a read that leaves out what the issue doesn't have", () => {
+    const read = IssueDetail.parse({ key: "CPS-12", title: "Refund emails", category: "bogus", sprints: "none" });
+
+    expect(read).toMatchObject({ key: "CPS-12", category: "todo", sprints: [], labels: [], description: "", comments: [], comment_count: 0 });
   });
 });
