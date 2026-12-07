@@ -574,7 +574,8 @@ export function SprintPeople({ sprint, open, onSelect }: { sprint: db.StoredSpri
 /**
  * Under the Team, the Epics: their title, with a toggle beside it between just their names and their
  * details (remembered), like the burndown's Tickets and Points. With details, each epic's card as
- * EpicRow draws it; without, just their names, grouped by who has each (see byAssignee).
+ * EpicRow draws it; without, just their names, who has each and their status, grouped by who has each
+ * (see byAssignee).
  */
 export function EpicList({
   epics,
@@ -688,7 +689,7 @@ const CATEGORY_TEXT: Record<SprintEpic["category"], string> = { done: "Done", in
  * it in Jira) after what it's under, on a line of its own; and who it's assigned to and its due date (red
  * once it's past and the epic isn't done). Clicking the card (or Return or Space, on it) shows its
  * issues; clicking a key opens it in Jira instead. Unaffiliated says it's no epic in its key's place,
- * and has no status, owner or date. Without `details`, it's just its title and who it's assigned to.
+ * and has no status, owner or date. Without `details`, it's just its title, who it's assigned to and its status.
  */
 export function EpicRow({
   epic,
@@ -702,7 +703,7 @@ export function EpicRow({
   issues: db.StoredEpicChildren | undefined;
   /** Whether the sprint's read has T-shirt sizes, for the points. */
   sizes: boolean;
-  /** Its status, counts, key, owner and due date, or only its title. */
+  /** Its counts, key, owner and due date, or only its title, who has it and its status. */
   details?: boolean;
   selected: boolean;
   onSelect: () => void;
@@ -738,7 +739,6 @@ export function EpicRow({
         <HoverTip text={epic.title} whenClipped>
           <span className="epic-row-title clip-text">{epic.title}</span>
         </HoverTip>
-        {details && !gathered && <span className={`badge plan-status epic-row-status ${EPIC_STATUS[epic.category]}`}>{epic.status || CATEGORY_TEXT[epic.category]}</span>}
         {/* Who has it, as the People section's badges show someone. */}
         {!details && !gathered && epic.assignee && (
           <span className="badge person-badge epic-row-assignee" title={`Assigned to ${epic.assignee}`}>
@@ -746,6 +746,7 @@ export function EpicRow({
             <span className="epic-row-assignee-name">{epic.assignee}</span>
           </span>
         )}
+        {!gathered && <span className={`badge plan-status epic-row-status ${EPIC_STATUS[epic.category]}`}>{epic.status || CATEGORY_TEXT[epic.category]}</span>}
       </span>
       {details && (
         <>

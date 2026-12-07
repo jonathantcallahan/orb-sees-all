@@ -2516,9 +2516,9 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 .epic-row-due.late { color: var(--red); }
 /* A card's title on one line, cut short with "…" when it's long; hovering shows all of it (see HoverTip). */
 .epic-row-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* Just its name, then who has it as a person's badge at the right (the name cut short first, then theirs). */
-.epic-row.names-only .epic-row-top > .hover-tip-anchor { flex: 0 1 auto; }
-.epic-row-assignee { flex: none; max-width: 45%; min-width: 0; margin-left: auto; cursor: inherit; }
+/* Just its name, then who has it as a person's badge and its status at the right (the name cut short first, then theirs). */
+.epic-row.names-only .epic-row-top > .hover-tip-anchor { flex: 0 1 auto; margin-right: auto; }
+.epic-row-assignee { flex: none; max-width: 45%; min-width: 0; cursor: inherit; }
 .epic-row-assignee-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Everything under the title in the card's smaller text, as its status lozenge is. */
 .epic-row-meta, .epic-row-mid { display: flex; align-items: center; gap: 8px; font-size: 11px; }
