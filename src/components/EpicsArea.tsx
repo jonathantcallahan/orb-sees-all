@@ -683,7 +683,7 @@ const EPIC_STATUS: Record<SprintEpic["category"], string> = { done: "done", in_p
 const CATEGORY_TEXT: Record<SprintEpic["category"], string> = { done: "Done", in_progress: "In progress", todo: "To do" };
 
 /**
- * An epic in the sprint's list: its title on one line (cut short, whole on hover, when it's long), its
+ * An epic in the sprint's list, with no tips on hover: its title on one line (cut short when it's long), its
  * status at the right (Jira's, in the Plan view's lozenge); how much of its work in the sprint is done
  * (outlined, "2 of 3"), then how much of the whole epic is ("7 of 12", then its bar); its key (a link to
  * it in Jira) after what it's under, on a line of its own; and who it's assigned to and its due date (red
@@ -736,12 +736,10 @@ export function EpicRow({
       }}
     >
       <span className="epic-row-top">
-        <HoverTip text={epic.title} whenClipped>
-          <span className="epic-row-title clip-text">{epic.title}</span>
-        </HoverTip>
+        <span className="epic-row-title clip-text">{epic.title}</span>
         {/* Who has it, as the People section's badges show someone. */}
         {!details && !gathered && epic.assignee && (
-          <span className="badge person-badge epic-row-assignee" title={`Assigned to ${epic.assignee}`}>
+          <span className="badge person-badge epic-row-assignee">
             <Avatar name={epic.assignee} src={epic.avatar ?? null} size={14} />
             <span className="epic-row-assignee-name">{epic.assignee}</span>
           </span>
