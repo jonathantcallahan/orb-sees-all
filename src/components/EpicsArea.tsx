@@ -250,7 +250,7 @@ export function EpicsArea({ running }: { running: string[] }) {
       <section className="column detail-pane epics-pane">
         <header className="column-header epics-head">
           <div className="title-line">
-            <h2>Epics</h2>
+            <h2>Sprint</h2>
             {project && !editing && (
               <button className="link-button small epics-project" title="Change the Jira project" onClick={() => setEditing(true)}>
                 {project}
