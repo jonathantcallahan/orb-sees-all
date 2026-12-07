@@ -723,8 +723,10 @@ async function tddDraftFile(projectId: string): Promise<string> {
   return invoke<string>("write_draft", { name: projectId, text: draft.markdown });
 }
 
+/** A path as Claude Code's permission rules write it: on Windows, C:\Users\me is /c/Users/me. */
+export const rulePath = (path: string) => path.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
 /** What the chat may do to the draft's file, and nothing else: read and change it. */
-export const draftFileRules = (path: string) => ["Read", "Edit", "Write"].map((tool) => `${tool}(/${path})`);
+export const draftFileRules = (path: string) => ["Read", "Edit", "Write"].map((tool) => `${tool}(/${rulePath(path)})`);
 
 /** The draft's file as its chat is leaving it, while a turn runs (shown live), or null. */
 export const readTddDraftFile = (projectId: string) => invoke<string | null>("read_draft", { name: projectId });

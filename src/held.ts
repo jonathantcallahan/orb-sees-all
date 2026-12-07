@@ -45,7 +45,8 @@ export function withHeld(list: HeldItem[], items: NewItem[], now: Date): HeldIte
     const same = sameness(item);
     if (have.has(same)) return;
     have.add(same);
-    added.push({ ...item, key: `${now.getTime().toString(36)}-${n}`, at } as HeldItem);
+    // The time, then a random part: changes held in the same moment still have keys of their own.
+    added.push({ ...item, key: `${now.getTime().toString(36)}-${n}-${crypto.randomUUID().slice(0, 8)}`, at } as HeldItem);
   });
   return [...list, ...added];
 }

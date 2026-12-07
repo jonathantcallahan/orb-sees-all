@@ -772,6 +772,7 @@ dependencies = [
  "dispatch2",
  "keyring",
  "libc",
+ "libsqlite3-sys",
  "objc2",
  "objc2-app-kit",
  "objc2-core-audio",

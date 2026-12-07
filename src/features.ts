@@ -106,9 +106,10 @@ const chosen = (area: Area): boolean => {
 const UPGRADED_KEY = "upgrade:danger-zone";
 
 /**
- * Before the Danger zone, Projects, Backlog and Insights were on until turned off, Epics on wherever
- * Jira was set up and Dashboard once one was, until turned on or off. Someone already set up keeps the
- * areas they had, once: each is kept as turned on or off. A first run starts with Updates and Tasks
+ * Before the Danger zone, Projects was on until turned off, Epics on wherever Jira was set up and
+ * Dashboard once one was, until turned on or off. Someone already set up keeps the areas they had,
+ * once: each is kept as turned on or off. Backlog and Insights came with the Danger zone (no release
+ * had them before it), so they start off, unless one was already turned on. A first run starts with Updates and Tasks
  * (see startWithBasicAreas). Run before the first frame where the setup can tell (see
  * upgradeOnceSetUp), or by the app once it knows (see App).
  */
@@ -119,11 +120,8 @@ export function keepAreasAsTheyWere() {
 }
 
 function keep() {
-  for (const area of ["projects", "backlog", "insights"] as const) {
-    const off = `feature:${area}-off`;
-    store(KEYS[area], !stored(off));
-    store(off, false);
-  }
+  store(KEYS.projects, !stored("feature:projects-off"));
+  for (const area of ["projects", "backlog", "insights"] as const) store(`feature:${area}-off`, false);
   const was: [Area, boolean][] = [
     ["epics", projectConnectors()?.jira === true || jiraDirect()],
     ["dashboard", dashboardSetUp()],

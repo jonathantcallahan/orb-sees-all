@@ -11,7 +11,7 @@ import { SessionChat, type SessionAsk } from "./TaskCard";
 /**
  * A chat about something that isn't a task, in the same window as a task's: the first time it opens,
  * a session starts from `prompt`; later it reopens that conversation. Given `suggest`, it waits for
- * your first message instead, suggesting that one (Tab sends it), and starts from it. Messages
+ * your first message instead, suggesting that one (Tab puts it in the box), and starts from it. Messages
  * the session hands over to send show in the chat to review and send.
  */
 function TopicChat({
@@ -120,7 +120,7 @@ export function WatchChat({
   );
 }
 
-/** What the reply chat suggests saying first, which Tab sends. */
+/** What the reply chat suggests saying first, which Tab puts in the box. */
 export const DRAFT_SUGGESTION = "Draft a response";
 
 /**

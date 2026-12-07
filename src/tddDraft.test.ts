@@ -83,4 +83,9 @@ describe("working on a TDD draft in its chat", async () => {
       "Write(//Users/me/Library/Application Support/com.orb.app/work/drafts/C1.md)",
     ]);
   });
+
+  it("writes a Windows draft's path as Claude Code's rules do", async () => {
+    const { draftFileRules } = await import("./jobs");
+    expect(draftFileRules("C:\\Users\\me\\AppData\\Roaming\\com.orb.app\\work\\drafts\\C1.md")[0]).toBe("Read(//c/Users/me/AppData/Roaming/com.orb.app/work/drafts/C1.md)");
+  });
 });

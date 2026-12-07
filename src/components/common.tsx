@@ -24,7 +24,8 @@ export function ExternalLink({
   label?: string;
   style?: CSSProperties;
 }) {
-  if (!href)
+  // Only web and mail addresses open: a link can come from a page, a message or Claude's reply.
+  if (!href || !/^(?:https?:\/\/|mailto:)/i.test(href))
     return (
       <span className={className} title={title} aria-label={label} style={style}>
         {children}

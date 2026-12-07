@@ -1,0 +1,4 @@
+# The SQLite built into Mochi can't attach other database files: the window runs SQL against
+# Mochi's own database, and ATTACH would let it open any other file it can reach.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_MAX_ATTACHED=0"

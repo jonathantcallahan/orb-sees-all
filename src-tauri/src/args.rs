@@ -28,14 +28,17 @@ const SECRET_PATHS: &[&str] = &[
     "~/.npmrc",
     "~/.pypirc",
     "~/.tauri/**",
+    "~/.git-credentials",
+    "~/.claude/.credentials.json",
     "~/Library/Keychains/**",
     "**/.env",
     "**/.env.*",
 ];
 
-/// Built-in tools no run is given outright: what runs commands, changes files, or fetches pages.
-/// A chat may still use them when auto mode's check or the user allows one call (see claude.ts).
-const NEVER_GIVEN: &[&str] = &["Bash", "Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "Agent", "Task"];
+/// The built-in tools a run may be given outright, all of which only read. Anything else built in
+/// (what runs commands, changes files or fetches pages) a chat may still use only when auto mode's
+/// check or the user allows one call (see claude.ts).
+const GIVEN_BUILT_INS: &[&str] = &["Read", "Grep", "Glob", "WebSearch", "ToolSearch"];
 
 const PERMISSION_MODES: &[&str] = &["dontAsk", "auto", "default"];
 const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
@@ -231,20 +234,39 @@ fn check_code_dir(dir: &str, places: &Places) -> Result<(), String> {
     Ok(())
 }
 
-/// A tool a run may be given outright: a connector's tool or a read-only built-in, or a file tool
-/// for one of the drafts Mochi keeps (see draftFileRules in jobs/index.ts).
+/// A tool a run may be given outright: a connector's tool, a read-only built-in, or a file tool for
+/// one of the drafts Mochi keeps (see draftFileRules in jobs/index.ts).
 fn check_given(tool: &str, places: &Places) -> Result<(), String> {
-    if let Some((name, rest)) = tool.split_once('(') {
-        let path = rest.strip_suffix(')').and_then(|p| p.strip_prefix("//")).map(|p| PathBuf::from(format!("/{p}")));
-        let drafts = places.data_dir.join("work").join("drafts");
-        let in_drafts = path.is_some_and(|p| p.starts_with(&drafts) && !p.components().any(|c| matches!(c, std::path::Component::ParentDir)));
-        return if ["Read", "Edit", "Write"].contains(&name) && in_drafts { Ok(()) } else { Err(refused(format!("--allowedTools {tool}"))) };
+    let ok = match tool.split_once('(') {
+        Some((name, rest)) => ["Read", "Edit", "Write"].contains(&name) && rest.strip_suffix(')').is_some_and(|path| draft_rule_path(path, places)),
+        None => {
+            let named = !tool.is_empty() && tool.chars().all(|c| c.is_ascii_alphanumeric() || "_-".contains(c));
+            named && (GIVEN_BUILT_INS.contains(&tool) || (tool.starts_with("mcp__") && tool.len() > 5))
+        }
+    };
+    if ok { Ok(()) } else { Err(refused(format!("--allowedTools {tool}"))) }
+}
+
+/// A path as Claude Code's permission rules write it: forward slashes, and on Windows the drive as
+/// its first folder (C:\Users\me becomes /c/Users/me).
+pub fn rule_path(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    let bytes = text.as_bytes();
+    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        format!("/{}{}", (bytes[0] as char).to_ascii_lowercase(), &text[2..])
+    } else {
+        text
     }
-    let named = !tool.is_empty() && tool.chars().all(|c| c.is_ascii_alphanumeric() || "_-".contains(c));
-    if !named || NEVER_GIVEN.contains(&tool) {
-        return Err(refused(format!("--allowedTools {tool}")));
-    }
-    Ok(())
+}
+
+/// Whether a file rule's path ("//" then the path) names one draft in the drafts folder: no wildcard,
+/// no way up out of it, and nothing Claude Code would read as the end of the rule or the start of
+/// another (a comma, space or bracket outside a folder's name is how it splits a list of rules).
+fn draft_rule_path(path: &str, places: &Places) -> bool {
+    let Some(path) = path.strip_prefix("//") else { return false };
+    let drafts = format!("{}/", rule_path(&places.data_dir.join("work").join("drafts")).trim_start_matches('/'));
+    let Some(name) = path.strip_prefix(&drafts) else { return false };
+    !name.is_empty() && !name.contains("..") && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
 }
 
 /// The settings a claude run gets: what the window asked for, if it only blanks the gateway login
@@ -397,10 +419,34 @@ mod tests {
     #[test]
     fn gives_file_tools_only_for_drafts() {
         let (_d, p) = places();
-        let draft = format!("/{}", p.data_dir.join("work/drafts/x.md").display());
+        let draft = format!("/{}", rule_path(&p.data_dir.join("work/drafts/x.md")));
         assert!(check("claude", job(&["--allowedTools", &format!("Edit({draft})"), &format!("Write({draft})")]), &p).is_ok());
-        let outside = format!("/{}", p.data_dir.join("work/drafts/../../x.md").display());
+        let outside = format!("/{}", rule_path(&p.data_dir.join("work/drafts/../../x.md")));
         assert!(check("claude", job(&["--allowedTools", &format!("Write({outside})")]), &p).is_err());
+    }
+
+    #[test]
+    fn lets_no_other_rule_ride_along_in_a_drafts_rule() {
+        let (_d, p) = places();
+        let drafts = format!("/{}", rule_path(&p.data_dir.join("work/drafts")));
+        for smuggled in [format!("Edit({drafts}/x.md),Bash,Read(y)"), format!("Edit({drafts}/x.md) Bash"), format!("Edit({drafts}/**)")] {
+            assert!(check("claude", job(&["--allowedTools", &smuggled]), &p).is_err(), "{smuggled}");
+        }
+    }
+
+    #[test]
+    fn gives_only_connector_tools_and_read_only_built_ins() {
+        let (_d, p) = places();
+        assert!(check("claude", job(&["--allowedTools", "Read", "Grep", "Glob", "WebSearch", "ToolSearch", "mcp__claude_ai_Slack__slack_read_channel"]), &p).is_ok());
+        for tool in ["PowerShell", "Monitor", "REPL", "Bash", "WebFetch", "Agent", "mcp__"] {
+            assert!(check("claude", job(&["--allowedTools", tool]), &p).is_err(), "{tool}");
+        }
+    }
+
+    #[test]
+    fn writes_a_windows_path_as_claude_codes_rules_do() {
+        assert_eq!(rule_path(Path::new("C:\\Users\\me\\AppData\\drafts\\x.md")), "/c/Users/me/AppData/drafts/x.md");
+        assert_eq!(rule_path(Path::new("/Users/me/drafts/x.md")), "/Users/me/drafts/x.md");
     }
 
     #[test]

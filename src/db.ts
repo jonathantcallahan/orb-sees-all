@@ -1466,7 +1466,8 @@ export async function replaceLearnedLessons(lessons: { scope: string; text: stri
  * What you made or decided (tasks, projects, the backlog, insights, overrides) stays until you delete it.
  */
 export const KEEP_DAYS = { refreshLog: 90, feedback: 180, calendar: 60, cache: 90 };
-const CACHE_STORES = ["issue_details", "epic_children", "sprint_epics", "session_scan", "task_checks", "blocker_checks", "dashboard_data", "seen"];
+// Not "seen" or "session_scan": what you've read and the sessions you disconnected are kept as long as the app is.
+const CACHE_STORES = ["issue_details", "epic_children", "sprint_epics", "task_checks", "blocker_checks", "dashboard_data"];
 
 /** Removes what's older than KEEP_DAYS, and reclaims the space so it's gone from disk. Returns how many rows went. */
 export async function pruneOldData(now = new Date()): Promise<number> {

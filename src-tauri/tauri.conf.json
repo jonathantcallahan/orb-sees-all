@@ -24,7 +24,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://secure.gravatar.com https://*.atl-paas.net https://*.atlassian.net https://*.slack-edge.com https://avatars.slack-edu.com https://openaccess-cdn.clevelandart.org; connect-src 'self' ipc: http://ipc.localhost https://openaccess-api.clevelandart.org; media-src 'self' blob: data:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://secure.gravatar.com https://*.atl-paas.net https://*.atlassian.net https://*.slack-edge.com https://avatars.slack-edu.com https://openaccess-cdn.clevelandart.org; connect-src 'self' ipc: http://ipc.localhost blob: https://openaccess-api.clevelandart.org; media-src 'self' blob: data:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'",
       "devCsp": null
     }
   },
@@ -43,6 +43,11 @@
     "createUpdaterArtifacts": true,
     "macOS": {
       "hardenedRuntime": false
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "./windows/hooks.nsh"
+      }
     }
   },
   "plugins": {

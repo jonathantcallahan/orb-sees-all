@@ -141,7 +141,7 @@ function workInstructions(): string[] {
  * first, then carries it out once they tell it to go ahead in the chat. Throughout, the steps on
  * the card follow the chat: the session restates the plan whenever what's agreed changes it.
  */
-/** What Tab sends in a task's chat while its plan hasn't started: telling Claude to go ahead. */
+/** What Tab puts in the box in a task's chat while its plan hasn't started: telling Claude to go ahead. */
 export const GET_STARTED = "Get started on the plan";
 
 /**

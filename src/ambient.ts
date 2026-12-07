@@ -151,7 +151,10 @@ function play() {
   const sound = state.sound ? SOUND_BY_ID.get(state.sound) : undefined;
   if (sound) {
     const voice = voices.get(sound.id);
-    if (!voice) void start(sound);
+    // One that couldn't be played waits until it's chosen or played again.
+    if (!voice) {
+      if (state.failed !== sound.id) void start(sound);
+    }
     // While it loads it waits at silence, and fades in once it's ready.
     else if (voice.source) voice.gain.gain.setTargetAtTime(level(sound, state.volume), now, 0.03);
   }

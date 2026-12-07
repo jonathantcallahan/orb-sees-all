@@ -27,6 +27,14 @@ describe("changes that wait for your OK", () => {
     expect(withoutHeld(two, two[0].key).map((i) => i.kind)).toEqual(["lesson"]);
   });
 
+  it("gives changes held in the same moment keys of their own", () => {
+    const one = withHeld([], [{ kind: "lesson", scope: "plans", text: "Keep plans short", from: "A chat" }], now);
+
+    const two = withHeld(one, [{ kind: "lesson", scope: "plans", text: "Name the owner", from: "A chat" }], now);
+
+    expect(withoutHeld(two, two[0].key).map((i) => i.kind === "lesson" && i.text)).toEqual(["Name the owner"]);
+  });
+
   it("reads a missing or broken list as empty, and drops entries it can't use", () => {
     expect(parseHeld(null)).toEqual([]);
     expect(parseHeld("not json")).toEqual([]);

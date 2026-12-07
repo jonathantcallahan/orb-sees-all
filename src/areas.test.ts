@@ -51,7 +51,7 @@ describe("someone set up before the Danger zone", () => {
 
     keepAreasAsTheyWere();
 
-    expect(areasOn()).toEqual(["updates", "tasks", "projects", "epics", "insights", "dashboard"]);
+    expect(areasOn()).toEqual(["updates", "tasks", "projects", "epics", "dashboard"]);
     expect(localStorage.getItem("feature:backlog-off")).toBeNull();
     // Kept as turned on: Jira going away no longer turns Epics off.
     setJiraDirect(false);
@@ -72,7 +72,15 @@ describe("someone set up before the Danger zone", () => {
   it("keeps them before the first frame when their setup checks show they're set up", () => {
     before({ "setup:project-connectors": JSON.stringify({ jira: true, github: true, at: new Date().toISOString() }) });
 
-    expect(areasOn()).toEqual(["updates", "tasks", "projects", "epics", "backlog", "insights"]);
+    expect(areasOn()).toEqual(["updates", "tasks", "projects", "epics"]);
+  });
+
+  it("leaves Backlog and Insights off, as no release had them before, unless one was turned on", () => {
+    before({ "feature:insights": "1" });
+
+    keepAreasAsTheyWere();
+
+    expect([areaOn("backlog"), areaOn("insights")]).toEqual([false, true]);
   });
 
   it("isn't taken for a first run's setup checks", () => {

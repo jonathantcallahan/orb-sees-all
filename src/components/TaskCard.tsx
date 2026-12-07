@@ -1160,7 +1160,7 @@ const HINT_MS = 4500;
  * Where you write back to the session: grows with what you type; Enter sends, Shift+Enter starts a
  * new line (and text being composed with an input method is never sent early). Given several
  * placeholders, it cycles through them, each scrambling into the next, while the box is empty.
- * Given `complete`, the empty box suggests it instead, and Tab sends it.
+ * Given `complete`, the empty box suggests it instead, and Tab puts it in the box, for Enter to send.
  */
 function Composer({
   onSend,
@@ -1175,7 +1175,7 @@ function Composer({
   autoFocus?: boolean;
   disabled?: boolean;
   placeholder?: string | string[];
-  /** A message to suggest in the empty box, which Tab sends. */
+  /** A message to suggest in the empty box, which Tab puts in it. */
   complete?: string;
   /** While it's disabled: what Claude is doing, shown in the box where the placeholder goes, on one line. */
   status?: string;
@@ -1251,7 +1251,7 @@ function Composer({
               }
               if (suggesting && e.key === "Tab" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
                 e.preventDefault();
-                onSend(complete);
+                setText(complete);
               }
             }}
           />
@@ -1444,7 +1444,7 @@ export function SessionChat({
   empty?: ReactNode;
   /** The reply box's placeholder; several cycle through as examples. */
   placeholder?: string | string[];
-  /** A first message to suggest in the empty reply box, which Tab sends. */
+  /** A first message to suggest in the empty reply box, which Tab puts in it. */
   complete?: string;
   /** Between the title and the conversation, taking its share of the height (a TDD draft's doc). */
   top?: ReactNode;
@@ -1590,7 +1590,8 @@ export function SessionChat({
         <footer className="chat-modal-foot">
           <Composer
             onSend={send}
-            autoFocus
+            // The inbox's chat opens with its message, by itself too, so it waits to be clicked.
+            autoFocus={!bare}
             disabled={busy}
             placeholder={placeholder}
             complete={complete}
@@ -2176,7 +2177,7 @@ export function TaskCard({
         toSend={toSend}
         canReply={!!sessionLink?.sessionId || fresh}
         placeholder={fresh ? "Ask about this task, change its plan, or tell Claude to go ahead…" : undefined}
-        // With a plan that hasn't started, the empty box suggests getting started, which Tab sends.
+        // With a plan that hasn't started, the empty box suggests getting started, which Tab puts in the box.
         complete={planNotStarted(outlineSteps.map((st) => st.progress)) ? GET_STARTED : undefined}
         empty={
           fresh && sessionLink?.lastError ? (

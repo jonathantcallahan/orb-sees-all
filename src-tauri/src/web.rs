@@ -36,6 +36,8 @@ fn client() -> Result<&'static reqwest::Client, String> {
         .timeout(Duration::from_secs(20))
         .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Mochi")
         .dns_resolver(PublicOnly)
+        // Straight to the page: a proxy would look the name up itself, past PublicOnly.
+        .no_proxy()
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= MOST_REDIRECTS {
                 return attempt.error("The page redirected too many times");

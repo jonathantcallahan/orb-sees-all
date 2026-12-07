@@ -1,5 +1,6 @@
 mod args;
 mod capture;
+mod chat_input;
 mod guard;
 mod jira;
 mod listen;
@@ -189,12 +190,12 @@ fn work_dir(app: &AppHandle, cwd: Option<String>) -> Result<PathBuf, String> {
         // session carried on in its own folder, once that folder has been removed).
         Some(dir) if !Path::new(&dir).is_dir() => Err(format!("The folder {dir} isn't there anymore")),
         // A run carries on in a folder of its own (a project, a Claude session's), never the home
-        // folder or the disk as a whole.
+        // folder, a folder that holds it (such as /Users), or the disk as a whole.
         Some(dir) => {
             let path = PathBuf::from(&dir);
             let canonical = path.canonicalize().map_err(|e| e.to_string())?;
             let home = home_dir().and_then(|h| h.canonicalize().ok());
-            if !path.is_absolute() || canonical.parent().is_none() || home.is_some_and(|h| h == canonical) {
+            if !path.is_absolute() || canonical.parent().is_none() || home.is_some_and(|h| h.starts_with(&canonical)) {
                 return Err(format!("Mochi doesn't run that in {dir}"));
             }
             Ok(path)
@@ -317,6 +318,9 @@ async fn run_cli(
     let dir = work_dir(&app, cwd)?;
 
     let input = input.unwrap_or_default();
+    if takes_stream_input(&args) {
+        return Err("Mochi doesn't run that: a chat outside run_cli_stream".into());
+    }
     let prompt_file = with_system_prompt(&work_dir(&app, None)?, &mut args, input.append_system_prompt)?;
     let has_stdin = input.stdin.is_some();
     let id = id.unwrap_or_else(|| format!("run-{}", nanos()));
@@ -363,6 +367,14 @@ async fn run_cli_stream(
     let dir = work_dir(&app, cwd)?;
 
     let input = input.unwrap_or_default();
+    // A chat: what's written to it goes through the gate (see chat_input.rs), the first message too.
+    let chat = takes_stream_input(&args);
+    if chat {
+        if !input.keep_stdin_open {
+            return Err("Mochi doesn't run that: a chat without its input kept open".into());
+        }
+        app.state::<chat_input::Gate>().check(&stream_id, input.stdin.as_deref().unwrap_or_default())?;
+    }
     let prompt_file = with_system_prompt(&work_dir(&app, None)?, &mut args, input.append_system_prompt)?;
     let has_stdin = input.stdin.is_some() || input.keep_stdin_open;
     tauri::async_runtime::spawn_blocking(move || {
@@ -375,16 +387,21 @@ async fn run_cli_stream(
         let emitter = app.clone();
         let line_id = stream_id.clone();
         let on_line = move |line: &str| {
+            if chat {
+                emitter.state::<chat_input::Gate>().saw(&line_id, line);
+            }
             let _ = emitter.emit("cli-line", CliLine { stream_id: line_id.clone(), line: line.to_string() });
         };
         let runs = app.state::<runs::Runs>();
         let limits = limits.unwrap_or(STREAM_LIMITS);
-        if input.keep_stdin_open {
+        let done = if input.keep_stdin_open {
             runs::supervise_open(&runs, &stream_id, child, input.stdin.unwrap_or_default(), limits, on_line).map(finished)
         } else {
             feed_stdin(&mut child, input.stdin);
             runs::supervise(&runs, &stream_id, child, limits, on_line).map(finished)
-        }
+        };
+        app.state::<chat_input::Gate>().forget(&stream_id);
+        done
     })
     .await
     .map_err(|e| e.to_string())?
@@ -396,10 +413,18 @@ fn cancel_run(runs: tauri::State<'_, runs::Runs>, id: String) -> bool {
     runs.cancel(&id)
 }
 
-/// Writes to a running run_cli_stream's stdin, one started with `keepStdinOpen`.
+/// Writes to a running run_cli_stream's stdin, one started with `keepStdinOpen`: a chat's next message,
+/// or its answer to a question the run asked (see chat_input.rs).
 #[tauri::command]
-fn write_run_stdin(runs: tauri::State<'_, runs::Runs>, id: String, text: String) -> Result<(), String> {
+fn write_run_stdin(runs: tauri::State<'_, runs::Runs>, gate: tauri::State<'_, chat_input::Gate>, id: String, text: String) -> Result<(), String> {
+    gate.check(&id, &text)?;
     runs.write(&id, &text)
+}
+
+/// Whether a claude command line reads stream-json from stdin: a chat, which can be told more than
+/// its messages that way.
+fn takes_stream_input(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--input-format")
 }
 
 /// Closes a run's stdin (see write_run_stdin). False when it has none open.
@@ -1073,6 +1098,7 @@ pub fn run() {
         ])
         .manage(listen::Listening::default())
         .manage(runs::Runs::default())
+        .manage(chat_input::Gate::default())
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Open Mochi", true, None::<&str>)?;
             let refresh = MenuItem::with_id(app, "refresh", "Refresh all", true, None::<&str>)?;
@@ -1344,5 +1370,22 @@ mod setup_tests {
             shell_invocation(r"C:\Program Files\nodejs\node.exe", &[script], true),
             r"& 'C:\Program Files\nodejs\node.exe' 'C:\Users\tom\AppData\Roaming\npm\node_modules\@anthropic-ai\claude-code\cli.js'"
         );
+    }
+}
+
+#[cfg(test)]
+mod sqlite_tests {
+    use libsqlite3_sys::*;
+
+    /// The window runs SQL on Mochi's database, so the SQLite built in can't attach any other file.
+    #[test]
+    fn the_built_in_sqlite_attaches_no_other_file() {
+        unsafe {
+            let mut db = std::ptr::null_mut();
+            assert_eq!(sqlite3_open(c":memory:".as_ptr(), &mut db), SQLITE_OK);
+            let attached = sqlite3_exec(db, c"ATTACH DATABASE ':memory:' AS other".as_ptr(), None, std::ptr::null_mut(), std::ptr::null_mut());
+            sqlite3_close(db);
+            assert_eq!(attached, SQLITE_ERROR, "built without LIBSQLITE3_FLAGS from .cargo/config.toml");
+        }
     }
 }
