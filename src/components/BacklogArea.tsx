@@ -34,7 +34,7 @@ import { isWindows } from "../platform";
 import { addOpportunityToSprint, backlogItemChanged, dataVersion, insightsAdded, sprintAddKey } from "../jobs";
 import { cloudJiraLink } from "../projects";
 import { showDetailTab } from "../viewMode";
-import { CloseIcon, FoldLabel, HoverTip, InlineText, Kbd, Reveal, TshirtIcon, WarningIcon } from "./common";
+import { CloseIcon, ExternalLink, FoldLabel, HoverTip, InlineText, Kbd, Reveal, TshirtIcon, WarningIcon } from "./common";
 import { JiraKey } from "./JiraIcons";
 import { SiteLink } from "./LinkChips";
 import { Chevron, keepInside, PillSelect, useDismiss } from "./TaskFilters";
@@ -827,6 +827,17 @@ function OpportunityDetail({
         </button>
       </header>
       {sprintError && <p className="error small backlog-sprint-error">{sprintError}</p>}
+      {item.suggested && (
+        <p className="backlog-score-line small muted">
+          Suggested{item.suggested.by ? ` by ${item.suggested.by}` : ""}
+          {item.suggested.link && (
+            <>
+              {" "}
+              <ExternalLink href={item.suggested.link}>in Slack</ExternalLink>
+            </>
+          )}
+        </p>
+      )}
       {jira.length > 0 && (
         <p className="backlog-score-line small">
           {jira.map((j) => (

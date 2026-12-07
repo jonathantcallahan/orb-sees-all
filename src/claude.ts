@@ -138,6 +138,8 @@ export const TOOLS = {
   ].map((t) => `${GRANOLA}${t}`),
   /** Reading the user's own DM, for #mochi messages. */
   selfDmRead: [`${SLACK}slack_read_channel`],
+  /** Reading the channel backlog suggestions are posted to, found by its name when that's what was given. */
+  suggestionsRead: [`${SLACK}slack_read_channel`, `${SLACK}slack_search_channels`],
   /**
    * Answering the #mochi messages once Mochi has acted on them: a reaction, and a reply in the
    * message's thread with what it did. Only ever in the user's DM with themselves.

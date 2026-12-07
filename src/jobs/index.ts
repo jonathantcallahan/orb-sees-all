@@ -1,4 +1,5 @@
-import { dashboardOn, epicsOn, projectsOn, tasksOn, updatesOn, watchedTopicsOn } from "../features";
+import { backlogOn, dashboardOn, epicsOn, projectsOn, tasksOn, updatesOn, watchedTopicsOn } from "../features";
+import { backlogPage, PAGE_NAME_SETTING, PAGE_STATE_SETTING, pageNameOk, parsePageState, parseSuggestState, slackChannel, SUGGEST_CHANNEL_SETTING, SUGGEST_FORM_SETTING, SUGGEST_STATE_SETTING, suggestOldest, takeSuggestions } from "../backlogShare";
 import { ensureProjectsUpgrade, projectsUpgradeSettled } from "../projectsUpgrade";
 import { invoke } from "@tauri-apps/api/core";
 import type { z } from "zod";
@@ -17,11 +18,11 @@ import { actionDocsVersion, sprintChatPrompt, globalActionDocs, globalChatPrompt
 import { TITLE_RULE } from "../baseLessons";
 import { asksAboutDocs, googleDocId, parseDocEdit, planSuggestions, type DocEdit } from "../docEdits";
 import { askToRestate, changedParts, codeRequests, connectSession, sentHashes, turnNote, type TurnPart, currentSessionSteps, latestNotes, listSessions, linkSession, parseActions, parseTaskLinks, withChatLinks, withEdit, ORB_NOTE, sendDestination, sendProblem, ticketFailure, type PendingSend, type PlanStep, type SessionLink, type SessionProgress, type StepProgress } from "../sessions";
-import { adhocPrompt, assessPrompt, tddDraftPrompt, calendarPrompt, checkBlockerPrompt, checkTaskPrompt, sendReplyPrompt, type CheckTaskInput, readingPrompt, sameWorkPrompt, sessionScanPrompt, shortenTitlesPrompt, selfDmActionsPrompt, selfDmPrompt, selfDmReplyPrompt, watchedEntryPrompt, watchedTopicPrompt, discoveryPrompt, planPrompt, projectPrompt, type PlanPromptInput } from "../prompts";
+import { adhocPrompt, assessPrompt, backlogSuggestionsPrompt, tddDraftPrompt, calendarPrompt, checkBlockerPrompt, checkTaskPrompt, sendReplyPrompt, type CheckTaskInput, readingPrompt, sameWorkPrompt, sessionScanPrompt, shortenTitlesPrompt, selfDmActionsPrompt, selfDmPrompt, selfDmReplyPrompt, watchedEntryPrompt, watchedTopicPrompt, discoveryPrompt, planPrompt, projectPrompt, type PlanPromptInput } from "../prompts";
 import { localDate, shouldRunMorning } from "../scheduler";
 import { actionsFromPlan, openOutcomes, stillWatched, WATCH_CHAT } from "../watched";
 import { afterMissedRead, parseSelfDmState, SELF_DM_TRIES, selfDmEvery, selfDmOldest, selfDmReplies, takeFromPoll, unreadReason, type SelfDmOutcome } from "../selfDm";
-import { AdhocSnapshot, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, IssueDetail, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker } from "../schema";
+import { AdhocSnapshot, BacklogSuggestions, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, IssueDetail, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker } from "../schema";
 import { blockerKey, keepDoneInToday, longTitled, sinceWhen, stateOf, stillOpen, workedOn } from "../tasks";
 import { doneStaysSince } from "../todayDone";
 import { readingContext } from "../reading";
@@ -1148,6 +1149,110 @@ export async function maybePruneOldData(now = new Date()): Promise<void> {
   if ((await db.getSetting("pruned_on")) === today) return;
   await db.setSetting("pruned_on", today);
   if (await db.pruneOldData(now)) bump();
+}
+
+/** How often the backlog's suggestions channel is read. */
+const SUGGESTIONS_EVERY_MS = 15 * 60_000;
+let suggestionsBusy = false;
+let suggestionsLastRun = 0;
+
+/**
+ * Reads the Slack channel teammates suggest backlog items in (set in Settings, while Backlog is on)
+ * every quarter of an hour, and adds each new suggestion to the top of the backlog as Not reviewed,
+ * with who suggested it. A failed read starts from the same place next time; its error is logged once.
+ */
+export async function pollBacklogSuggestions(now = new Date()): Promise<void> {
+  if (suggestionsBusy || !backlogOn() || now.getTime() - suggestionsLastRun < SUGGESTIONS_EVERY_MS) return;
+  const channel = slackChannel((await db.getSetting(SUGGEST_CHANNEL_SETTING)) ?? "");
+  if (!channel) return;
+  suggestionsBusy = true;
+  suggestionsLastRun = now.getTime();
+  const state = parseSuggestState(await db.getSetting(SUGGEST_STATE_SETTING));
+  try {
+    const { data } = await runClaude({
+      prompt: backlogSuggestionsPrompt(channel, suggestOldest(state, now)),
+      schema: BacklogSuggestions,
+      tools: TOOLS.suggestionsRead,
+      // A mechanical read: the cheapest model.
+      model: "haiku",
+      maxTurns: 10,
+      noJson: (reply) => ({ unreachable: unreadReason(reply), latest_ts: null, suggestions: [] }),
+    });
+    if (data.unreachable) throw new Error(`Slack wasn't reachable: ${data.unreachable}`);
+    const { added, state: next } = takeSuggestions(Object.values(await db.getBacklog()), state, data, now);
+    for (const item of added) await db.saveBacklogItem(item);
+    await db.setSetting(SUGGEST_STATE_SETTING, JSON.stringify(next));
+    if (added.length) bump();
+  } catch (e) {
+    const error = (e as Error).message;
+    if (error !== state.lastError) await db.logFinish(await db.logStart("suggestions", null), { error });
+    await db.setSetting(SUGGEST_STATE_SETTING, JSON.stringify({ ...state, lastError: error }));
+  } finally {
+    suggestionsBusy = false;
+  }
+}
+
+/** What publishing the backlog page came to: whether a publish script ran, and where the page is kept. */
+export interface PagePublished {
+  published: boolean;
+  site: string;
+  script: string;
+  output: string;
+}
+
+/** The page's title: the user's own when they've named the page, else plain Backlog. */
+const pageTitle = (name: string | null) => (name ? `${name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())}` : "Backlog");
+
+/**
+ * Writes the read-only backlog page (see backlogPage) and hands it to the user's publish script, if they
+ * have one (see publish_backlog_page in lib.rs). Unless `force`, a backlog that hasn't changed since the
+ * last publish isn't published again.
+ */
+export function publishBacklogPage(force = false): Promise<PagePublished | null> {
+  return track(
+    "backlog-page",
+    async (status) => {
+      status("Publishing the backlog page");
+      const [items, scoring, form, nameRaw, stateRaw] = await Promise.all([
+        db.getBacklog(),
+        db.getBacklogScoring(),
+        db.getSetting(SUGGEST_FORM_SETTING),
+        db.getSetting(PAGE_NAME_SETTING),
+        db.getSetting(PAGE_STATE_SETTING),
+      ]);
+      const name = nameRaw && pageNameOk(nameRaw) ? nameRaw : null;
+      const state = parsePageState(stateRaw);
+      const page = backlogPage(Object.values(items), scoring, { formLink: form, title: pageTitle(name), at: new Date() });
+      if (!force && page.hash === state.hash) return null;
+      const at = new Date().toISOString();
+      try {
+        const done = await invoke<PagePublished>("publish_backlog_page", { html: page.html, page: name });
+        await db.setSetting(PAGE_STATE_SETTING, JSON.stringify({ hash: done.published ? page.hash : state.hash, at, error: null }));
+        return done;
+      } catch (e) {
+        const error = String(e);
+        await db.setSetting(PAGE_STATE_SETTING, JSON.stringify({ ...state, at, error }));
+        if (error !== state.error) await db.logFinish(await db.logStart("backlog-page", null), { error });
+        throw new Error(error);
+      } finally {
+        bump();
+      }
+    },
+    false,
+  );
+}
+
+/** How often the page is checked for changes to publish. */
+const PAGE_EVERY_MS = 30 * 60_000;
+let pageLastTry = 0;
+
+/** Publishes the backlog page when it's changed, at most every half hour, while Backlog is on and a page is named. */
+export async function maybePublishBacklogPage(now = new Date()): Promise<void> {
+  if (!backlogOn() || now.getTime() - pageLastTry < PAGE_EVERY_MS) return;
+  const name = await db.getSetting(PAGE_NAME_SETTING);
+  if (!name || !pageNameOk(name)) return;
+  pageLastTry = now.getTime();
+  await publishBacklogPage();
 }
 
 let selfDmBusy = false;

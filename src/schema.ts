@@ -1031,6 +1031,17 @@ export const SessionScan = z.object({
 export type SessionScan = z.infer<typeof SessionScan>;
 
 /** One check of the user's own Slack DM: the newest message seen, and the #mochi messages among the new ones, as written. */
+/** The backlog suggestions a read of their Slack channel found (see backlogSuggestionsPrompt). */
+export const BacklogSuggestions = z.object({
+  /** Why the channel couldn't be read; null when it was. */
+  unreachable: z.string().nullish(),
+  latest_ts: z.string().nullish(),
+  suggestions: z
+    .array(z.object({ ts: z.string(), link: z.string().nullish(), by: z.string().nullish(), title: z.string(), summary: z.string().nullish(), problem: z.string().nullish() }))
+    .default([]),
+});
+export type BacklogSuggestions = z.infer<typeof BacklogSuggestions>;
+
 export const SelfDmPoll = z.object({
   /** Why the DM couldn't be read (the Slack connector wasn't connected yet, the read failed); null when it was. */
   unreachable: z.string().nullish(),

@@ -46,6 +46,8 @@ export interface BacklogItem {
   workType?: string;
   /** Its answer to each scored question it has one for. */
   answers: Partial<Record<ScoredField, string>>;
+  /** Who suggested it, and their message, when it came from the Slack form (see backlogShare.ts). */
+  suggested?: { by: string | null; link: string | null };
   /** The Jira issue it became when it was added to a sprint, and the sprint (null when Jira didn't take it into one). */
   issue?: { key: string; link: string; sprint: string | null };
   /** Where it was put in the list: the lowest first. */

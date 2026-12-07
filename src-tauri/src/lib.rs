@@ -445,6 +445,79 @@ fn cancel_all_runs(runs: tauri::State<'_, runs::Runs>) {
     runs.kill_all();
 }
 
+/// What publishing the backlog page came to: whether a publish script ran (with what it printed), and
+/// where the page and the script are, for Settings to show.
+#[derive(serde::Serialize)]
+struct PagePublished {
+    published: bool,
+    site: String,
+    script: String,
+    output: String,
+}
+
+/// The user's publish script for the backlog page, in Mochi's data folder: theirs to write, out of the
+/// window's reach, so the window can run it but never change what it does.
+fn page_script(data_dir: &Path) -> PathBuf {
+    data_dir.join(if cfg!(windows) { "publish-backlog-page.cmd" } else { "publish-backlog-page.sh" })
+}
+
+/// Where the backlog page is written and its publish script goes, and whether there is a script yet.
+#[tauri::command]
+fn backlog_page_script(app: AppHandle) -> Result<(String, String, bool), String> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let script = page_script(&data_dir);
+    let site = data_dir.join("pages").join("backlog");
+    Ok((site.to_string_lossy().into_owned(), script.to_string_lossy().into_owned(), script.is_file()))
+}
+
+/// Writes the backlog's read-only page (index.html in its own folder) and, when the user has a publish
+/// script, runs it with that folder and the page's name, as `publish-backlog-page.sh <folder> <name>`.
+/// Without a script the page is only written, and nothing is published.
+#[tauri::command]
+async fn publish_backlog_page(app: AppHandle, html: String, page: Option<String>) -> Result<PagePublished, String> {
+    if html.len() > 20_000_000 {
+        return Err("The backlog page is too large to publish".into());
+    }
+    if let Some(name) = &page {
+        if name.is_empty() || name.len() > 49 || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+            return Err(format!("Not a page name: {name}"));
+        }
+    }
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let site = data_dir.join("pages").join("backlog");
+    let _ = std::fs::remove_dir_all(&site);
+    std::fs::create_dir_all(&site).map_err(|e| e.to_string())?;
+    std::fs::write(site.join("index.html"), html).map_err(|e| e.to_string())?;
+    let script = page_script(&data_dir);
+    let shown = |p: &Path| p.to_string_lossy().into_owned();
+    if !script.is_file() {
+        return Ok(PagePublished { published: false, site: shown(&site), script: shown(&script), output: String::new() });
+    }
+    let program = if cfg!(windows) {
+        Program { path: PathBuf::from("cmd.exe"), leading_args: vec!["/C".into(), shown(&script)] }
+    } else {
+        Program { path: PathBuf::from("/bin/sh"), leading_args: vec![shown(&script)] }
+    };
+    let args = vec![shown(&site), page.unwrap_or_default()];
+    let path = search_path();
+    tauri::async_runtime::spawn_blocking(move || {
+        let child = command(&program, &args, &data_dir, &path, false)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Couldn't run {}: {e}", shown(&script)))?;
+        let out = runs::supervise(&app.state::<runs::Runs>(), "publish-backlog-page", child, QUICK_LIMITS, |_| {})?;
+        let said = |text: &str| text.trim().lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+        if out.code != 0 {
+            let why = said(&out.stderr);
+            return Err(if why.is_empty() { format!("The publish script stopped with code {}", out.code) } else { why });
+        }
+        Ok(PagePublished { published: true, site: shown(&site), script: shown(&script), output: said(&out.stdout) })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Deletes everything Mochi keeps, at the user's word in Settings, then restarts it empty: its data
 /// folder (the database and its backups, drafts, the GitHub mirrors), the Claude Code transcripts of
 /// its runs and chats, and the Jira API token for `jira_email`. The window closes its database
@@ -1088,6 +1161,8 @@ pub fn run() {
             set_run_waiting,
             cancel_all_runs,
             delete_all_data,
+            publish_backlog_page,
+            backlog_page_script,
             setup_login_command,
             jira::jira_request,
             jira::jira_save_token,

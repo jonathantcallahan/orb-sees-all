@@ -45,7 +45,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { seenAfter, toRecord, unreadIds, updateFacts } from "./unread";
 import { setStandingNotes } from "./claude";
 import { jiraConnection } from "./jira";
-import { assessPendingTasks, captureInsight, checkWatchedTopics, maybeDistill, maybePruneOldData, maybeRunMorning, pollSelfDm, refreshAdhoc, refreshAll, refreshCalendar, refreshDashboard, refreshReading, refreshSprints, scanClaudeSessions } from "./jobs";
+import { assessPendingTasks, captureInsight, checkWatchedTopics, maybeDistill, maybePruneOldData, maybePublishBacklogPage, maybeRunMorning, pollBacklogSuggestions, pollSelfDm, refreshAdhoc, refreshAll, refreshCalendar, refreshDashboard, refreshReading, refreshSprints, scanClaudeSessions } from "./jobs";
 import { localDate } from "./scheduler";
 import { briefingRead } from "./reading";
 import { compareProjects, matchesProjectFilter, myBlockingIds, pressure, PRIORITY_RANK, stateOf, taskPriority, type PressureTask } from "./tasks";
@@ -64,11 +64,14 @@ const refreshAllSafely = () => refreshAll().catch(() => {});
 function useScheduler() {
   useEffect(() => {
     // Each minute: the morning refresh when it's due, learning from corrections once enough build up,
-    // and (once a day) letting go of what Mochi keeps only for a while.
+    // (once a day) letting go of what Mochi keeps only for a while, and with the backlog shared, its
+    // suggestions read in and its page published when it's changed (each at its own pace).
     const check = () => {
       maybeRunMorning().catch(() => {});
       maybeDistill().catch(() => {});
       maybePruneOldData().catch(() => {});
+      pollBacklogSuggestions().catch(() => {});
+      maybePublishBacklogPage().catch(() => {});
     };
     markInterruptedJobs().then(check, check);
     // Whether Mochi reads Jira itself, which Epics can be on with alone.

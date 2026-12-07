@@ -5,10 +5,11 @@ import { API_TOKENS_URL, forgetJiraToken, hasJiraToken, jiraConnection, jiraSett
 import { setStandingNotes } from "../claude";
 import { RELEASE_NOTES } from "../releaseNotes";
 import { label, loadWhyLevel, recordCorrection, saveWhyLevel, type WhyLevel } from "../feedback";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import * as db from "../db";
-import { discoverProjects } from "../jobs";
+import { dataVersion, discoverProjects, publishBacklogPage } from "../jobs";
+import { httpsLink, PAGE_NAME_SETTING, PAGE_STATE_SETTING, pageNameOk, parsePageState, parseSuggestState, slackChannel, SUGGEST_CHANNEL_SETTING, SUGGEST_FORM_SETTING, SUGGEST_STATE_SETTING } from "../backlogShare";
 import { useListeningStatus, type ListeningState } from "../orbMusic";
 import { activeChannels, activeEpics, channelLabel, projectName } from "../projects";
 import { areaOn, DANGER_ZONE, epicsGate, jiraDirect, useJiraDirect, projectConnectors, projectConnectorsReady, projectConnectorsRecent, projectsGate, saveProjectConnectors, setAreaOn, useAreasOn, useProjectConnectors, type Area } from "../features";
@@ -359,6 +360,106 @@ async function knownJiraSite(): Promise<string> {
     .map((e) => e.link)
     .find((l): l is string => !!l && !!siteOrigin(l));
   return link ? siteOrigin(link)!.replace("https://", "") : "";
+}
+
+/**
+ * Sharing the backlog (see backlogShare.ts): the Slack channel teammates' suggestions are posted to,
+ * the form's link for the page's Suggest button, and the page's name, which Mochi hands to the user's
+ * publish script along with the page's folder. Without a script, the page is only written to disk.
+ */
+function BacklogSharing() {
+  const [channel, setChannel] = useState("");
+  const [form, setForm] = useState("");
+  const [name, setName] = useState("");
+  const [where, setWhere] = useState<{ site: string; script: string; found: boolean } | null>(null);
+  const [suggest, setSuggest] = useState(parseSuggestState(null));
+  const [page, setPage] = useState(parsePageState(null));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const version = useSyncExternalStore(dataVersion.subscribe, dataVersion.get);
+  useEffect(() => {
+    (async () => {
+      const [c, f, n, ss, ps] = await Promise.all([SUGGEST_CHANNEL_SETTING, SUGGEST_FORM_SETTING, PAGE_NAME_SETTING, SUGGEST_STATE_SETTING, PAGE_STATE_SETTING].map((k) => db.getSetting(k)));
+      setChannel((v) => v || (c ?? ""));
+      setForm((v) => v || (f ?? ""));
+      setName((v) => v || (n ?? ""));
+      setSuggest(parseSuggestState(ss));
+      setPage(parsePageState(ps));
+      const [site, script, found] = await invoke<[string, string, boolean]>("backlog_page_script");
+      setWhere({ site, script, found });
+    })().catch(() => {});
+  }, [version]);
+  const keep = (key: string, value: string) => db.setSetting(key, value.trim()).catch(() => {});
+  const channelOk = !channel.trim() || !!slackChannel(channel);
+  const formOk = !form.trim() || !!httpsLink(form);
+  const nameOk = !name.trim() || pageNameOk(name.trim());
+  const publish = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await publishBacklogPage(true);
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pageNote = !nameOk
+    ? <span className="setting-note-error">Lowercase letters, digits and single hyphens, 3 to 49 of them.</span>
+    : error || page.error
+      ? <span className="setting-note-error">{error ?? page.error}</span>
+      : where && !where.found
+        ? `Mochi writes the page to ${where.site}. To publish it, add a script at ${where.script}: it's run with that folder and this name.`
+        : page.at
+          ? `Published ${ago(page.at)}, when the backlog has changed.`
+          : "Published when the backlog changes, at most every half hour.";
+  return (
+    <section className="settings-section">
+      <h4>Share the backlog</h4>
+      <div className="settings-group">
+        <SettingRow
+          label="Suggestions channel"
+          hint="Make a Slack workflow with a form (a title, a summary and the problem it solves) that posts each answer to a channel, with who submitted it. Mochi reads the channel every 15 minutes and adds each suggestion to the top of the backlog as Not reviewed."
+          note={!channelOk ? <span className="setting-note-error">Paste the channel's link, or its #name.</span> : suggest.lastError ? <span className="setting-note-error">{suggest.lastError}</span> : undefined}
+        >
+          <input
+            className="time-input setting-text-input"
+            aria-label="Suggestions channel"
+            placeholder="#backlog-ideas or its link"
+            spellCheck={false}
+            value={channel}
+            onChange={(e) => setChannel(e.target.value)}
+            onBlur={() => channelOk && keep(SUGGEST_CHANNEL_SETTING, channel)}
+          />
+        </SettingRow>
+        <SettingRow label="Form link" hint="The Slack workflow's link, for the page's Suggest an item button." note={!formOk ? <span className="setting-note-error">An https link.</span> : undefined}>
+          <input
+            className="time-input setting-text-input"
+            aria-label="Form link"
+            placeholder="https://slack.com/shortcuts/…"
+            spellCheck={false}
+            value={form}
+            onChange={(e) => setForm(e.target.value)}
+            onBlur={() => formOk && keep(SUGGEST_FORM_SETTING, form)}
+          />
+        </SettingRow>
+        <SettingRow label="Page" hint="A read-only page of the open backlog: each opportunity's summary, problem, work type, size, score and who suggested it. Its notes stay in Mochi." note={pageNote}>
+          <input
+            className="time-input setting-text-input"
+            aria-label="Page name"
+            placeholder="team-backlog"
+            spellCheck={false}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => nameOk && keep(PAGE_NAME_SETTING, name)}
+          />
+          <button className="cta-ghost" onClick={publish} disabled={busy || !name.trim() || !nameOk}>
+            Publish now
+          </button>
+        </SettingRow>
+      </div>
+    </section>
+  );
 }
 
 /** What went wrong, from an Error or the app's own message. */
@@ -850,6 +951,8 @@ export function Settings({
           </section>
 
           <JiraConnection />
+
+          {areas.includes("backlog") && <BacklogSharing />}
 
           <section className="settings-section">
             <h4>Pomodoro</h4>

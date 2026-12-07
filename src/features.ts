@@ -199,6 +199,7 @@ export const projectsOn = () => areaOn("projects");
 export const epicsOn = () => areaOn("epics");
 export const watchedTopicsOn = () => areaOn("watched");
 export const dashboardOn = () => areaOn("dashboard");
+export const backlogOn = () => areaOn("backlog");
 
 export const useUpdatesOn = () => useAreaOn("updates");
 export const useProjectsOn = () => useAreaOn("projects");
