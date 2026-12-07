@@ -3362,12 +3362,11 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .dash-axis > span { flex: none; white-space: nowrap; }
 .dash-axis > span:nth-child(2) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* The ambient sound's badge, right of the song playing: its name in a glass pill like Settings, a
-   little wider so its letters have room to drift while it plays (see DriftingText). Pointing at it
-   opens its controls above, as Refresh's menu opens. */
+/* The ambient sound's badge, right of the song playing: its name in a glass pill like Settings, in
+   Settings' color, a little wider so its letters have room to drift while it plays (see
+   DriftingText). Pointing at it opens its controls above, as Refresh's menu opens. */
 .ambient-anchor { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
 .ambient-badge { padding: 2px 11px; }
-.ambient-badge.playing { color: var(--text); }
 .drifting-text { display: inline-flex; white-space: pre; }
 .drift-letter { display: inline-block; will-change: transform; }
 .ambient-card {
