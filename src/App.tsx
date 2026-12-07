@@ -739,7 +739,7 @@ const DETAIL_TABS: { id: DetailTab; label: string; rects: Rect[]; paths?: string
   { id: "projects", label: "Projects", rects: [[1, 1, 12, 12, 1.6]] },
   {
     id: "epics",
-    label: "Epics",
+    label: "Sprint",
     rects: [],
     // A lightning bolt in a square, as Jira marks an epic: open, the square with the bolt cut out of it;
     // otherwise the square's outline with the bolt drawn in it.
@@ -879,7 +879,7 @@ const REFRESH_AREAS: { label: string | ((on: Area[]) => string); jobs: string[];
   },
   // Each only while its area is on: the briefing is in Updates.
   { label: "Daily briefing", areas: ["updates"], jobs: ["reading"], logged: "reading", run: refreshReading },
-  { label: "Epics", areas: ["epics"], jobs: ["sprint:"], logged: "sprint", run: refreshSprints },
+  { label: "Sprint", areas: ["epics"], jobs: ["sprint:"], logged: "sprint", run: refreshSprints },
   { label: "Watched topics", areas: ["watched"], jobs: ["watch:"], logged: "watch", run: checkWatchedTopics },
   { label: "Dashboard", areas: ["dashboard"], jobs: ["dashboard:"], logged: "dashboard", run: () => refreshDashboard() },
 ];

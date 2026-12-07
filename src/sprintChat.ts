@@ -76,7 +76,7 @@ function isoDay(t: number): string {
  * counts and their issues in it, those in no epic, and who has them. Null when none has been read.
  */
 export function sprintsChatText(project: string, sprints: Record<string, StoredSprintEpics>, children: Record<string, StoredEpicChildren>, now = Date.now()): string | null {
-  const out: string[] = [`This chat is about the Jira project ${project}'s sprints, as my planner's Epics area shows them now.`];
+  const out: string[] = [`This chat is about the Jira project ${project}'s sprints, as my planner's Sprint area shows them now.`];
   let any = false;
   for (const which of SPRINT_CHOICES) {
     const sprint = sprints[sprintKey(project, which)];

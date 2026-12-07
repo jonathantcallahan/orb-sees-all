@@ -43,7 +43,7 @@ const AREA_ROWS: { area: Area; label: string; hint: string }[] = [
   },
   {
     area: "epics",
-    label: "Epics",
+    label: "Sprint",
     hint: "A Jira project's current or upcoming sprint, or Ready for refinement, by epic: the epics with work in it, and each one's issues and who they're assigned to. Turned off, its sprints aren't read.",
   },
   {

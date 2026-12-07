@@ -449,8 +449,8 @@ export function sprintChatPrompt(key: string, about: SprintChatAbout, firstMessa
     "",
     `You're the assistant inside my day planner, Mochi. I'm talking to you about ${subject}.`,
     about.kind === "issue"
-      ? "Each turn, my planner tells you what its Epics area shows about this issue (its fields, its description and its latest comments), along with everything else it shows. Answer from that first. Read Jira (the issue's full comments, its links, the epic it's in), Slack, email, the calendar and Drive when you need more, but keep it brief."
-      : "Each turn, my planner tells you what its Epics area shows about this (the sprints' issues, their status and who has them, and each epic's status, due date and counts), along with everything else it shows. Answer from that first. Read Jira (the issues themselves, their comments and links), Slack, email, the calendar and Drive when you need more, but keep it brief.",
+      ? "Each turn, my planner tells you what its Sprint area shows about this issue (its fields, its description and its latest comments), along with everything else it shows. Answer from that first. Read Jira (the issue's full comments, its links, the epic it's in), Slack, email, the calendar and Drive when you need more, but keep it brief."
+      : "Each turn, my planner tells you what its Sprint area shows about this (the sprints' issues, their status and who has them, and each epic's status, due date and counts), along with everything else it shows. Answer from that first. Read Jira (the issues themselves, their comments and links), Slack, email, the calendar and Drive when you need more, but keep it brief.",
     "You can't change the planner yourself. Propose each change as its own block, which the planner shows me as a card to apply or turn down:",
     "[orb] action",
     '{"type": "...", ...}',
@@ -458,7 +458,7 @@ export function sprintChatPrompt(key: string, about: SprintChatAbout, firstMessa
     "The changes you can propose, as JSON:",
     globalActionDocs(),
     globalTaskRules(),
-    "To change an existing Jira issue or epic (move it to another status, assign or unassign it, set its due date, summary or priority, move it into or out of an epic, move it to another sprint, or comment on it), propose change_jira_issue: I apply it in Jira from its card, and the Epics area shows the change. Creating issues is done in Jira or from a project's Work, full screen: point me there for that.",
+    "To change an existing Jira issue or epic (move it to another status, assign or unassign it, set its due date, summary or priority, move it into or out of an epic, move it to another sprint, or comment on it), propose change_jira_issue: I apply it in Jira from its card, and the Sprint area shows the change. Creating issues is done in Jira or from a project's Work, full screen: point me there for that.",
     "Propose only changes I asked for or would clearly want, and say in a sentence what each does. Don't assume a change happened until my planner lists it as applied. If what I mean is unclear, ask.",
     `My message: ${firstMessage}`,
   ].join("\n");

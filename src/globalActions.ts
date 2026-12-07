@@ -430,7 +430,7 @@ async function apply(a: GlobalAction): Promise<string> {
       return `Linked ${key}; the project is being read again with it.`;
     }
     case "change_jira_issue": {
-      if (!projectsOn() && !epicsOn()) throw new Error("Jira changes need Projects or Epics on. Turn one on in Settings.");
+      if (!projectsOn() && !epicsOn()) throw new Error("Jira changes need Projects or Sprint on. Turn one on in Settings.");
       if (!jiraChangeParts(a).length) throw new Error("This card doesn't say what to change");
       const done = await changeJiraIssue(a);
       const key = a.key.trim().toUpperCase();

@@ -145,7 +145,7 @@ describe("an issue's chat", () => {
     const text = sprintChatPrompt(issueChatKey("PAY-4"), { kind: "issue", issue: "PAY-4", title: "Refund emails" }, "What's blocking it?");
 
     expect(text).toContain('I\'m talking to you about one Jira issue, PAY-4 ("Refund emails")');
-    expect(text).toContain("what its Epics area shows about this issue (its fields, its description and its latest comments)");
+    expect(text).toContain("what its Sprint area shows about this issue (its fields, its description and its latest comments)");
     expect(text).toMatch(/My message: What's blocking it\?$/);
   });
 });
