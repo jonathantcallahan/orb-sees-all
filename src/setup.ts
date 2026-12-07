@@ -99,9 +99,11 @@ const USE_CLAUDE_AI_LOGIN = JSON.stringify({ env: { ANTHROPIC_BASE_URL: "", ANTH
 /** How long setup's one-turn probe may take (see runSetupChecks). */
 export const PROBE_LIMITS = { idleSecs: 90, totalSecs: 120 };
 
+/** The probe's prompt, on stdin like every run's (Rust takes no prompt on the command line). */
+const PROBE_INPUT = { stdin: "Reply with OK." };
+
 const PROBE_ARGS = [
   "-p",
-  "Reply with OK.",
   "--output-format",
   "stream-json",
   "--verbose",
@@ -136,7 +138,7 @@ export async function checkProjectConnectors(run: CliRunner = runCli, stream: St
   const gh = run("gh", ["auth", "status"]).catch(() => null);
   let jira: ConnectorState | null = null;
   for (let attempt = 0; attempt < 2 && (attempt === 0 || jira === "pending"); attempt++) {
-    const probe = await stream("claude", PROBE_ARGS, undefined, undefined, { limits: PROBE_LIMITS }).catch(() => null);
+    const probe = await stream("claude", PROBE_ARGS, undefined, PROBE_INPUT, { limits: PROBE_LIMITS }).catch(() => null);
     const init = findInit(probe?.stdout ?? "");
     jira = init ? (connectorChecks(init.mcp_servers ?? []).find((c) => c.id === "jira")?.state ?? "missing") : null;
   }
@@ -176,7 +178,7 @@ export async function runSetupChecks(
   for (let attempt = 0; attempt < 3; attempt++) {
     // One cheap turn: if it hasn't answered in two minutes, it's stuck (a connector that never
     // connects, say), and Rust stops it so setup can say so and offer to check again.
-    const probe = await stream("claude", PROBE_ARGS, undefined, undefined, { limits: PROBE_LIMITS }).catch((e) => ({ code: -1, stdout: "", stderr: String(e) }));
+    const probe = await stream("claude", PROBE_ARGS, undefined, PROBE_INPUT, { limits: PROBE_LIMITS }).catch((e) => ({ code: -1, stdout: "", stderr: String(e) }));
     const init = findInit(probe.stdout);
     if (!init) {
       report.probeError = (probe.stderr || probe.stdout).trim().slice(-300) || `claude exited ${probe.code}`;

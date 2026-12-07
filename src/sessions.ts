@@ -5,6 +5,7 @@ import { sessionMarker } from "./openInClaude";
 import { WATCH_CHAT } from "./watched";
 import { channelLabel, slackTarget, slackThread } from "./projects";
 import { GlobalAction } from "./schema";
+import { withHeld } from "./held";
 import { words } from "./duplicates";
 import { editTarget, parseDocEdit } from "./docEdits";
 
@@ -58,10 +59,7 @@ export interface SessionLink {
   notes?: string;
   /** Preferences the session handed over ("[orb] remember …") that are already saved as lessons. */
   remembered?: string[];
-  /**
-   * Rules the user answered "Always" for in this chat ("Bash(git status:*)"): Claude Code may do what
-   * they cover without asking again, for every later turn of the chat.
-   */
+  /** No longer used: "Always" answers last for their turn and aren't saved (kept so old links read). */
   allowRules?: string[];
   /** The plan as last recorded as a correction, so each revision in the chat is logged once. */
   loggedPlan?: string[];
@@ -853,13 +851,16 @@ export function useSessionProgress(taskId: string, link: SessionLink | undefined
           modifiedMs: number;
         }>("read_session_progress", { path });
         const messages = readableMessages(raw);
-        // Preferences the session handed over become lessons, once each.
+        // Preferences the session handed over wait for the user's OK (see held.ts), once each:
+        // each would shape every later run, and the chat may have been reading someone else's words.
         const remember = rememberedLessons(lines);
         if (remember.length) {
           const done = new Set((await db.getSessionLinks())[taskId]?.remembered ?? []);
           const fresh = remember.filter((l) => !done.has(`${l.scope}:${l.text}`));
-          for (const l of fresh) await db.addLesson(l.scope, l.text);
-          if (fresh.length) await db.updateSessionLink(taskId, { remembered: [...done, ...fresh.map((l) => `${l.scope}:${l.text}`)] });
+          if (fresh.length) {
+            await db.updateHeld((list) => withHeld(list, fresh.map((l) => ({ kind: "lesson" as const, scope: l.scope, text: l.text, from: "A chat" })), new Date()));
+            await db.updateSessionLink(taskId, { remembered: [...done, ...fresh.map((l) => `${l.scope}:${l.text}`)] });
+          }
         }
         const lastUserAt = messages.map((m) => m.role).lastIndexOf("user");
         const heard = heardSincePlan(raw);

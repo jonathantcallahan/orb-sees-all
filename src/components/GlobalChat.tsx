@@ -8,6 +8,7 @@ import type { Project } from "../db";
 import { unsentMessages, useSessionProgress, type PendingAction, type SessionLink } from "../sessions";
 import { useJobStatus } from "../useAppData";
 import { ActionRow } from "./ActionRow";
+import { HeldChanges } from "./HeldChanges";
 import { SessionChat } from "./TaskCard";
 
 /**
@@ -114,7 +115,9 @@ export function GlobalChat({
           View learnings{learnings > 0 && <span className="timestamp"> {learnings}</span>}
         </button>
       }
-      extra={(progress?.actions ?? []).map((item) => (
+      extra={[
+        <HeldChanges key="held" projects={projects} onApplied={onApplied} />,
+        ...(progress?.actions ?? []).map((item) => (
         <ActionRow
           key={item.key}
           chatKey={key}
@@ -127,7 +130,8 @@ export function GlobalChat({
             onApplied();
           }}
         />
-      ))}
+      )),
+      ]}
       onSend={started ? undefined : (message) => startGlobalChat(key, message, reload).then(reload, reload)}
       onClose={onClose}
       onChange={reload}

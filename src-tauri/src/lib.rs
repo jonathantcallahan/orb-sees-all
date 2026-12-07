@@ -1,4 +1,6 @@
+mod args;
 mod capture;
+mod guard;
 mod jira;
 mod listen;
 mod media;
@@ -17,8 +19,9 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_sql::{Migration, MigrationKind};
 
-/// The only programs the frontend may run.
-const ALLOWED_PROGRAMS: [&str; 3] = ["claude", "git", "gh"];
+/// The only programs the frontend may run, each only as args.rs allows. git runs from Rust alone
+/// (mirror_repo, through gh).
+const ALLOWED_PROGRAMS: [&str; 2] = ["claude", "gh"];
 
 #[derive(serde::Serialize)]
 struct CliOutput {
@@ -164,6 +167,20 @@ fn command(exe: &Program, args: &[String], dir: &PathBuf, path: &std::ffi::OsStr
     cmd
 }
 
+/// A command line from the window, as args.rs checks and completes it.
+fn checked_args(app: &AppHandle, program: &str, args: Vec<String>) -> Result<Vec<String>, String> {
+    let places = args::Places { data_dir: app.path().app_data_dir().map_err(|e| e.to_string())?, home: home_dir() };
+    args::check(program, args, &places)
+}
+
+/// A claude run without the ssh-agent: only gh (cloning a mirror) needs it.
+fn without_agent(mut cmd: Command, program: &str) -> Command {
+    if program == "claude" {
+        cmd.env_remove("SSH_AUTH_SOCK");
+    }
+    cmd
+}
+
 /// Where child processes run. claude runs outside any repo so it doesn't pick
 /// up a project's CLAUDE.md.
 fn work_dir(app: &AppHandle, cwd: Option<String>) -> Result<PathBuf, String> {
@@ -171,7 +188,17 @@ fn work_dir(app: &AppHandle, cwd: Option<String>) -> Result<PathBuf, String> {
         // Said plainly, rather than as the OS's error from starting a program in it (a Claude
         // session carried on in its own folder, once that folder has been removed).
         Some(dir) if !Path::new(&dir).is_dir() => Err(format!("The folder {dir} isn't there anymore")),
-        Some(dir) => Ok(PathBuf::from(dir)),
+        // A run carries on in a folder of its own (a project, a Claude session's), never the home
+        // folder or the disk as a whole.
+        Some(dir) => {
+            let path = PathBuf::from(&dir);
+            let canonical = path.canonicalize().map_err(|e| e.to_string())?;
+            let home = home_dir().and_then(|h| h.canonicalize().ok());
+            if !path.is_absolute() || canonical.parent().is_none() || home.is_some_and(|h| h == canonical) {
+                return Err(format!("Mochi doesn't run that in {dir}"));
+            }
+            Ok(path)
+        }
         None => {
             let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("work");
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -275,7 +302,7 @@ fn finished(out: runs::Finished) -> CliOutput {
 async fn run_cli(
     app: AppHandle,
     program: String,
-    mut args: Vec<String>,
+    args: Vec<String>,
     cwd: Option<String>,
     input: Option<CliInput>,
     id: Option<String>,
@@ -284,6 +311,7 @@ async fn run_cli(
     if !ALLOWED_PROGRAMS.contains(&program.as_str()) {
         return Err(format!("{program} is not an allowed program"));
     }
+    let mut args = checked_args(&app, &program, args)?;
     let path = search_path();
     let exe = resolve(&program, &path).ok_or_else(|| format!("{program} not found on PATH"))?;
     let dir = work_dir(&app, cwd)?;
@@ -294,7 +322,7 @@ async fn run_cli(
     let id = id.unwrap_or_else(|| format!("run-{}", nanos()));
     tauri::async_runtime::spawn_blocking(move || {
         let _prompt_file = prompt_file;
-        let mut child = command(&exe, &args, &dir, &path, has_stdin)
+        let mut child = without_agent(command(&exe, &args, &dir, &path, has_stdin), &program)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -321,7 +349,7 @@ async fn run_cli_stream(
     app: AppHandle,
     stream_id: String,
     program: String,
-    mut args: Vec<String>,
+    args: Vec<String>,
     cwd: Option<String>,
     input: Option<CliInput>,
     limits: Option<runs::Limits>,
@@ -329,6 +357,7 @@ async fn run_cli_stream(
     if !ALLOWED_PROGRAMS.contains(&program.as_str()) {
         return Err(format!("{program} is not an allowed program"));
     }
+    let mut args = checked_args(&app, &program, args)?;
     let path = search_path();
     let exe = resolve(&program, &path).ok_or_else(|| format!("{program} not found on PATH"))?;
     let dir = work_dir(&app, cwd)?;
@@ -338,7 +367,7 @@ async fn run_cli_stream(
     let has_stdin = input.stdin.is_some() || input.keep_stdin_open;
     tauri::async_runtime::spawn_blocking(move || {
         let _prompt_file = prompt_file;
-        let mut child = command(&exe, &args, &dir, &path, has_stdin)
+        let mut child = without_agent(command(&exe, &args, &dir, &path, has_stdin), &program)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -389,6 +418,30 @@ fn set_run_waiting(runs: tauri::State<'_, runs::Runs>, id: String, waiting: bool
 #[tauri::command]
 fn cancel_all_runs(runs: tauri::State<'_, runs::Runs>) {
     runs.kill_all();
+}
+
+/// Deletes everything Mochi keeps, at the user's word in Settings, then restarts it empty: its data
+/// folder (the database and its backups, drafts, the GitHub mirrors), the Claude Code transcripts of
+/// its runs and chats, and the Jira API token for `jira_email`. The window closes its database
+/// connection first. Only a folder named for the app is removed.
+#[tauri::command]
+async fn delete_all_data(app: AppHandle, runs: tauri::State<'_, runs::Runs>, jira_email: Option<String>) -> Result<(), String> {
+    runs.kill_all();
+    if let Some(email) = jira_email.filter(|e| !e.trim().is_empty()) {
+        let _ = jira::jira_forget_token(email);
+    }
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    if data_dir.file_name().and_then(|n| n.to_str()) != Some(app.config().identifier.as_str()) {
+        return Err(format!("Not Mochi's data folder: {}", data_dir.display()));
+    }
+    let transcripts = sessions::transcripts_of(&data_dir.join("work"))?;
+    if transcripts.is_dir() {
+        std::fs::remove_dir_all(&transcripts).map_err(|e| format!("Couldn't delete the chats' transcripts: {e}"))?;
+    }
+    if data_dir.is_dir() {
+        std::fs::remove_dir_all(&data_dir).map_err(|e| format!("Couldn't delete Mochi's data: {e}"))?;
+    }
+    app.restart();
 }
 
 /// The first time the window is closed on Windows: a notice that Mochi keeps running in the tray.
@@ -998,6 +1051,7 @@ pub fn run() {
             sessions::read_session_progress,
             sessions::read_tool_result,
             sessions::list_sessions,
+            sessions::forget_run,
             listen::start_listening,
             listen::stop_listening,
             media::now_playing,
@@ -1008,6 +1062,7 @@ pub fn run() {
             close_run_stdin,
             set_run_waiting,
             cancel_all_runs,
+            delete_all_data,
             setup_login_command,
             jira::jira_request,
             jira::jira_save_token,
@@ -1070,6 +1125,16 @@ pub fn run() {
                     if name.starts_with("system-prompt-") && name.ends_with(".txt") {
                         let _ = std::fs::remove_file(entry.path());
                     }
+                }
+            }
+
+            // Only the user can read Mochi's data: its database, work folder and mirrors.
+            #[cfg(unix)]
+            if let Ok(dir) = app.path().app_data_dir() {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                for name in ["dayplanner.db", "dayplanner.db-wal", "dayplanner.db-shm"] {
+                    let _ = std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o600));
                 }
             }
 

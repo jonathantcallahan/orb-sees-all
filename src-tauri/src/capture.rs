@@ -53,6 +53,33 @@ fn local_host(host: &str, port: u16) -> bool {
     host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
 }
 
+/// Query parameters that sign someone in, grant access or track them, by name or name prefix.
+const SECRET_PARAMS: [&str; 22] = [
+    "token", "access_token", "id_token", "auth", "authorization", "key", "apikey", "api_key", "code", "session", "sessionid", "sid",
+    "password", "pwd", "sig", "signature", "x-amz-", "x-goog-", "utm_", "fbclid", "gclid", "mc_eid",
+];
+
+/// A captured page's address without what shouldn't be kept: its fragment, and query parameters that
+/// sign in, grant access or track (see SECRET_PARAMS). The rest of the query is kept, as some pages
+/// are named by it.
+fn kept_url(url: &str) -> String {
+    let Ok(mut parsed) = reqwest::Url::parse(url) else { return url.to_string() };
+    parsed.set_fragment(None);
+    let _ = parsed.set_username("");
+    let _ = parsed.set_password(None);
+    let secret = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        SECRET_PARAMS.iter().any(|p| if p.ends_with('-') || p.ends_with('_') { name.starts_with(p) } else { name == *p })
+    };
+    let kept: Vec<(String, String)> = parsed.query_pairs().filter(|(k, _)| !secret(k)).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    if kept.is_empty() {
+        parsed.set_query(None);
+    } else {
+        parsed.query_pairs_mut().clear().extend_pairs(kept);
+    }
+    parsed.to_string()
+}
+
 /// A request's answer, from its method, path, host and key headers and body.
 pub fn route(method: &str, path: &str, host: &str, given_key: &str, body: &[u8], key: &str, port: u16) -> Answer {
     if !local_host(host, port) {
@@ -79,7 +106,7 @@ pub fn route(method: &str, path: &str, host: &str, given_key: &str, body: &[u8],
             Answer {
                 status: 200,
                 body: r#"{"ok":true}"#.to_string(),
-                captured: Some(Captured { text: text.to_string(), url: url.to_string(), title }),
+                captured: Some(Captured { text: text.to_string(), url: kept_url(url), title }),
             }
         }
         _ => answer(404, r#"{"error":"Nothing here"}"#),
@@ -210,6 +237,13 @@ mod tests {
         assert_eq!(insight(r#"{"text":"  ","url":"https://example.com"}"#).status, 400);
         assert_eq!(insight(r#"{"text":"hi","url":"file:///x"}"#).status, 400);
         assert_eq!(insight("not json").status, 400);
+    }
+
+    #[test]
+    fn keeps_no_sign_in_or_tracking_in_the_address() {
+        assert_eq!(kept_url("https://news.example.com/item?id=12&utm_source=x&access_token=abc#c3"), "https://news.example.com/item?id=12");
+        assert_eq!(kept_url("https://s3.example.com/f.pdf?X-Amz-Signature=s&X-Amz-Credential=c"), "https://s3.example.com/f.pdf");
+        assert_eq!(kept_url("https://user:pw@example.com/a"), "https://example.com/a");
     }
 
     #[test]

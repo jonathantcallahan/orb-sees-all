@@ -133,7 +133,7 @@ export async function jiraConnection(): Promise<Jira | null> {
 export async function saveJiraSettings(s: { site: string; email: string; token?: string }): Promise<void> {
   await db.setSetting(JIRA_SITE_SETTING, s.site.trim());
   await db.setSetting(JIRA_EMAIL_SETTING, s.email.trim());
-  if (s.token?.trim()) await invoke("jira_save_token", { email: s.email, token: s.token });
+  if (s.token?.trim()) await invoke("jira_save_token", { email: s.email, token: s.token, site: s.site });
   await jiraConnection();
 }
 

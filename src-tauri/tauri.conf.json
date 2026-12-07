@@ -24,7 +24,8 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://secure.gravatar.com https://*.atl-paas.net https://*.atlassian.net https://*.slack-edge.com https://avatars.slack-edu.com https://openaccess-cdn.clevelandart.org; connect-src 'self' ipc: http://ipc.localhost https://openaccess-api.clevelandart.org; media-src 'self' blob: data:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'",
+      "devCsp": null
     }
   },
   "bundle": {
@@ -45,6 +46,9 @@
     }
   },
   "plugins": {
+    "sql": {
+      "preload": ["sqlite:dayplanner.db"]
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA5M0I4QzQ5OTgxQzVDMzQKUldRMFhCeVlTWXc3Q1VrU0tVUThGUmk0SHpqNjI2akM0UUVEVEVxUW9Ec2tVUEhlTkNGTlJDQWMK",
       "endpoints": [

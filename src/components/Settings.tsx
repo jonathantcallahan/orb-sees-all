@@ -1,4 +1,5 @@
 import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { API_TOKENS_URL, forgetJiraToken, hasJiraToken, jiraConnection, jiraSettings, jiraWhoAmI, saveJiraSettings, siteOrigin } from "../jira";
 import { setStandingNotes } from "../claude";
@@ -292,6 +293,61 @@ function SettingRow({ label, hint, note, children }: { label: string; hint?: Rea
       </div>
       <div className="setting-control">{children}</div>
     </div>
+  );
+}
+
+/**
+ * What Mochi keeps and for how long, and deleting all of it: its database, drafts and code copies,
+ * the Claude Code transcripts of its runs and chats, and the saved Jira token. Mochi then restarts
+ * empty. A second click confirms, since it can't be undone.
+ */
+function YourData() {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const kept = `Mochi keeps its refresh log for ${db.KEEP_DAYS.refreshLog} days, your corrections for ${db.KEEP_DAYS.feedback}, past calendar days for ${db.KEEP_DAYS.calendar}, and cached Jira and check results for ${db.KEEP_DAYS.cache}. Background runs' Claude transcripts are deleted when each run ends. Your tasks, projects, backlog and insights stay until you delete them.`;
+  const deleteAll = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const jiraEmail = (await jiraSettings().catch(() => null))?.email ?? null;
+      localStorage.clear();
+      await db.closeDb().catch(() => {});
+      await invoke("delete_all_data", { jiraEmail });
+    } catch (e) {
+      setError((e as Error).message ?? String(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="settings-section">
+      <h4>Your data</h4>
+      <div className="settings-group">
+        <SettingRow label="Kept for" note={kept}>
+          <span />
+        </SettingRow>
+        <SettingRow
+          label="Delete all of Mochi's data"
+          note={confirming ? "This deletes everything Mochi keeps on this computer, its chats' transcripts and your saved Jira token, then restarts Mochi. It can't be undone." : undefined}
+        >
+          {confirming ? (
+            <span className="action-buttons">
+              <button className="cta-ghost" disabled={busy} onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+              <button className="cta-primary" disabled={busy} onClick={deleteAll}>
+                {busy ? <Spinner /> : "Delete everything"}
+              </button>
+            </span>
+          ) : (
+            <button className="cta-ghost" onClick={() => setConfirming(true)}>
+              Delete…
+            </button>
+          )}
+        </SettingRow>
+        {error && <div className="setting-row error small">Couldn't delete it all: {error}</div>}
+      </div>
+    </section>
   );
 }
 
@@ -997,6 +1053,8 @@ export function Settings({
               </div>
             </Reveal>
           </section>
+
+          <YourData />
 
           {/* For working on setup; hidden in released builds. */}
           {import.meta.env.DEV && (

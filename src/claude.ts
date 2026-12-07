@@ -1,7 +1,7 @@
 import { ATLASSIAN_RULE, PLAN_RULES, STEP_RULE, steRule, WRITING_RULES } from "./baseLessons";
 import { z } from "zod";
+import { invoke } from "@tauri-apps/api/core";
 import { runCliStreaming, type RunInput, type StreamingCliRunner } from "./cli";
-import { isMac } from "./platform";
 import { isSignedOutError, noteClaudeRun, SIGNED_OUT_ERROR } from "./claudeSignIn";
 
 // Read-only connector tools. Nothing here can send, post, draft or edit.
@@ -211,77 +211,23 @@ const RUN_SETTINGS = JSON.stringify({
 });
 
 /**
- * Folders below home that macOS guards: it asks the user before an app reads them, and blames the
- * app that started whatever read them, so a chat's command counts as Mochi.
- */
-const GUARDED_FOLDERS = String.raw`Library|Desktop|Documents|Downloads|Music|Movies|Pictures|Library/(Containers|Group[\ ]+Containers|Mail|Messages|Safari|Mobile[\ ]+Documents|CloudStorage)`;
-
-/** Not part of a path: what may come just before or after one. */
-const NOT_PATH = String.raw`[^[:alnum:]_.@+*?/~-]`;
-
-/**
- * What a chat may not search or list as a whole (extended regexes, for grep -Ei: macOS paths ignore
- * case): the home folder or a guarded folder in it, /Users or /Volumes, and the whole disk for a
- * search command. A file or folder further down (~/Downloads/report.pdf, ~/day-planner) is fine.
- */
-const SCAN_PATTERNS = [
-  String.raw`(^|[^[:alnum:]_.@+*?/~$-])(~|\$HOME|\$\{HOME\}|/Users/[[:alnum:]._-]+)(/(${GUARDED_FOLDERS}))?(/?\**(${NOT_PATH}|$)|/\*\*)`,
-  String.raw`(^|[^[:alnum:]_.@+*?/~$-])/(Users|Volumes)(${NOT_PATH}|$)`,
-  String.raw`(^|[^[:alnum:]_-])(find|fd|du|rg|grep|mdfind|locate|tree)[[:space:]]([^;&|]*[[:space:]])?/([[:space:]]|$)`,
-];
-
-/** Running the program inside an app bundle, which makes the app Mochi's for macOS. */
-const APP_PATTERN = String.raw`\.app/Contents/MacOS/`;
-
-const SCAN_REFUSED =
-  "Mochi blocked this: it reaches the whole home folder, the whole disk, or a folder macOS guards (Desktop, Documents, Downloads, Music, Movies, Pictures, Library and the app data in it). Touching those from a Mochi chat makes macOS ask the user to let Mochi in. Search a specific project folder, or the folders this chat was given; if you need a file somewhere else, ask the user for its exact path.";
-const APP_REFUSED =
-  "Mochi blocked this: it starts an app by running the program inside its .app bundle, and macOS then asks the user to let Mochi into everything that app touches (contacts, calendars, files). Do not start apps or browsers from a chat; if something needs checking in one, ask the user.";
-
-/** Text as one sh word, in single quotes. */
-function shQuote(text: string): string {
-  return `'${text.replace(/'/g, `'\\''`)}'`;
-}
-
-/** A PreToolUse hook's reply that refuses the call, with the reason Claude sees, quoted for sh. */
-function refusal(reason: string): string {
-  return shQuote(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));
-}
-
-/**
- * A PreToolUse hook (sh, macOS) that refuses a tool call whose `keys` in tool_input start an app's
- * program or search a whole folder macOS guards (see SCAN_PATTERNS). plutil reads the JSON Claude
- * Code passes on stdin. Anything else goes ahead, to auto mode's check as before.
- */
-function guardHook(keys: string[]): string {
-  return [
-    "t=$(cat)",
-    `s=$(for k in ${keys.join(" ")}; do printf '%s\\n' "$t" | /usr/bin/plutil -extract "tool_input.$k" raw -o - - 2>/dev/null; echo; done)`,
-    `if printf '%s\\n' "$s" | grep -Eq ${shQuote(APP_PATTERN)}; then printf '%s' ${refusal(APP_REFUSED)}; exit 0; fi`,
-    `if printf '%s\\n' "$s" | grep -Eiq ${SCAN_PATTERNS.map((p) => `-e ${shQuote(p)}`).join(" ")}; then printf '%s' ${refusal(SCAN_REFUSED)}; exit 0; fi`,
-  ].join("; ");
-}
-
-/**
  * A chat's settings: the same login, but reads outside its folders aren't blocked. Like any other
  * use of a tool it wasn't given, auto mode's check decides each one, or the chat asks you (see
- * runSessionTurn). On macOS, a hook first refuses commands and searches that would sweep the home
- * folder or start an app (see guardHook): macOS charges what a chat touches to Mochi, and asks
- * the user about each guarded folder it reaches.
+ * runSessionTurn). Rust adds what every run gets (the secret files no run may read, bypass mode
+ * off) and, on macOS, a chat's guard hook against sweeping the home folder or starting an app (see
+ * args.rs and guard.rs in src-tauri).
  */
-export function chatRunSettings(mac: boolean): string {
-  const guarded: [string, string[]][] = [
-    ["Bash", ["command"]],
-    ["Grep", ["path"]],
-    ["Glob", ["path", "pattern"]],
-  ];
-  return JSON.stringify({
-    env: { ANTHROPIC_BASE_URL: "", ANTHROPIC_AUTH_TOKEN: "" },
-    ...(mac ? { hooks: { PreToolUse: guarded.map(([matcher, keys]) => ({ matcher, hooks: [{ type: "command", command: guardHook(keys) }] })) } } : {}),
-  });
+export function chatRunSettings(ask: string[] = []): string {
+  return JSON.stringify({ env: { ANTHROPIC_BASE_URL: "", ANTHROPIC_AUTH_TOKEN: "" }, ...(ask.length ? { permissions: { ask } } : {}) });
 }
 
-const CHAT_RUN_SETTINGS = chatRunSettings(isMac);
+/**
+ * Tools a chat may use only once the user allows each call, asked even in auto mode: Amplitude's
+ * experiment and flag tools can create, start or roll out a change real users see, with the same
+ * call that reads them.
+ */
+export const ASK_EVERY_TIME = TOOLS.amplitudeExperiments;
+
 
 // Belt and braces: built-in tools that could touch the machine, or send what a run has read to an
 // address of its choosing (WebFetch), are denied outright in background runs. Chats may use them
@@ -485,7 +431,7 @@ export interface ChatAsk {
   /** A connector's own name and title for the call, when it gives them. */
   displayName?: string;
   title?: string;
-  /** The allow rules "Always" adds for the rest of the chat, as Claude Code writes them ("Bash(git status:*)"); none means it can't be always allowed. */
+  /** The allow rules "Always" adds for the rest of this turn, as Claude Code writes them ("Bash(git status:*)"); none means it can't be always allowed. */
   rules: string[];
 }
 
@@ -502,7 +448,7 @@ interface Suggestion {
 /**
  * The allow rules among Claude Code's suggestions for an ask, kept to this run (the CLI suggests
  * saving some to the folder's settings file, which would outlast the chat): what "Always" applies
- * now, while Mochi keeps their rule strings with the chat for its later turns (see allowRules).
+ * for the rest of this turn. Nothing keeps them for later turns.
  */
 export function allowSuggestions(suggestions: unknown): { apply: Suggestion[]; rules: string[] } {
   const list = Array.isArray(suggestions) ? (suggestions as Suggestion[]) : [];
@@ -556,6 +502,8 @@ export interface ClaudeOptions<T> {
   prompt: string;
   schema: z.ZodType<T>;
   tools: string[];
+  /** Keep the run's transcript and saved tool results, for a caller that reads one afterwards and forgets it itself (see forgetRuns). */
+  keepRun?: boolean;
   /** Code folders the run may read (local checkouts and GitHub mirrors). */
   dirs?: string[];
   model?: string;
@@ -799,11 +747,34 @@ export function oneShotArgs(opts: Pick<ClaudeOptions<unknown>, "model" | "maxTur
   ];
 }
 
+/** The session a run's output belongs to, from its first line that names one. */
+export function sessionIdIn(stdout: string): string | null {
+  for (const line of stdout.split("\n")) {
+    if (!line.includes('"session_id"')) continue;
+    try {
+      const id = JSON.parse(line).session_id;
+      if (typeof id === "string" && id) return id;
+    } catch {
+      // Not a JSON line.
+    }
+  }
+  return null;
+}
+
+/**
+ * Deletes background runs' transcripts and the tool results they saved (see forget_run in
+ * sessions.rs): what they read (Slack, email, Jira) is in Mochi's own store once a run is done.
+ */
+export function forgetRuns(sessions: Iterable<string>): void {
+  for (const sessionId of sessions) void invoke("forget_run", { sessionId }).catch(() => {});
+}
+
 async function callOnce(
   prompt: string,
   opts: ClaudeOptions<unknown>,
   run: StreamingCliRunner,
   resumeSession?: string,
+  sessions?: Set<string>,
 ): Promise<Envelope> {
   const { onStatus, onLine } = opts;
   const notes = notesPrompt();
@@ -819,6 +790,8 @@ async function callOnce(
     { stdin: prompt, ...(notes ? { appendSystemPrompt: notes } : {}) },
     { limits: ONE_SHOT_LIMITS },
   );
+  const started = sessionIdIn(out.stdout);
+  if (started) sessions?.add(started);
   const envelope = findEnvelope(out.stdout);
   const failed = !envelope ? (out.stderr || out.stdout).slice(-500) : envelope.is_error ? envelope.result || stopReason(envelope.subtype) : null;
   noteClaudeRun(failed);
@@ -834,6 +807,16 @@ async function callOnce(
  * so the connector reads aren't repeated.
  */
 export async function runClaude<T>(opts: ClaudeOptions<T>, run: StreamingCliRunner = runCliStreaming): Promise<ClaudeResult<T>> {
+  const sessions = new Set<string>();
+  try {
+    return await runClaudeOnce(opts, run, sessions);
+  } finally {
+    // Its transcript isn't kept (see forgetRuns), unless the caller still needs a file the run saved.
+    if (!opts.keepRun) forgetRuns(sessions);
+  }
+}
+
+async function runClaudeOnce<T>(opts: ClaudeOptions<T>, run: StreamingCliRunner, sessions: Set<string>): Promise<ClaudeResult<T>> {
   let prompt = opts.prompt;
   let session: string | undefined;
   let costUsd = 0;
@@ -841,7 +824,7 @@ export async function runClaude<T>(opts: ClaudeOptions<T>, run: StreamingCliRunn
   // A first reply that parsed but was asked about again (see recheck), kept in case the next doesn't parse.
   let first: T | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const envelope = await callOnce(prompt, opts as ClaudeOptions<unknown>, run, session);
+    const envelope = await callOnce(prompt, opts as ClaudeOptions<unknown>, run, session, sessions);
     costUsd += envelope.total_cost_usd ?? 0;
     durationMs += envelope.duration_ms ?? 0;
     let problem: string;
@@ -943,7 +926,7 @@ export async function runSessionTurn(
     signal?: AbortSignal;
     /** "default" to ask before every tool the chat wasn't given, rather than auto mode's check. */
     permissionMode?: typeof CHAT_PERMISSION_MODE | typeof ASK_PERMISSION_MODE;
-    /** Rules the user chose "Always" for earlier in this chat, allowed again this turn. */
+    /** Rules allowed this turn without asking (a draft's file, see draftFileRules). */
     allowRules?: string[];
     /** Asks the user about a tool Claude Code wants to use; without it, every ask is refused. */
     onAsk?: (ask: ChatAsk) => Promise<AskAnswer>;
@@ -956,7 +939,9 @@ export async function runSessionTurn(
 ): Promise<SessionTurn> {
   const code = codeArgs(opts.dirs);
   const tools = [...opts.tools, ...code.tools];
-  const allowed = [...new Set([...tools, ...(opts.allowRules ?? [])])];
+  // Given, but asked about each time (see ASK_EVERY_TIME): out of --allowedTools, into the settings' ask rules.
+  const ask = tools.filter((t) => ASK_EVERY_TIME.includes(t));
+  const allowed = [...new Set([...tools, ...(opts.allowRules ?? [])])].filter((t) => !ask.includes(t));
   const args = [
     ...code.args,
     ...(opts.resume ? ["--resume", opts.resume] : []),
@@ -969,7 +954,7 @@ export async function runSessionTurn(
     "stream-json",
     "--verbose",
     "--settings",
-    CHAT_RUN_SETTINGS,
+    chatRunSettings(ask),
     "--permission-mode",
     opts.permissionMode ?? CHAT_PERMISSION_MODE,
     // Permission asks come to Mochi as control requests on stdout, answered on stdin.

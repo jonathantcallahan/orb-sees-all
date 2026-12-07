@@ -3,7 +3,7 @@ import { JiraLinkMark } from "./JiraIcons";
 import { blockKey, parseMarkdown, type MdBlock } from "../markdown";
 import { ExternalLink } from "./common";
 
-// Code, bold, a link, italics (*x*, or _x_ between words), or a bare web address.
+// Code, bold, a link, italics (*x*, or _x_ between words), or a bare web address. Only web links open.
 const INLINE = /(`[^`]+`)|\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|\*(?!\s)([^*]+?)\*|(?<![\w])_(?!\s)([^_]+?)_(?![\w])|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g;
 
 /** Markdown's backslash escapes, as the characters they stand for. */
@@ -19,6 +19,7 @@ export function inline(text: string): ReactNode[] {
     const key = out.length;
     if (m[1]) out.push(<code key={key}>{m[1].slice(1, -1)}</code>);
     else if (m[2] !== undefined) out.push(<strong key={key}>{inline(m[2])}</strong>);
+    else if (m[3] !== undefined && !/^https?:\/\//i.test(m[4])) out.push(<Fragment key={key}>{inline(m[3])}</Fragment>);
     else if (m[3] !== undefined)
       out.push(
         <Fragment key={key}>

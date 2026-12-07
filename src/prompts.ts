@@ -665,17 +665,6 @@ export function toSlackMentions(text: string, owners: { name: string; slack_user
   return owners.reduce((t, o) => (o.slack_user_id ? t.split(`@${o.name}`).join(`<@${o.slack_user_id}>`) : t), text);
 }
 
-export function sendReminderPrompt(channelId: string, text: string): string {
-  return `Post the message below to the Slack channel ${channelId} by calling slack_send_message exactly once, with channel_id "${channelId}" and the message text exactly as written: do not reword, shorten, add to, or reformat it. Do not post anywhere else and do not reply in a thread.
-
-Message (between the markers):
-<<<MESSAGE
-${text}
-MESSAGE>>>
-
-After posting, ${JSON_ONLY} Shape: {"sent": boolean, "link": string|null, "error": string|null}. link is the posted message's permalink if the tool returned one.`;
-}
-
 /** Reads what the user wrote about something to watch into a watched topic's fields. */
 export function watchedEntryPrompt(text: string, today: Date, projects: { id: string; name: string }[] = []): string {
   const day = today.toLocaleDateString("en-US", { weekday: "long" });

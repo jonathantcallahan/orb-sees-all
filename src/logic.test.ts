@@ -4,7 +4,7 @@ import { JobQueue } from "./jobs/queue";
 import { claudeSessionUrl, sessionPrompt, taskChatPrompt } from "./openInClaude";
 import { nameFromChannel, projectName } from "./projects";
 import { readingContext } from "./reading";
-import { reminderText, sendReminderPrompt, toSlackMentions, windowStart } from "./prompts";
+import { reminderText, toSlackMentions, windowStart } from "./prompts";
 import { shouldRunMorning } from "./scheduler";
 import { applyTaskState, compareProjects, describePressure, DEFAULT_TASK_STATE, formatMinutes, carriedDoneDays, keepDoneInToday, stillOpen, isFiltering, matchesFilter, type DueFilter, matchesProjectFilter, NO_FILTER, NO_PROJECT_FILTER, orbMood, pressure, splitToday, taskPriority, type EffectivePriority, type TaskFilter, type TaskState, LOAD_SCALE } from "./tasks";
 
@@ -498,12 +498,6 @@ describe("reminders", () => {
     expect(toSlackMentions(text, owners)).toMatch(/^<@U1> <@U2> Is there a problem/);
   });
 
-  it("asks Claude to post the user's text verbatim to the project channel only", () => {
-    const prompt = sendReminderPrompt("C0BGJ", "<@U1> any update?\nhttps://slack.com/p1");
-    expect(prompt).toContain('channel_id "C0BGJ"');
-    expect(prompt).toContain("<<<MESSAGE\n<@U1> any update?\nhttps://slack.com/p1\nMESSAGE>>>");
-    expect(prompt).toMatch(/exactly once/);
-  });
 });
 
 describe("task priority", () => {

@@ -43,7 +43,7 @@ export function jiraChangeParts(a: Extract<GlobalAction, { type: "change_jira_is
   if (a.priority) parts.push(`${a.priority} priority`);
   if (a.epic) parts.push(isNone(a.epic) ? "take it out of its epic" : `move into the epic ${a.epic.trim().toUpperCase()}`);
   if (a.sprint) parts.push(a.sprint.trim().toLowerCase() === "backlog" ? "take it out of its sprint" : `move to ${a.sprint}`);
-  if (a.comment) parts.push(`comment "${a.comment.length > 140 ? `${a.comment.slice(0, 139)}…` : a.comment}"`);
+  if (a.comment) parts.push(`comment "${a.comment}"`);
   return parts;
 }
 

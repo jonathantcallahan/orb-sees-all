@@ -8,15 +8,16 @@ import { epicChatText, issueChatText, personChatText, sprintChatSubject, sprints
 import { dashboardChatPrompt, dashboardChatSubject, dashboardChatText, type DashboardChatAbout } from "../dashboardChat";
 import { activeChannels, activeEpics, channelSharers, jiraSite, readChannels, mergeProfile, withCloudJiraLinks, newRelatedChannels, planDiscovery, projectContext, projectName, projectKind, projectPriority, projectStatus, guideTitle, pathToShip, shipTarget, requirementCounts, requirementRows, requirementsDue, slackTarget, slackThread } from "../projects";
 import { acceptedRefinements, buildIndex, type IndexEntry } from "../taskIndex";
-import { ASK_PERMISSION_MODE, CHAT_PERMISSION_MODE, notesPrompt, runClaude, runSessionTurn, watchTool, TOOLS, type ClaudeResult } from "../claude";
+import { ASK_PERMISSION_MODE, CHAT_PERMISSION_MODE, forgetRuns, notesPrompt, runClaude, runSessionTurn, sessionIdIn, watchTool, TOOLS, type ClaudeResult } from "../claude";
 import { askInChat, clearAsks, dropAsk, setNoAutoMode } from "../chatAsks";
 import * as db from "../db";
+import { needsOk, withHeld } from "../held";
 import { addToSprintPrompt, issueDetailPrompt, applyInitiativePrompt, applyStoryPrompt, dashboardPrompt, insightPlacePrompt, insightsFromLinkPrompt, changeJiraIssuePrompt, createDocPrompt, readDocPrompt, suggestEditsPrompt, createEpicPrompt, createEventPrompt, createItemPrompt, createTicketPrompt, moveIssuePrompt, distillPrompt, epicCheckPrompt, epicChildrenPrompt, sprintEpicsPrompt, issuesByKeyPrompt, learnRolePrompt, recheckStepsPrompt, requirementsPrompt, sendToChannelPrompt, setUserProfile, unplacedNote } from "../prompts";
 import { actionDocsVersion, sprintChatPrompt, globalActionDocs, globalChatPrompt, globalTaskRules, hasOldActionDocs, projectChatPrompt, sessionMarker, tddChatNote, tddChatPrompt, updatedActionDocs } from "../openInClaude";
 import { TITLE_RULE } from "../baseLessons";
 import { asksAboutDocs, googleDocId, parseDocEdit, planSuggestions, type DocEdit } from "../docEdits";
 import { askToRestate, changedParts, codeRequests, connectSession, sentHashes, turnNote, type TurnPart, currentSessionSteps, latestNotes, listSessions, linkSession, parseActions, parseTaskLinks, withChatLinks, withEdit, ORB_NOTE, sendDestination, sendProblem, ticketFailure, type PendingSend, type PlanStep, type SessionLink, type SessionProgress, type StepProgress } from "../sessions";
-import { adhocPrompt, assessPrompt, tddDraftPrompt, calendarPrompt, checkBlockerPrompt, checkTaskPrompt, sendReplyPrompt, type CheckTaskInput, readingPrompt, sameWorkPrompt, sessionScanPrompt, shortenTitlesPrompt, selfDmActionsPrompt, selfDmPrompt, selfDmReplyPrompt, watchedEntryPrompt, watchedTopicPrompt, sendReminderPrompt, discoveryPrompt, planPrompt, projectPrompt, type PlanPromptInput } from "../prompts";
+import { adhocPrompt, assessPrompt, tddDraftPrompt, calendarPrompt, checkBlockerPrompt, checkTaskPrompt, sendReplyPrompt, type CheckTaskInput, readingPrompt, sameWorkPrompt, sessionScanPrompt, shortenTitlesPrompt, selfDmActionsPrompt, selfDmPrompt, selfDmReplyPrompt, watchedEntryPrompt, watchedTopicPrompt, discoveryPrompt, planPrompt, projectPrompt, type PlanPromptInput } from "../prompts";
 import { localDate, shouldRunMorning } from "../scheduler";
 import { actionsFromPlan, openOutcomes, stillWatched, WATCH_CHAT } from "../watched";
 import { afterMissedRead, parseSelfDmState, SELF_DM_TRIES, selfDmEvery, selfDmOldest, selfDmReplies, takeFromPoll, unreadReason, type SelfDmOutcome } from "../selfDm";
@@ -52,7 +53,7 @@ export const dataVersion = {
     return () => versionListeners.delete(l);
   },
 };
-function bump() {
+export function bump() {
   version++;
   versionListeners.forEach((l) => l());
 }
@@ -1139,13 +1140,22 @@ export async function checkWatchedTopics(): Promise<void> {
   await Promise.allSettled(topics.map((t) => checkWatchedTopic(t.id)));
 }
 
+/** Once a day: what Mochi keeps only for a while goes (see pruneOldData). */
+export async function maybePruneOldData(now = new Date()): Promise<void> {
+  const today = now.toISOString().slice(0, 10);
+  if ((await db.getSetting("pruned_on")) === today) return;
+  await db.setSetting("pruned_on", today);
+  if (await db.pruneOldData(now)) bump();
+}
+
 let selfDmBusy = false;
 let selfDmLastRun = 0;
 
 /**
  * Checks the user's own Slack DM for messages tagged #mochi and does what each asks: anything the
- * global chat can do (add a task, watch a topic, create or change a project, add context, ...),
- * applied at once through applyAction, since tagging the message is the instruction. Then each
+ * global chat can do (add a task, watch a topic, create or change a project, ...), applied at once
+ * through applyAction, since tagging the message is the instruction. Changes that reach outside
+ * Mochi or shape every later run (see needsOk) wait for the user's OK in the Mochi chat instead. Then each
  * message gets a reaction and a reply in its thread with what was done, or a question when Mochi
  * couldn't tell. The read only reads, and the reply text is the app's own account of what happened,
  * posted as written. Runs outside the job queue and the status line, since it runs every few
@@ -1230,11 +1240,18 @@ export async function pollSelfDm(now = new Date()): Promise<void> {
           continue;
         }
         const a = parsed.data;
+        const what = describeAction(a, names.project, names.channel, names.item);
+        if (needsOk(a)) {
+          // Waits as a card in the Mochi chat (see held.ts): the message may carry someone else's words.
+          await db.updateHeld((list) => withHeld(list, [{ kind: "action", action: a, said: m.text, from: "Your #mochi message" }], new Date()));
+          changes.push({ ok: true, line: `Waiting for your OK in Mochi's chat: ${lowerFirst(what)}` });
+          continue;
+        }
         try {
-          changes.push({ ok: true, line: await applyAction(a, m.text, describeAction(a, names.project, names.channel, names.item)) });
+          changes.push({ ok: true, line: await applyAction(a, m.text, what) });
           if (a.type === "add_task") addedTask = true;
         } catch (e) {
-          changes.push({ ok: false, line: `Couldn't ${lowerFirst(describeAction(a, names.project, names.channel, names.item))}: ${(e as Error).message}` });
+          changes.push({ ok: false, line: `Couldn't ${lowerFirst(what)}: ${(e as Error).message}` });
         }
       }
       outcomes.push({ ts: m.ts, changes, question: result?.question?.trim() || null });
@@ -1564,29 +1581,6 @@ export function checkBlocker(
 }
 
 /**
- * Posts a reminder the user wrote (and clicked Send on) to a project channel.
- * The only job allowed to write to Slack, and only with slack_send_message.
- */
-export function sendReminder(blockerId: string, channelId: string, text: string): Promise<void> {
-  return track(`remind:${blockerId}`, (status) =>
-    logged("remind", blockerId, async () => {
-      const { data, costUsd } = await runClaude({
-        onStatus: (s) => status(s === "Working" ? "Posting to Slack" : s),
-        prompt: sendReminderPrompt(channelId, text),
-        schema: SentMessage,
-        tools: TOOLS.slackSend,
-        // A mechanical post; the cheaper model is plenty.
-        model: "sonnet",
-        maxTurns: 3,
-      });
-      if (!data.sent) throw new Error(data.error ?? "Slack didn't accept the message");
-      await db.saveReminder(blockerId, { at: new Date().toISOString(), link: data.link ?? null });
-      return { value: undefined, costUsd };
-    }),
-  );
-}
-
-/**
  * What a working session can use: it reads everything Orb can read and writes nothing. Slack
  * messages it drafts come back to Orb, which posts them once the user approves (sendHandoff).
  */
@@ -1792,14 +1786,9 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
           onText,
           dirs: code.map((c) => c.dir),
           permissionMode,
-          allowRules: draftPath ? [...(link?.allowRules ?? []), ...draftFileRules(draftPath)] : link?.allowRules,
-          onAsk: async (ask) => {
-            const answer = await askInChat(taskId, ask);
-            // Kept with the chat, so its later turns may do the same without asking.
-            if (answer === "always" && ask.rules.length)
-              await db.updateSessionLink(taskId, (current) => ({ allowRules: [...new Set([...(current.allowRules ?? []), ...ask.rules])] })).catch(() => {});
-            return answer;
-          },
+          // Only the draft's file: an "Always" answer lasts for its turn, never saved for later ones.
+          allowRules: draftPath ? draftFileRules(draftPath) : undefined,
+          onAsk: (ask) => askInChat(taskId, ask),
           onAskGone: (id) => dropAsk(taskId, id),
           // Auto mode asked for and not given: Claude Code asks about everything instead, and the chat says why.
           onMode: (mode) => setNoAutoMode(taskId, permissionMode === CHAT_PERMISSION_MODE && mode !== CHAT_PERMISSION_MODE),
@@ -2216,32 +2205,43 @@ export async function continueTaskSession(taskId: string, message: string, byUse
  */
 async function readGoogleDoc(docId: string, status: (s: string) => void): Promise<{ doc: unknown; costUsd: number }> {
   const read = watchTool("read_doc");
-  let costUsd = 0;
+  // Its runs are kept until a big doc's saved copy is read, then forgotten (see forgetRuns).
+  const sessions = new Set<string>();
   try {
-    costUsd = (
-      await runClaude({
-        prompt: readDocPrompt(docId),
-        schema: DocRead,
-        noJson: () => ({ read: true }),
-        tools: TOOLS.docRead,
-        model: "sonnet",
-        maxTurns: 8,
-        onStatus: () => status("Reading the doc"),
-        onLine: read.onLine,
-      })
-    ).costUsd;
-  } catch (e) {
-    // The doc is what matters: a run that stumbled after reading it has done its part.
-    if (!read.last()) throw e;
-  }
-  const result = read.last();
-  if (!result) throw new Error("Google Docs didn't return the doc.");
-  const saved = result.match(/saved to (\/\S+?\.(?:txt|json))\b/)?.[1];
-  const text = saved ? await invoke<string>("read_tool_result", { path: saved }) : result;
-  try {
-    return { doc: JSON.parse(text), costUsd };
-  } catch {
-    throw new Error(`Couldn't read the doc: ${text.trim().slice(0, 300)}`);
+    let costUsd = 0;
+    try {
+      costUsd = (
+        await runClaude({
+          prompt: readDocPrompt(docId),
+          schema: DocRead,
+          noJson: () => ({ read: true }),
+          tools: TOOLS.docRead,
+          model: "sonnet",
+          maxTurns: 8,
+          onStatus: () => status("Reading the doc"),
+          onLine: (line) => {
+            read.onLine(line);
+            const session = line.includes('"session_id"') ? sessionIdIn(line) : null;
+            if (session) sessions.add(session);
+          },
+          keepRun: true,
+        })
+      ).costUsd;
+    } catch (e) {
+      // The doc is what matters: a run that stumbled after reading it has done its part.
+      if (!read.last()) throw e;
+    }
+    const result = read.last();
+    if (!result) throw new Error("Google Docs didn't return the doc.");
+    const saved = result.match(/saved to (\/\S+?\.(?:txt|json))\b/)?.[1];
+    const text = saved ? await invoke<string>("read_tool_result", { path: saved }) : result;
+    try {
+      return { doc: JSON.parse(text), costUsd };
+    } catch {
+      throw new Error(`Couldn't read the doc: ${text.trim().slice(0, 300)}`);
+    }
+  } finally {
+    forgetRuns(sessions);
   }
 }
 

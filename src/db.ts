@@ -10,10 +10,18 @@ import { stateOf, type TaskState, type TaskStatus } from "./tasks";
 import { announceTaskDone } from "./orbEvents";
 import { parseChoices, parseScoring, withCurrentAnswers, withNoteList, withSummary, type BacklogItem, type BacklogScoring, type Choice } from "./backlog";
 import { withoutKind, type Insight } from "./insights";
+import { parseHeld, type HeldItem } from "./held";
+import { redact } from "./redact";
 import { parseConfig, type DashboardConfig, type MetricData } from "./dashboard";
 
 let conn: Promise<Database> | null = null;
-const db = () => (conn ??= Database.load("sqlite:dayplanner.db"));
+// Rust opens (and migrates) it on startup; the window may only use it, not open other files.
+const db = () => (conn ??= Promise.resolve(Database.get("sqlite:dayplanner.db")));
+
+/** Closes the database, before Delete all data removes its file (Windows can't remove an open one). */
+export async function closeDb(): Promise<void> {
+  await (await db()).close();
+}
 
 const nowIso = () => new Date().toISOString();
 const json = <T>(text: string | null): T | null => (text ? (JSON.parse(text) as T) : null);
@@ -1285,7 +1293,7 @@ export async function logFinish(id: number, result: { error?: string; costUsd?: 
   await (await db()).execute("UPDATE refresh_log SET finished_at = $1, status = $2, error = $3, cost_usd = $4 WHERE id = $5", [
     nowIso(),
     result.error ? "error" : "ok",
-    result.error ?? null,
+    result.error ? redact(result.error) : null,
     result.costUsd ?? null,
     id,
   ]);
@@ -1450,6 +1458,46 @@ export async function replaceLearnedLessons(lessons: { scope: string; text: stri
       JSON.stringify(l.evidence),
       nowIso(),
     ]);
+}
+
+/**
+ * How long Mochi keeps what it only needs for a while (see pruneOldData): its log, the corrections it
+ * learns from, past calendar days, and cached reads of Jira, checks and dashboards it hasn't touched.
+ * What you made or decided (tasks, projects, the backlog, insights, overrides) stays until you delete it.
+ */
+export const KEEP_DAYS = { refreshLog: 90, feedback: 180, calendar: 60, cache: 90 };
+const CACHE_STORES = ["issue_details", "epic_children", "sprint_epics", "session_scan", "task_checks", "blocker_checks", "dashboard_data", "seen"];
+
+/** Removes what's older than KEEP_DAYS, and reclaims the space so it's gone from disk. Returns how many rows went. */
+export async function pruneOldData(now = new Date()): Promise<number> {
+  const d = await db();
+  const before = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+  const stores = CACHE_STORES.map((_, i) => `$${i + 2}`).join(", ");
+  const results = await Promise.all([
+    d.execute("DELETE FROM refresh_log WHERE started_at < $1", [before(KEEP_DAYS.refreshLog)]),
+    d.execute("DELETE FROM feedback WHERE at < $1", [before(KEEP_DAYS.feedback)]),
+    d.execute("DELETE FROM calendar_days WHERE date < $1", [before(KEEP_DAYS.calendar).slice(0, 10)]),
+    d.execute(`DELETE FROM task_data WHERE store IN (${stores}) AND updated_at < $1`, [before(KEEP_DAYS.cache), ...CACHE_STORES]),
+  ]);
+  const rows = results.reduce((n, r) => n + (r.rowsAffected ?? 0), 0);
+  // Removed rows stay in the file's free pages until it's rewritten.
+  if (rows) await d.execute("VACUUM");
+  return rows;
+}
+
+/** Changes waiting for the user's OK (see held.ts). Read and written whole, under one lock. */
+let heldLock: Promise<unknown> = Promise.resolve();
+export async function getHeld(): Promise<HeldItem[]> {
+  return parseHeld(await getSetting("held_changes"));
+}
+export function updateHeld(change: (list: HeldItem[]) => HeldItem[]): Promise<HeldItem[]> {
+  const next = heldLock.then(async () => {
+    const list = change(await getHeld());
+    await setSetting("held_changes", JSON.stringify(list));
+    return list;
+  });
+  heldLock = next.catch(() => {});
+  return next;
 }
 
 /** A lesson the user stated (in a chat); it's theirs, so distilling never rewrites it. */

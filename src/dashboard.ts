@@ -61,7 +61,8 @@ const Source = z.object({
   interval: z.enum(["week", "day"]).catch("week").default("week"),
   /** Read a week or day at a time: a refresh asks only for those still missing. Otherwise every one, each time. */
   oneAtATime: z.boolean().optional(),
-  maxTurns: z.number().int().positive().optional(),
+  /** At most 100, so a config can't run a source without end. */
+  maxTurns: z.number().int().positive().max(100).optional(),
 });
 export type DashboardSource = z.infer<typeof Source>;
 

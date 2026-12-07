@@ -15,6 +15,7 @@ import { SetupScreen } from "./components/SetupScreen";
 import { SignInNotice } from "./components/SignInNotice";
 import { Onboarding } from "./components/Onboarding";
 import { GlobalChat } from "./components/GlobalChat";
+import { useHeld } from "./components/HeldChanges";
 import { WhyPrompt } from "./components/WhyPrompt";
 import { appKey, nextArea } from "./appKeys";
 import { isWindows, MOD } from "./platform";
@@ -44,7 +45,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { seenAfter, toRecord, unreadIds, updateFacts } from "./unread";
 import { setStandingNotes } from "./claude";
 import { jiraConnection } from "./jira";
-import { assessPendingTasks, captureInsight, checkWatchedTopics, maybeDistill, maybeRunMorning, pollSelfDm, refreshAdhoc, refreshAll, refreshCalendar, refreshDashboard, refreshReading, refreshSprints, scanClaudeSessions } from "./jobs";
+import { assessPendingTasks, captureInsight, checkWatchedTopics, maybeDistill, maybePruneOldData, maybeRunMorning, pollSelfDm, refreshAdhoc, refreshAll, refreshCalendar, refreshDashboard, refreshReading, refreshSprints, scanClaudeSessions } from "./jobs";
 import { localDate } from "./scheduler";
 import { briefingRead } from "./reading";
 import { compareProjects, matchesProjectFilter, myBlockingIds, pressure, PRIORITY_RANK, stateOf, taskPriority, type PressureTask } from "./tasks";
@@ -62,10 +63,12 @@ const refreshAllSafely = () => refreshAll().catch(() => {});
 
 function useScheduler() {
   useEffect(() => {
-    // Each minute: the morning refresh when it's due, and learning from corrections once enough build up.
+    // Each minute: the morning refresh when it's due, learning from corrections once enough build up,
+    // and (once a day) letting go of what Mochi keeps only for a while.
     const check = () => {
       maybeRunMorning().catch(() => {});
       maybeDistill().catch(() => {});
+      maybePruneOldData().catch(() => {});
     };
     markInterruptedJobs().then(check, check);
     // Whether Mochi reads Jira itself, which Epics can be on with alone.
@@ -150,6 +153,8 @@ export default function App() {
   /** Settings' Simulate onboarding: the same screens, with made-up results, changing nothing. */
   const [simulateOnboarding, setSimulateOnboarding] = useState(false);
   const [showChat, setShowChat] = useState(false);
+  // Changes waiting for the user's OK (a #mochi message's, a chat's remembered preference), counted on Chat.
+  const held = useHeld();
   // The menu bar's hidden "Replay onboarding".
   useEffect(() => {
     const unlisten = listen("tray-onboarding", () => setShowOnboarding((cur) => cur || "replay"));
@@ -389,8 +394,15 @@ export default function App() {
         <button className={`glass-button look-${orbLook}`} onClick={() => setShowSettings(true)}>
           Settings
         </button>
-        <button className={`glass-button chat-button look-${orbLook}`} onClick={() => setShowChat(true)} title="Chat with Mochi" aria-label="Chat with Mochi (D)" aria-keyshortcuts="D">
+        <button
+          className={`glass-button chat-button look-${orbLook}`}
+          onClick={() => setShowChat(true)}
+          title={held.length ? `Chat with Mochi: ${held.length} waiting for your OK` : "Chat with Mochi"}
+          aria-label={`Chat with Mochi (D)${held.length ? `, ${held.length} waiting for your OK` : ""}`}
+          aria-keyshortcuts="D"
+        >
           Chat
+          {held.length > 0 && <span className="timestamp"> {held.length}</span>}
           <Kbd keys="D" outlined />
         </button>
         <SignInNotice look={orbLook} />

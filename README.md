@@ -4,7 +4,7 @@ A desktop app for macOS and Windows that pulls your day together from Slack, Gma
 
 The app has no API keys or OAuth apps of its own. It runs [Claude Code](https://docs.claude.com/en/docs/claude-code) headless (`claude -p`) and uses the connectors on your claude.ai account. Those jobs can only read. The one exception is Slack: the app posts a message there only after you write it and click **Send**.
 
-Everything the app stores stays on your machine. It's a SQLite database in `~/Library/Application Support/com.orb.app/`.
+Mochi has no server of its own and sends no analytics. It keeps what it stores in a SQLite database in `~/Library/Application Support/com.orb.app/`, readable only by you. To do its work it sends what it reads to Claude, through Claude Code, and to the services you connect below (Slack, Jira, Google Calendar and the rest). The transcripts of its background runs are deleted when each run ends. The database keeps its history for a few months, as Settings › **Your data** shows, and that section can delete all of it.
 
 ## Requirements
 

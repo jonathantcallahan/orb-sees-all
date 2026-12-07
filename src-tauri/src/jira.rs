@@ -14,7 +14,40 @@ use serde_json::Value;
 const SERVICE: &str = "Demian Jira API token";
 
 /// The token as last read or saved, by email, so each request doesn't go to the credential store.
-static TOKEN: Mutex<Option<(String, String)>> = Mutex::new(None);
+static TOKEN: Mutex<Option<(String, Saved)>> = Mutex::new(None);
+
+/// A saved token and the site it was saved for: it's only ever sent there. A token saved before
+/// sites were kept with it has none, and is kept for the first site it's sent to.
+#[derive(Clone, Debug, PartialEq)]
+struct Saved {
+    token: String,
+    site: Option<String>,
+}
+
+impl Saved {
+    /// What the credential store holds: the site and token as JSON, or a token alone from before.
+    fn parse(raw: &str) -> Saved {
+        match serde_json::from_str::<Value>(raw) {
+            Ok(Value::Object(o)) => Saved {
+                token: o.get("token").and_then(Value::as_str).unwrap_or_default().to_string(),
+                site: o.get("site").and_then(Value::as_str).map(str::to_string),
+            },
+            _ => Saved { token: raw.to_string(), site: None },
+        }
+    }
+
+    fn stored(&self) -> String {
+        serde_json::json!({ "site": self.site, "token": self.token }).to_string()
+    }
+
+    /// The token for a request to a site: refused when it was saved for another one.
+    fn for_site(&self, origin: &str) -> Result<&str, String> {
+        match &self.site {
+            Some(site) if site != origin => Err(format!("Your Jira token was saved for {site}: save it again in Settings › Jira to use {origin}")),
+            _ => Ok(&self.token),
+        }
+    }
+}
 
 #[cfg(target_os = "macos")]
 mod store {
@@ -93,19 +126,37 @@ fn account(email: &str) -> Result<String, String> {
 }
 
 /// The token for an email, from the cache or the credential store.
-fn token(email: &str) -> Result<Option<String>, String> {
+fn token(email: &str) -> Result<Option<Saved>, String> {
     let account = account(email)?;
     let mut cached = TOKEN.lock().map_err(|e| e.to_string())?;
-    if let Some((who, token)) = cached.as_ref() {
+    if let Some((who, saved)) = cached.as_ref() {
         if *who == account {
-            return Ok(Some(token.clone()));
+            return Ok(Some(saved.clone()));
         }
     }
-    let found = store::get(&account)?;
-    if let Some(token) = &found {
-        *cached = Some((account, token.clone()));
+    let found = store::get(&account)?.map(|raw| Saved::parse(&raw));
+    if let Some(saved) = &found {
+        *cached = Some((account, saved.clone()));
     }
     Ok(found)
+}
+
+/// Saves a token for an email and the site it's for, in the credential store and the cache.
+fn save(email: &str, saved: Saved) -> Result<(), String> {
+    let account = account(email)?;
+    store::set(&account, &saved.stored())?;
+    *TOKEN.lock().map_err(|e| e.to_string())? = Some((account, saved));
+    Ok(())
+}
+
+/// The token to sign a request to a site with. A token saved without a site is kept for this one.
+fn token_for(email: &str, origin: &str) -> Result<String, String> {
+    let saved = token(email)?.ok_or("No Jira API token is saved: add one in Settings › Jira")?;
+    let token = saved.for_site(origin)?.to_string();
+    if saved.site.is_none() {
+        save(email, Saved { token: token.clone(), site: Some(origin.to_string()) })?;
+    }
+    Ok(token)
 }
 
 /// The Jira Cloud site's origin ("https://example.atlassian.net"), or why it isn't one: the token only
@@ -174,17 +225,15 @@ pub struct JiraResponse {
 // The token commands run off the main thread (`async`): the Keychain can stop to ask the user, and the
 // window would freeze while it does.
 
-/// Saves the API token for an Atlassian account, replacing any it had.
+/// Saves the API token for an Atlassian account and the site it's for, replacing any it had.
 #[tauri::command(async)]
-pub fn jira_save_token(email: String, token: String) -> Result<(), String> {
-    let account = account(&email)?;
+pub fn jira_save_token(email: String, token: String, site: String) -> Result<(), String> {
+    let origin = site_origin(&site)?;
     let token = token.trim().to_string();
     if token.is_empty() {
         return Err("Paste the API token".into());
     }
-    store::set(&account, &token)?;
-    *TOKEN.lock().map_err(|e| e.to_string())? = Some((account, token));
-    Ok(())
+    save(&email, Saved { token, site: Some(origin) })
 }
 
 /// Forgets the API token for an Atlassian account.
@@ -214,11 +263,10 @@ pub async fn jira_request(site: String, email: String, method: String, path: Str
         other => return Err(format!("Not a method Mochi sends to Jira: {other}")),
     };
     // Read on a blocking thread, as the Keychain can stop to ask.
-    let who = email.clone();
-    let token = tauri::async_runtime::spawn_blocking(move || token(&who))
+    let (who, site) = (email.clone(), origin.clone());
+    let token = tauri::async_runtime::spawn_blocking(move || token_for(&who, &site))
         .await
-        .map_err(|e| e.to_string())??
-        .ok_or("No Jira API token is saved: add one in Settings › Jira")?;
+        .map_err(|e| e.to_string())??;
     let mut request = client()?
         .request(method, url)
         .basic_auth(email.trim(), Some(token))
@@ -257,6 +305,19 @@ mod tests {
         assert!(site_origin("https://atlassian.net").is_err());
         assert!(site_origin("https://user@example.atlassian.net").is_err());
         assert!(site_origin("https://example.atlassian.net:8443").is_err());
+    }
+
+    #[test]
+    fn sends_a_token_only_to_the_site_it_was_saved_for() {
+        let saved = Saved::parse(&Saved { token: "t".into(), site: Some("https://example.atlassian.net".into()) }.stored());
+        assert_eq!(saved.for_site("https://example.atlassian.net").unwrap(), "t");
+        assert!(saved.for_site("https://other.atlassian.net").is_err());
+    }
+
+    #[test]
+    fn reads_a_token_saved_before_sites_were_kept() {
+        assert_eq!(Saved::parse("ATATT3x-abc"), Saved { token: "ATATT3x-abc".into(), site: None });
+        assert_eq!(Saved::parse("ATATT3x-abc").for_site("https://any.atlassian.net").unwrap(), "ATATT3x-abc");
     }
 
     #[test]

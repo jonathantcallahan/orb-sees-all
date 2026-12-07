@@ -169,6 +169,11 @@ fn project_folder_name(dir: &Path) -> String {
     dir.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }
 
+/// Where Claude Code keeps the transcripts of runs started in `work` (Mochi's work folder).
+pub(crate) fn transcripts_of(work: &Path) -> Result<PathBuf, String> {
+    Ok(projects_dir()?.join(project_folder_name(work)))
+}
+
 fn summarize(path: &Path, folder: &str) -> Option<SessionSummary> {
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
@@ -302,6 +307,21 @@ pub async fn list_sessions(app: tauri::AppHandle, since_ms: u64, limit: usize, s
     let skip_folder = crate::work_dir(&app, None).map(|d| project_folder_name(&d)).unwrap_or_default();
     let skip = skip.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || recent_sessions(&root, &skip_folder, &skip, since_ms, limit, &resumable_from)).await.map_err(|e| e.to_string())
+}
+
+/// Deletes one of Mochi's background runs from ~/.claude/projects once Mochi has what it needs from
+/// it: its transcript and the tool results it saved. Only a run in Mochi's own work folder, by its
+/// session id; nothing else there is touched.
+#[tauri::command]
+pub async fn forget_run(app: tauri::AppHandle, session_id: String) -> Result<(), String> {
+    let id_ok = !session_id.is_empty() && session_id.len() <= 64 && session_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    if !id_ok {
+        return Err(format!("Not a session id: {session_id}"));
+    }
+    let folder = projects_dir()?.join(project_folder_name(&crate::work_dir(&app, None)?));
+    let _ = std::fs::remove_file(folder.join(format!("{session_id}.jsonl")));
+    let _ = std::fs::remove_dir_all(folder.join(&session_id));
+    Ok(())
 }
 
 /// A tool's result that Claude Code saved to a file because it was too big to pass back inline
