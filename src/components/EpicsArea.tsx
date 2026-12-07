@@ -4,7 +4,7 @@ import { changeJiraIssue, dataVersion, issueJobKey, loadEpicChildren, loadIssueD
 import { useJobStatus } from "../useAppData";
 import { isSprintChoice, SPRINT_CHOICES, type SprintChoice } from "../schema";
 import { jiraConnection, useJiraDirect } from "../jira";
-import { burndown, type BurndownUnit, DIRECT_STALE_MS, dueText, epicBurndown, EPICS_PROJECT_SETTING, PERSON, type Chart, epicProgress, isGathered, isStale, leftAt, listedEpics, listStoreKey, oldRead, orderEpics, personEpic, personKey, projectKeyFrom, splitIssues, sprintDates, sprintIssues, sprintKey, SPRINT_LABEL, sprintNumber, sprintPeople, STALE_MS, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "../sprintEpics";
+import { burndown, type BurndownUnit, byAssignee, DIRECT_STALE_MS, dueText, epicBurndown, EPICS_PROJECT_SETTING, PERSON, type Chart, epicProgress, isGathered, isStale, leftAt, listedEpics, listStoreKey, oldRead, orderEpics, personEpic, personKey, projectKeyFrom, splitIssues, sprintDates, sprintIssues, sprintKey, SPRINT_LABEL, sprintNumber, sprintPeople, STALE_MS, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "../sprintEpics";
 import { CloseIcon, Disclosure, ExternalLink, FoldLabel, HoverTip, RefreshButton, Reveal, Segmented, TshirtIcon, updatedText, WarningIcon } from "./common";
 import { Markdown } from "./Markdown";
 import { Avatar } from "./People";
@@ -574,7 +574,7 @@ export function SprintPeople({ sprint, open, onSelect }: { sprint: db.StoredSpri
 /**
  * Under the Team, the Epics: their title, with a toggle beside it between just their names and their
  * details (remembered), like the burndown's Tickets and Points. With details, each epic's card as
- * EpicRow draws it; without, just their names.
+ * EpicRow draws it; without, just their names, grouped by who has each (see byAssignee).
  */
 export function EpicList({
   epics,
@@ -620,7 +620,7 @@ export function EpicList({
       </header>
       <div className={`project-list epics-list${details ? "" : " names-only"}`}>
         {empty && <p className="muted small">{empty}</p>}
-        {epics.map((e) => (
+        {(details ? epics : byAssignee(epics)).map((e) => (
           <EpicRow
             key={e.key}
             epic={e}

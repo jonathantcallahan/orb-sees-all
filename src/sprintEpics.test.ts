@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EpicChildren, IssueDetail, SprintEpics } from "./schema";
-import { burndown, childrenWithChange, dueText, keepsLastRead, epicBurndown, epicProgress, isStale, leftAt, oldRead, sprintPeople, listedEpics, orderEpics, projectKeyFrom, splitIssues, sprintDates, sprintKey, sprintNumber, sprintsToAddTo, STALE_MS, listStoreKey, personEpic, personKey, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "./sprintEpics";
+import { burndown, byAssignee, childrenWithChange, dueText, keepsLastRead, epicBurndown, epicProgress, isStale, leftAt, oldRead, sprintPeople, listedEpics, orderEpics, projectKeyFrom, splitIssues, sprintDates, sprintKey, sprintNumber, sprintsToAddTo, STALE_MS, listStoreKey, personEpic, personKey, UNAFFILIATED, unaffiliatedEpic, type SprintEpic } from "./sprintEpics";
 import { ATLASSIAN_RULE } from "./baseLessons";
 import { addToSprintPrompt, changeJiraIssuePrompt, issueDetailPrompt, issuesByKeyPrompt, sprintEpicsPrompt } from "./prompts";
 import { sprintWithChange, type ChangedIssue } from "./sprintEpics";
@@ -50,6 +50,13 @@ describe("the sprint's epics", () => {
   it("puts the most open work first, done epics last", () => {
     const list = orderEpics([epic("PAY-10", ["todo"]), epic("PAY-2", ["done", "done", "done"]), epic("PAY-9", ["todo"]), epic("PAY-3", ["todo", "in_progress", "done"]), epic("PAY-1", ["todo", "todo"], "done")]);
     expect(list.map((e) => e.key)).toEqual(["PAY-3", "PAY-9", "PAY-10", "PAY-2", "PAY-1"]);
+  });
+
+  it("lists them by who has each in the Names view, the unassigned and Unaffiliated after", () => {
+    const has = (key: string, assignee: string | null) => ({ ...epic(key, ["todo"]), assignee });
+    const list = byAssignee([has("PAY-1", "sam Lee"), has("PAY-2", null), epic(UNAFFILIATED, ["todo"]), has("PAY-3", "Ana Ruiz"), has("PAY-4", "Sam Lee"), has("PAY-5", "Ana Ruiz")]);
+
+    expect(list.map((e) => e.key)).toEqual(["PAY-3", "PAY-5", "PAY-1", "PAY-4", "PAY-2", UNAFFILIATED]);
   });
 
   it("lists a closed epic only while some of its issues in the sprint are still open", () => {

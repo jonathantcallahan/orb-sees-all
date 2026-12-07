@@ -355,6 +355,15 @@ export function orderEpics(epics: SprintEpic[]): SprintEpic[] {
   return [...epics].sort((a, b) => Number(a.category === "done") - Number(b.category === "done") || open(b) - open(a) || b.issues.length - a.issues.length || byKey(a.key, b.key));
 }
 
+/**
+ * The epics as the Names view lists them: by who has each, A to Z, then the unassigned, then
+ * Unaffiliated and anyone's own row. Each person's keep the order they came in.
+ */
+export function byAssignee(epics: SprintEpic[]): SprintEpic[] {
+  const rank = (e: SprintEpic) => (isGathered(e.key) ? 2 : e.assignee?.trim() ? 0 : 1);
+  return [...epics].sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? a.assignee!.trim().localeCompare(b.assignee!.trim(), undefined, { sensitivity: "base" }) : 0));
+}
+
 type Issue = EpicChildren["issues"][number];
 
 const CATEGORY_ORDER: Record<Issue["category"], number> = { in_progress: 0, todo: 1, done: 2 };
