@@ -16,14 +16,26 @@ export interface CodeSource {
   dir: string;
 }
 
-/** A project's GitHub repos: the ones mapped in Settings plus those linked from its profile and updates. */
+/**
+ * A project's GitHub repos: the ones mapped in Settings plus those linked from its profile, its
+ * updates, and the pull requests and branches of its path's epics and issues.
+ */
 export function githubReposOf(p: Project): string[] {
+  const steps = p.snapshot?.path?.steps ?? [];
   const links = [
     ...(p.profile?.resources ?? []).map((r) => r.link),
     ...(p.snapshot?.recent_updates ?? []).map((u) => u.link),
     ...(p.snapshot?.my_tasks ?? []).map((t) => t.link),
+    ...steps.flatMap((s) => [...(s.code ?? []), ...(s.items ?? []).flatMap((i) => [...(i.code ?? []), ...(i.suggested_code ?? [])])]),
   ];
   return projectRepos(p.gh_repos, links);
+}
+
+/** These projects' GitHub repos, the ones the most of them have first (then in the projects' order). */
+export function reposByUse(projects: Project[]): string[] {
+  const uses = new Map<string, number>();
+  for (const repo of projects.flatMap(githubReposOf)) uses.set(repo, (uses.get(repo) ?? 0) + 1);
+  return [...uses.keys()].sort((a, b) => uses.get(b)! - uses.get(a)!);
 }
 
 /**
@@ -31,13 +43,13 @@ export function githubReposOf(p: Project): string[] {
  * for each of its GitHub repos your own clone of it if you have one (found by its origin remote,
  * see find_checkouts), else Mochi's mirror if that's on disk. Nothing waits on GitHub: a repo with
  * neither is cloned in the background (see fetchMirrors), for the next run. With `cloneNew` false
- * it isn't fetched at all.
+ * it isn't fetched at all. Past `maxRepos`, the repos fewest of them have are left out.
  */
 export async function codeFor(projects: Project[], cloneNew = true, maxRepos = 4): Promise<CodeSource[]> {
   const sources: CodeSource[] = [];
   const mapped = await invoke<string[]>("existing_dirs", { paths: projects.flatMap((p) => p.local_repos) }).catch(() => []);
   for (const dir of mapped) sources.push({ label: `local checkout ${dir.split(/[\\/]/).filter(Boolean).pop()}`, dir });
-  const repos = [...new Set(projects.flatMap(githubReposOf))].slice(0, maxRepos);
+  const repos = reposByUse(projects).slice(0, maxRepos);
   const yours = new Map(await invoke<[string, string][]>("find_checkouts", { repos }).catch(() => []));
   const root = await mirrorsRoot();
   const toMirror: string[] = [];
