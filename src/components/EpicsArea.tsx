@@ -598,10 +598,14 @@ export function EpicList({
     setDetails(on);
     remember(DETAILS_KEY, on ? "1" : "0");
   };
+  // The epics themselves, not Unaffiliated.
+  const count = epics.filter((e) => !isGathered(e.key)).length;
   return (
     <>
       <header className="column-header epics-list-head">
-        <h4 className="section-title">Epics</h4>
+        <h4 className="section-title">
+          Epics {count > 0 && <span className="muted">{count}</span>}
+        </h4>
         <span className="epics-view">
           <Segmented
             label="Show the epics'"
