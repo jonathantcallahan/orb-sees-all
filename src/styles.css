@@ -2494,6 +2494,9 @@ textarea.inline-text.editing { width: calc(100% + 8px); box-sizing: border-box; 
 /* The Epics' title, with the toggle between their names and details beside it (as small as the
    burndown's, and 2px higher than the title's margins would put it, so its middle meets the title's letters). */
 .epics-list-head { justify-content: flex-start; gap: 12px; }
+/* The epics run on down the column, under the fog, and the column scrolls with the burndown and the
+   Team above them (its room under the last card lets that one scroll clear of the fog). */
+.epics-pane > .epics-list { flex: none; overflow: visible; padding-bottom: 0; }
 .epics-view { display: flex; margin: 8px 0 6px; }
 .sprint-person-count { min-width: 18px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .epics-project-form { display: flex; flex-direction: column; gap: 6px; }
