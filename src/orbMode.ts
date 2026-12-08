@@ -55,35 +55,30 @@ export function startsDrag(from: { x: number; y: number }, to: { x: number; y: n
 
 /** The pomodoro strip beside the floating orb: its solid columns of dots, and the columns more that fade out toward the orb with its white. */
 export const STRIP_DOTS = 3;
-export const STRIP_FADING_DOTS = 3;
-/** A calm orb's radius, as a share of its box's height (see ORB_HIT_RADIUS). */
-const CALM_RADIUS = 0.25;
-/** Room between where the strip's white has faded out and a calm orb's edge, in pixels. */
-const FADE_GAP = 8;
-/** The white's margin round the dots, in pixels. */
-const STRIP_PAD = FIELD_STEP;
+/** The glass card's margin round the dots, in pixels. */
+const CARD_PAD = FIELD_STEP;
+/** The room between the card and the orb's reach (see ORB_HIT_RADIUS), in pixels. */
+const CARD_GAP = 2;
+/** The room the card's shadow needs from the window's edge, in pixels. */
+export const SHADOW_ROOM = 8;
 
 /**
- * Where the pomodoro strip goes in the floating orb's window (`width` by `height`, the orb centered in
- * it), worked out from the orb outward: on solid white that fades out left to right, fully just short
- * of a calm orb, over the fading columns and a column more past them; the solid columns before the
- * fade. About as tall as a calm orb, in whole rows of dots, centered on it. Where the window is too
- * narrow for it, it keeps to the window's left edge, nearer the orb. `dots` and the fade are within it.
+ * Where the pomodoro strip goes in the floating orb's window (`width` by `height`, the orb centered
+ * in it): a glass card left of the orb, just outside its reach, centered on it and about as tall as a
+ * calm orb, with whole rows of dots (`dots`, within the card) a dot step in from its edges. In a narrow
+ * window it keeps room for its shadow from the window's left edge, nearer the orb.
  */
 export function pomodoroStrip(width: number, height: number) {
-  const solid = STRIP_DOTS * FIELD_STEP;
-  const fading = STRIP_FADING_DOTS * FIELD_STEP;
-  const fade = fading + FIELD_STEP;
+  const across = STRIP_DOTS * FIELD_STEP;
   const tall = Math.round((height * 0.5) / FIELD_STEP) * FIELD_STEP;
-  const fadeEnd = Math.round(width / 2 - height * CALM_RADIUS - FADE_GAP);
+  const card = across + 2 * CARD_PAD;
+  const right = width / 2 - height * ORB_HIT_RADIUS - CARD_GAP;
   return {
-    left: Math.max(0, fadeEnd - fade - solid - STRIP_PAD),
-    top: Math.round((height - tall) / 2) - STRIP_PAD,
-    width: STRIP_PAD + solid + fade,
-    height: tall + 2 * STRIP_PAD,
-    dots: { left: STRIP_PAD, top: STRIP_PAD, width: solid + fading, height: tall },
-    fadeFrom: STRIP_PAD + solid,
-    fadeTo: STRIP_PAD + solid + fade,
+    left: Math.max(SHADOW_ROOM, Math.round(right - card)),
+    top: Math.round((height - tall) / 2) - CARD_PAD,
+    width: card,
+    height: tall + 2 * CARD_PAD,
+    dots: { left: CARD_PAD, top: CARD_PAD, width: across, height: tall },
   };
 }
 

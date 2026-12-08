@@ -10,12 +10,32 @@
       .floating-orb, .pressure, .pressure-blob { width: 100%; height: 100%; }
       .pressure-blob canvas { display: block; width: 100%; height: 100%; }
       /* The pomodoro beside the orb (see PomodoroStrip): filling from the bottom up, as focus mode's
-         does, on white that fades toward the orb. On the white, in the light theme's colors whatever
-         the theme (from styles.css): the accent while you focus, focus mode's pastels on a break. */
+         does, on a glass card in the app's theme. The desktop doesn't blur behind it (a page can't
+         reach past its window), so the glass is a frosted tint with a lit top edge and a hairline
+         rim. In the theme's colors (from styles.css): the accent while you focus, focus mode's
+         pastels on a break. */
       .floating-orb { position: relative; }
-      .pomodoro-strip { position: absolute; border-radius: 6px 0 0 6px; }
+      .pomodoro-strip {
+        --glass-top: rgb(255 255 255 / 0.84); --glass-bottom: rgb(246 247 250 / 0.66);
+        --glass-lit: rgb(255 255 255 / 0.95); --glass-rim: rgb(0 0 0 / 0.1);
+        position: absolute; border-radius: 8px;
+        background: linear-gradient(var(--glass-top), var(--glass-bottom));
+        box-shadow: inset 0 1px 0 var(--glass-lit), 0 0 0 1px var(--glass-rim), 0 4px 12px rgb(0 0 0 / 0.28), 0 1px 3px rgb(0 0 0 / 0.16);
+      }
       .pomodoro-dots { position: absolute; }
       .pomodoro-field { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleY(-1); color: #2f6fde; --rainbow-s: 62%; --rainbow-l: 62%; }
+      :root[data-theme="dark"] .pomodoro-strip {
+        --glass-top: rgb(64 67 80 / 0.8); --glass-bottom: rgb(34 36 45 / 0.72);
+        --glass-lit: rgb(255 255 255 / 0.24); --glass-rim: rgb(255 255 255 / 0.13);
+      }
+      :root[data-theme="dark"] .pomodoro-field { color: #6b9cf0; --rainbow-s: 72%; --rainbow-l: 74%; }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) .pomodoro-strip {
+          --glass-top: rgb(64 67 80 / 0.8); --glass-bottom: rgb(34 36 45 / 0.72);
+          --glass-lit: rgb(255 255 255 / 0.24); --glass-rim: rgb(255 255 255 / 0.13);
+        }
+        :root:not([data-theme="light"]) .pomodoro-field { color: #6b9cf0; --rainbow-s: 72%; --rainbow-l: 74%; }
+      }
     </style>
   </head>
   <body>
