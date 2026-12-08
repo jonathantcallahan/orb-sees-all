@@ -104,7 +104,7 @@ export function AmbientBadge({ look }: { look: string }) {
       <button type="button" className={`glass-button look-${look} ambient-badge ${state}`} aria-label={`${sound.name}${sound.version ? `, ${sound.version.toLowerCase()}` : ""}${ambient.beat === null ? "" : ` with ${ambient.beat} Hz beats`}, ${state}`} onClick={toggleAmbient}>
         <DriftingText text={sound.name} moving={ambient.playing} />
       </button>
-      <div className="card menu-card ambient-card small" role="group" aria-label="Ambient sound">
+      <div className="glass-card ambient-card" role="group" aria-label="Ambient sound">
         <AmbientControls />
       </div>
     </span>

@@ -785,22 +785,26 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .art-heading { margin: 0; }
 .art-link { display: block; }
 .art-hover { display: block; pointer-events: auto; }
-/* A painting's card (see PaintingCard): Apple's glass, frosted enough to read over the painting it
-   overlaps, with a bright edge, a shine along its top and a soft shadow under it. It lets the pointer
-   through, and fades up from a touch smaller, toward the painting it comes from. */
-.art-card {
+/* Apple's glass for a card over the app (a painting's, the ambient sound's): frosted enough to read
+   over what's under it, with a bright edge, a shine along its top and a soft shadow under it. */
+.glass-card {
   --card-fill: rgb(255 255 255 / 0.72); --card-edge: rgb(255 255 255 / 0.75); --card-shine: rgb(255 255 255 / 0.95);
-  position: fixed; z-index: 60; box-sizing: border-box; width: 300px; padding: 14px 16px 15px; border-radius: 18px;
-  color: var(--text); font-size: 12px; line-height: 1.5; pointer-events: none;
+  color: var(--text);
   background: var(--card-fill);
   -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
   border: 1px solid var(--card-edge);
   box-shadow: inset 0 1px 0 var(--card-shine), inset 0 -1px 1px rgb(255 255 255 / 0.25), 0 18px 40px -8px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.08);
+}
+:root[data-theme="dark"] .glass-card { --card-fill: rgb(44 44 46 / 0.58); --card-edge: rgb(255 255 255 / 0.16); --card-shine: rgb(255 255 255 / 0.22); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .glass-card { --card-fill: rgb(44 44 46 / 0.58); --card-edge: rgb(255 255 255 / 0.16); --card-shine: rgb(255 255 255 / 0.22); } }
+/* A painting's card (see PaintingCard), in glass. It lets the pointer through, and fades up from a
+   touch smaller, toward the painting it comes from. */
+.art-card {
+  position: fixed; z-index: 60; box-sizing: border-box; width: 300px; padding: 14px 16px 15px; border-radius: 18px;
+  font-size: 12px; line-height: 1.5; pointer-events: none;
   animation: art-card-in 0.18s ease-out;
 }
 .art-card.on-right { transform-origin: left center; }
-:root[data-theme="dark"] .art-card { --card-fill: rgb(44 44 46 / 0.58); --card-edge: rgb(255 255 255 / 0.16); --card-shine: rgb(255 255 255 / 0.22); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .art-card { --card-fill: rgb(44 44 46 / 0.58); --card-edge: rgb(255 255 255 / 0.16); --card-shine: rgb(255 255 255 / 0.22); } }
 @keyframes art-card-in { from { opacity: 0; transform: scale(0.97); } }
 @media (prefers-reduced-motion: reduce) { .art-card { animation: none; } }
 .art-card p { margin: 0; }
@@ -3407,11 +3411,14 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .drifting-text { display: inline-flex; white-space: pre; }
 .drift-letter { display: inline-block; will-change: transform; }
 .ambient-card {
-  position: absolute; right: -6px; bottom: calc(100% + 8px); width: 308px; gap: 10px; padding: 10px 12px; cursor: default;
+  position: absolute; right: -6px; bottom: calc(100% + 8px); width: 308px; display: flex; flex-direction: column; gap: 10px;
+  padding: 10px 12px; border-radius: 16px; font-size: 12px; cursor: default;
   opacity: 0; pointer-events: none; transform: translateY(3px); transition: opacity 120ms ease, transform 120ms ease;
 }
 /* An invisible strip under the card bridges the gap, so the pointer can reach it. */
 .ambient-card::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 10px; }
+/* On glass, the sound and beat choices sit in a tint rather than a solid gray. */
+.ambient-card .segmented { background: color-mix(in srgb, var(--text) 7%, transparent); }
 .ambient-anchor:is(:hover, :has(:focus-visible)) > .ambient-card { opacity: 1; pointer-events: auto; transform: none; }
 @media (prefers-reduced-motion: reduce) { .ambient-card { transition: none; } }
 /* Its controls, here and in Settings: play or pause beside the volume, the sounds to pick from on a

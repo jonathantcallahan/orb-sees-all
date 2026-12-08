@@ -299,7 +299,7 @@ function CardBox({ painting, over }: { painting: Painting; over: DOMRect }) {
   return (
     <div
       ref={ref}
-      className={`art-card${place ? ` on-${place.side}` : ""}`}
+      className={`glass-card art-card${place ? ` on-${place.side}` : ""}`}
       role="tooltip"
       style={place ? { left: place.left, top: place.top } : { left: -9999, top: 0, visibility: "hidden" }}
     >
