@@ -20,7 +20,7 @@ minutes there.
 | Wind, trees | wind-trees.m4a | Joseph Sardin | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Forest wind in the trees (0904)](https://bigsoundbank.com/forest-wind-in-the-trees-s0904.html), 0:22–2:23 |
 | Wind, forest | forest.m4a | sinewave1kHz | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [freesound 202989](https://freesound.org/s/202989/), via Blankie |
 | Wind, indoors | wind-indoors.m4a | Joseph Sardin | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Wind from inside 1 (1714)](https://bigsoundbank.com/wind-from-inside-1-s1714.html) |
-| Fireplace | fireplace.m4a | NPS & MSU Acoustic Atlas | Public domain | [National Park Service](https://www.nps.gov/media/video/view.htm?id=1E69FA23-BC88-460E-8EFD-8D3BA8B06C53), via Blankie |
+| Fireplace, birch | fireplace.m4a | NPS & MSU Acoustic Atlas | Public domain | [National Park Service](https://www.nps.gov/media/video/view.htm?id=1E69FA23-BC88-460E-8EFD-8D3BA8B06C53), via Blankie |
 | Café, indoors | cafe-indoors.m4a | Joseph Sardin | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Small restaurant conversations (3542)](https://bigsoundbank.com/small-restaurant-conversations-s3542.html), 0:52.5 to the end |
 | Café, outdoors | cafe-outdoors.m4a | Joseph Sardin | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Small pedestrian street (0527)](https://bigsoundbank.com/small-pedestrian-street-s0527.html), its first 1:05.5 |
 | Noise, airplane | airplane.m4a | ikbenraar | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Interior airplane.WAV](https://freesound.org/s/133496/), via Blankie |

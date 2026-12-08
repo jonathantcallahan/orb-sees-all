@@ -85,12 +85,9 @@ describe("ambient sound", () => {
     expect([...files].sort()).toEqual(onDisk.sort());
   });
 
-  it("names each version of a sound that has more than one, and only those", () => {
-    for (const { versions } of SOUND_GROUPS) {
-      const names = versions.map((v) => v.version);
-
-      if (versions.length > 1) expect(new Set(names.filter(Boolean)).size).toBe(versions.length);
-      else expect(names).toEqual([undefined]);
+  it("names each version of a sound that has more than one, each differently", () => {
+    for (const { versions } of SOUND_GROUPS.filter((g) => g.versions.length > 1)) {
+      expect(new Set(versions.map((v) => v.version).filter(Boolean)).size).toBe(versions.length);
     }
   });
 

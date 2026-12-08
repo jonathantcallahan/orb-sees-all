@@ -8,7 +8,7 @@ import type { NoiseColor } from "./ambient";
  * or ffmpeg's ebur128 measured the recordings, and as ambient.test.ts measures the noise.
  *
  * A sound can come in versions, like the ocean close by and far off: entries with the same name, in
- * the order offered, each with its `version`. Picking the sound plays its first version, or the version
+ * the order offered, each with its `version`. A sound with one can name it too. Picking the sound plays its first version, or the version
  * already chosen.
  */
 export type AmbientSound = Recording | Noise;
@@ -45,7 +45,7 @@ export const AMBIENT_SOUNDS: AmbientSound[] = [
   { id: "wind-trees", name: "Wind", version: "Trees", file: "wind-trees.m4a", gain: 6.237, ...BSB, source: "https://bigsoundbank.com/forest-wind-in-the-trees-s0904.html" },
   { id: "forest", name: "Wind", version: "Forest", file: "forest.m4a", gain: 2.29, author: "sinewave1kHz", license: "CC0", source: "https://freesound.org/s/202989/" },
   { id: "wind-indoors", name: "Wind", version: "Indoors", file: "wind-indoors.m4a", gain: 0.462, ...BSB, source: "https://bigsoundbank.com/wind-from-inside-1-s1714.html" },
-  { id: "fireplace", name: "Fireplace", file: "fireplace.m4a", gain: 7.082, author: "NPS & MSU Acoustic Atlas", license: "Public domain", source: "https://www.nps.gov/media/video/view.htm?id=1E69FA23-BC88-460E-8EFD-8D3BA8B06C53" },
+  { id: "fireplace", name: "Fireplace", version: "Birch", file: "fireplace.m4a", gain: 7.082, author: "NPS & MSU Acoustic Atlas", license: "Public domain", source: "https://www.nps.gov/media/video/view.htm?id=1E69FA23-BC88-460E-8EFD-8D3BA8B06C53" },
   { id: "cafe", name: "Café", version: "Indoors", file: "cafe-indoors.m4a", gain: 1.23, ...BSB, source: "https://bigsoundbank.com/small-restaurant-conversations-s3542.html" },
   { id: "cafe-outdoors", name: "Café", version: "Outdoors", file: "cafe-outdoors.m4a", gain: 0.638, ...BSB, source: "https://bigsoundbank.com/small-pedestrian-street-s0527.html" },
   { id: "white-noise", name: "Noise", version: "White", noise: "white", gain: 0.222 },

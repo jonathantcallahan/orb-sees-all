@@ -6,7 +6,7 @@ import { ExternalLink, MediaIcon } from "./common";
 
 /**
  * The ambient sound's controls, in Settings and in its badge's card: the sounds to pick from
- * (picking one plays it), its versions if it has more than one, and (with `credit`, in Settings) who
+ * (picking one plays it), its versions if they have names, and (with `credit`, in Settings) who
  * recorded it and its licence; then the binaural beat to play under it; then play or pause and the
  * volume.
  */
@@ -32,8 +32,8 @@ export function AmbientControls({ credit = false }: { credit?: boolean }) {
         </div>
         {/* Its line is kept for a sound with no versions, so the controls below don't move. */}
         <div className="ambient-versions">
-          {group && group.versions.length > 1 && (
-            <div className="segmented" role="radiogroup" aria-label={`${group.name} version`}>
+          {group?.versions.some((v) => v.version) && (
+            <div className="ambient-version-list" role="radiogroup" aria-label={`${group.name} version`}>
               {group.versions.map((v) => {
                 const on = v === sound;
                 return (
