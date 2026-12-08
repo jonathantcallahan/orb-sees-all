@@ -976,7 +976,7 @@ export function Settings({
                 <span className="setting-label">
                   Sound
                   <InfoTip label="About Sound">
-                    A looping recording, or pink noise, to play while you work. While one is picked, its name sits at the bottom right: point at it for these controls, or click it to play or pause. Binaural beats are two tones a few hertz apart, one in each ear, played quietly under the sound; through headphones you hear the difference as a slow pulse.
+                    A looping recording, or pink noise, to play while you work. Some come in versions, like the ocean close by or far off. While one is picked, its name sits at the bottom right: point at it for these controls, or click it to play or pause. Binaural beats are two tones a few hertz apart, one in each ear, played quietly under the sound; through headphones you hear the difference as a slow pulse.
                   </InfoTip>
                 </span>
                 <AmbientControls />

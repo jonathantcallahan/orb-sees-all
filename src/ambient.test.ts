@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   BEAT_AMP,
@@ -16,7 +17,7 @@ import {
   withVolume,
   type Ambient,
 } from "./ambient";
-import { AMBIENT_SOUNDS, SOUND_BY_ID } from "./ambientSounds";
+import { AMBIENT_SOUNDS, SOUND_BY_ID, SOUND_GROUPS } from "./ambientSounds";
 
 const state = (o: Partial<Ambient> = {}): Ambient => ({ sound: null, volume: DEFAULT_VOLUME, beat: null, playing: false, failed: null, ...o });
 
@@ -75,12 +76,27 @@ describe("ambient sound", () => {
     expect(parseAmbient("{oops")).toEqual(state());
   });
 
-  it("has a sound for each one asked for, with distinct ids and files", () => {
+  it("has distinct ids, and plays each file in public/sounds once", () => {
     const ids = AMBIENT_SOUNDS.map((s) => s.id);
-    expect(ids).toEqual(expect.arrayContaining(["ocean", "river", "rain", "birds", "coffee-shop", "airplane"]));
-    expect(new Set(ids).size).toBe(ids.length);
     const files = AMBIENT_SOUNDS.flatMap((s) => ("file" in s ? [s.file] : []));
-    expect(new Set(files).size).toBe(files.length);
+    const onDisk = readdirSync(new URL("../public/sounds", import.meta.url)).filter((f) => f.endsWith(".m4a"));
+
+    expect(new Set(ids).size).toBe(ids.length);
+    expect([...files].sort()).toEqual(onDisk.sort());
+  });
+
+  it("names each version of a sound that has more than one, and only those", () => {
+    for (const { versions } of SOUND_GROUPS) {
+      const names = versions.map((v) => v.version);
+
+      if (versions.length > 1) expect(new Set(names.filter(Boolean)).size).toBe(versions.length);
+      else expect(names).toEqual([undefined]);
+    }
+  });
+
+  it("offers each sound once, its versions together, in the order listed", () => {
+    expect(SOUND_GROUPS.map((g) => g.name)).toEqual([...new Set(AMBIENT_SOUNDS.map((s) => s.name))]);
+    expect(SOUND_GROUPS.flatMap((g) => g.versions)).toEqual(AMBIENT_SOUNDS);
   });
 });
 

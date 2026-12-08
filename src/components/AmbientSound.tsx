@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { BEATS, chooseAmbient, setAmbientBeat, setAmbientVolume, toggleAmbient, useAmbient } from "../ambient";
-import { AMBIENT_SOUNDS, SOUND_BY_ID } from "../ambientSounds";
+import { SOUND_BY_ID, SOUND_GROUPS } from "../ambientSounds";
 import { driftAt, driftPath } from "../drift";
 import { ExternalLink, MediaIcon } from "./common";
 
 /**
  * The ambient sound's controls, in Settings and in its badge's card: play or pause and the volume,
- * then the sounds to pick from (picking one plays it; None stops it), then the binaural beat to play
- * under it, then who recorded the one picked and its licence.
+ * then the sounds to pick from (picking one plays it; None stops it), then its versions if it has
+ * more than one, then the binaural beat to play under it, then who recorded it and its licence.
  */
 export function AmbientControls() {
   const ambient = useAmbient();
   const sound = ambient.sound ? SOUND_BY_ID.get(ambient.sound) : undefined;
   const failed = ambient.failed ? SOUND_BY_ID.get(ambient.failed) : undefined;
   const play = ambient.playing ? "Pause" : "Play";
+  const group = sound && SOUND_GROUPS.find((g) => g.name === sound.name);
   return (
     <div className="ambient-controls">
       <div className="ambient-now">
@@ -33,16 +34,38 @@ export function AmbientControls() {
         />
       </div>
       <div className="segmented ambient-choices" role="radiogroup" aria-label="Ambient sound">
-        {[null, ...AMBIENT_SOUNDS].map((s) => {
-          const on = (s?.id ?? null) === ambient.sound;
+        {[null, ...SOUND_GROUPS].map((g) => {
+          const on = g ? g === group : !sound;
           return (
-            <button key={s?.id ?? "none"} type="button" role="radio" aria-checked={on} className={on ? "on" : undefined} onClick={() => chooseAmbient(s?.id ?? null)}>
-              {s?.name ?? "None"}
+            <button
+              key={g?.name ?? "none"}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              className={on ? "on" : undefined}
+              onClick={() => chooseAmbient(on && sound ? sound.id : (g?.versions[0].id ?? null))}
+            >
+              {g?.name ?? "None"}
             </button>
           );
         })}
       </div>
-      <div className="ambient-beats">
+      {group && group.versions.length > 1 && (
+        <div className="ambient-row">
+          <span className="ambient-label">{group.name}</span>
+          <div className="segmented" role="radiogroup" aria-label={`${group.name} version`}>
+            {group.versions.map((v) => {
+              const on = v === sound;
+              return (
+                <button key={v.id} type="button" role="radio" aria-checked={on} className={on ? "on" : undefined} onClick={() => chooseAmbient(v.id)}>
+                  {v.version}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <div className="ambient-row">
         <span className="ambient-label">Binaural beats</span>
         <div className="segmented" role="radiogroup" aria-label="Binaural beats">
           {[null, ...BEATS].map((b) => {
@@ -58,7 +81,8 @@ export function AmbientControls() {
       {failed && <span className="ambient-note setting-note-error">Couldn't play {failed.name}.</span>}
       {sound && "file" in sound && (
         <span className="ambient-note">
-          {sound.name} recorded by <ExternalLink href={sound.source}>{sound.author}</ExternalLink>, {sound.license}
+          {sound.name}
+          {sound.version && ` (${sound.version.toLowerCase()})`} recorded by <ExternalLink href={sound.source}>{sound.author}</ExternalLink>, {sound.license}
         </span>
       )}
       {ambient.beat !== null && (
@@ -82,7 +106,7 @@ export function AmbientBadge({ look }: { look: string }) {
   const state = ambient.playing ? "playing" : "paused";
   return (
     <span className="ambient-anchor">
-      <button type="button" className={`glass-button look-${look} ambient-badge ${state}`} aria-label={`${sound.name}${ambient.beat === null ? "" : ` with ${ambient.beat} Hz beats`}, ${state}`} onClick={toggleAmbient}>
+      <button type="button" className={`glass-button look-${look} ambient-badge ${state}`} aria-label={`${sound.name}${sound.version ? `, ${sound.version.toLowerCase()}` : ""}${ambient.beat === null ? "" : ` with ${ambient.beat} Hz beats`}, ${state}`} onClick={toggleAmbient}>
         <DriftingText text={sound.name} moving={ambient.playing} />
       </button>
       <div className="card menu-card ambient-card small" role="group" aria-label="Ambient sound">

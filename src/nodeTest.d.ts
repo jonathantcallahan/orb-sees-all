@@ -1,5 +1,6 @@
-// The two Node APIs the chat guard tests use to run its hook (see claude.test.ts). The app runs in
-// a webview and has no Node types; adding @types/node would change globals like setTimeout for it.
+// The Node APIs tests use: the chat guard tests run its hook (see claude.test.ts), and the ambient
+// sound tests list public/sounds. The app runs in a webview and has no Node types; adding
+// @types/node would change globals like setTimeout for it.
 declare module "node:child_process" {
   export function spawnSync(
     command: string,
@@ -10,4 +11,5 @@ declare module "node:child_process" {
 
 declare module "node:fs" {
   export function existsSync(path: string): boolean;
+  export function readdirSync(path: string | URL): string[];
 }
