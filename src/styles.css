@@ -3440,7 +3440,7 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .segmented.ambient-choices { display: flex; flex-wrap: wrap; border-radius: 12px; }
 .ambient-group { display: flex; flex-direction: column; gap: 6px; }
 .ambient-versions { display: flex; min-height: 24px; }
-.ambient-group > .segmented:not(.ambient-choices), .ambient-versions .segmented { align-self: flex-start; flex-wrap: wrap; border-radius: 12px; }
+.ambient-group > .segmented, .ambient-versions .segmented { align-self: flex-start; flex-wrap: wrap; border-radius: 12px; }
 .ambient-label, .ambient-group .segmented button { white-space: nowrap; }
 .ambient-label { color: var(--muted); }
 .ambient-note { font-size: 11px; line-height: 1.4; color: var(--muted); }
