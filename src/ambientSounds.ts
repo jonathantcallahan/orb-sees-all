@@ -1,10 +1,13 @@
 /**
- * The ambient sounds Mochi can play (see ambient.ts), in public/sounds. Each is a field recording
- * cut into a loop by Blankie (github.com/codybrom/blankie), with its recordist and licence for the
- * credits (public/sounds/CREDITS.md lists them too). `gain` brings each to the same loudness, about
- * -27 LUFS, as Blankie measured them.
+ * The ambient sounds Mochi can play (see ambient.ts). Most are field recordings in public/sounds,
+ * cut into loops by Blankie (github.com/codybrom/blankie), with their recordist and licence for the
+ * credits (public/sounds/CREDITS.md lists them too); pink noise is made as it plays. `gain` brings
+ * each to the same loudness, about -27 LUFS: as Blankie measured the recordings, and as
+ * ambient.test.ts measures the noise.
  */
-export interface AmbientSound {
+export type AmbientSound = Recording | Noise;
+
+export interface Recording {
   id: string;
   name: string;
   /** The file in public/sounds. */
@@ -14,6 +17,14 @@ export interface AmbientSound {
   author: string;
   license: "CC0" | "CC BY 4.0" | "Public domain";
   source: string;
+}
+
+export interface Noise {
+  id: string;
+  name: string;
+  /** Made by Mochi (see pinkNoise in ambient.ts), not recorded. */
+  noise: "pink";
+  gain: number;
 }
 
 export const AMBIENT_SOUNDS: AmbientSound[] = [
@@ -28,6 +39,7 @@ export const AMBIENT_SOUNDS: AmbientSound[] = [
   { id: "fireplace", name: "Fireplace", file: "fireplace.m4a", gain: 7.082, author: "NPS & MSU Acoustic Atlas", license: "Public domain", source: "https://www.nps.gov/media/video/view.htm?id=1E69FA23-BC88-460E-8EFD-8D3BA8B06C53" },
   { id: "coffee-shop", name: "Coffee shop", file: "coffee-shop.m4a", gain: 0.6, author: "stephan", license: "Public domain", source: "https://soundbible.com/1664-Restaurant-Ambiance.html" },
   { id: "airplane", name: "Airplane", file: "airplane.m4a", gain: 1.456, author: "ikbenraar", license: "CC0", source: "https://freesound.org/s/133496/" },
+  { id: "pink-noise", name: "Pink noise", noise: "pink", gain: 0.331 },
 ];
 
 export const SOUND_BY_ID = new Map(AMBIENT_SOUNDS.map((s) => [s.id, s]));

@@ -20,3 +20,5 @@ end into its start, and cuts loops longer than two minutes there.
 | Airplane | airplane.m4a | ikbenraar | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Interior airplane.WAV](https://freesound.org/s/133496/) |
 
 The CC BY 4.0 recordings were changed from their originals: cut to a loop, crossfaded and leveled.
+
+Pink noise and the binaural beats aren't recordings: Mochi makes them as it plays (`src/ambient.ts`).

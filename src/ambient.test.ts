@@ -1,8 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { bakeLoop, chosen, DEFAULT_VOLUME, loopPlan, MAX_LOOP_S, parseAmbient, toggledPlaying, withVolume, type Ambient } from "./ambient";
-import { AMBIENT_SOUNDS } from "./ambientSounds";
+import {
+  BEAT_AMP,
+  bakeLoop,
+  beatTones,
+  BEATS,
+  chosen,
+  DEFAULT_VOLUME,
+  loopPlan,
+  MAX_LOOP_S,
+  NOISE_RMS,
+  parseAmbient,
+  pinkNoise,
+  toggledPlaying,
+  withBeat,
+  withVolume,
+  type Ambient,
+} from "./ambient";
+import { AMBIENT_SOUNDS, SOUND_BY_ID } from "./ambientSounds";
 
-const state = (o: Partial<Ambient> = {}): Ambient => ({ sound: null, volume: DEFAULT_VOLUME, playing: false, failed: null, ...o });
+const state = (o: Partial<Ambient> = {}): Ambient => ({ sound: null, volume: DEFAULT_VOLUME, beat: null, playing: false, failed: null, ...o });
 
 describe("ambient sound", () => {
   it("plays a sound when it's picked", () => {
@@ -36,12 +52,22 @@ describe("ambient sound", () => {
     expect(withVolume(state(), 0.25).volume).toBe(0.25);
   });
 
-  it("reads the sound and volume kept, and starts paused", () => {
-    expect(parseAmbient(JSON.stringify({ sound: "ocean", volume: 0.4, playing: true }))).toEqual(state({ sound: "ocean", volume: 0.4 }));
+  it("reads the sound, volume and beat kept, and starts paused", () => {
+    expect(parseAmbient(JSON.stringify({ sound: "ocean", volume: 0.4, beat: 10, playing: true }))).toEqual(state({ sound: "ocean", volume: 0.4, beat: 10 }));
   });
 
-  it("drops a sound that no longer exists and a volume that isn't a number", () => {
-    expect(parseAmbient(JSON.stringify({ sound: "whale-song", volume: "loud" }))).toEqual(state());
+  it("drops a sound that no longer exists, a volume that isn't a number and a beat not offered", () => {
+    expect(parseAmbient(JSON.stringify({ sound: "whale-song", volume: "loud", beat: 7 }))).toEqual(state());
+  });
+
+  it("takes a beat that's offered, and none for any other", () => {
+    expect(withBeat(state(), 16).beat).toBe(16);
+    expect(withBeat(state({ beat: 16 }), 3).beat).toBeNull();
+    expect(withBeat(state({ beat: 16 }), null).beat).toBeNull();
+  });
+
+  it("keeps the beat when another sound is picked", () => {
+    expect(chosen(state({ sound: "rain", beat: 10 }), "pink-noise").beat).toBe(10);
   });
 
   it("starts with no sound from nothing kept or something unreadable", () => {
@@ -53,7 +79,99 @@ describe("ambient sound", () => {
     const ids = AMBIENT_SOUNDS.map((s) => s.id);
     expect(ids).toEqual(expect.arrayContaining(["ocean", "river", "rain", "birds", "coffee-shop", "airplane"]));
     expect(new Set(ids).size).toBe(ids.length);
-    expect(new Set(AMBIENT_SOUNDS.map((s) => s.file)).size).toBe(ids.length);
+    const files = AMBIENT_SOUNDS.flatMap((s) => ("file" in s ? [s.file] : []));
+    expect(new Set(files).size).toBe(files.length);
+  });
+});
+
+const RATE = 44100;
+
+/** A biquad filter, as BS.1770 gives its stages. */
+function biquad(x: Float32Array, b: number[], a: number[]) {
+  const y = new Float32Array(x.length);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const v = (b[0] * x[i] + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2) / a[0];
+    [x2, x1, y2, y1] = [x1, x[i], y1, v];
+    y[i] = v;
+  }
+  return y;
+}
+
+/** Loudness in LUFS (ITU BS.1770, ungated, so for steady sounds): K-weighted, summed over the channels, its first second left out. */
+function lufs(channels: Float32Array[]) {
+  const shelf = (x: Float32Array) => {
+    const A = 10 ** (4 / 40), w = (2 * Math.PI * 1500) / RATE, al = Math.sin(w) / Math.SQRT2, c = Math.cos(w), r = 2 * Math.sqrt(A) * al;
+    return biquad(x, [A * (A + 1 + (A - 1) * c + r), -2 * A * (A - 1 + (A + 1) * c), A * (A + 1 + (A - 1) * c - r)], [A + 1 - (A - 1) * c + r, 2 * (A - 1 - (A + 1) * c), A + 1 - (A - 1) * c - r]);
+  };
+  const highPass = (x: Float32Array) => {
+    const w = (2 * Math.PI * 38) / RATE, al = Math.sin(w), c = Math.cos(w);
+    return biquad(x, [(1 + c) / 2, -(1 + c), (1 + c) / 2], [1 + al, -2 * c, 1 - al]);
+  };
+  const power = channels.reduce((sum, ch) => {
+    const k = highPass(shelf(ch)).subarray(RATE);
+    return sum + k.reduce((m, v) => m + v * v, 0) / k.length;
+  }, 0);
+  return -0.691 + 10 * Math.log10(power);
+}
+
+/** The power in the octave around `hz`, in dB. */
+function octave(x: Float32Array, hz: number) {
+  const w = (2 * Math.PI * hz) / RATE, al = Math.sin(w) / (2 * Math.SQRT2), c = Math.cos(w);
+  const y = biquad(x, [al, 0, -al], [1 + al, -2 * c, 1 - al]).subarray(RATE);
+  return 10 * Math.log10(y.reduce((m, v) => m + v * v, 0) / y.length);
+}
+
+describe("pink noise", () => {
+  const left = pinkNoise(10 * RATE, 1);
+  const right = pinkNoise(10 * RATE, 2);
+
+  it("is made at its level, with no offset", () => {
+    const mean = left.reduce((s, v) => s + v, 0) / left.length;
+    const rms = Math.sqrt(left.reduce((s, v) => s + v * v, 0) / left.length);
+
+    expect(Math.abs(mean)).toBeLessThan(1e-6);
+    expect(rms).toBeCloseTo(NOISE_RMS, 6);
+  });
+
+  it("is the same from the same seed", () => {
+    expect(pinkNoise(1000, 1)).toEqual(pinkNoise(1000, 1));
+  });
+
+  it("is different in each ear", () => {
+    const corr = left.reduce((s, v, i) => s + v * right[i], 0) / (left.length * NOISE_RMS ** 2);
+
+    expect(Math.abs(corr)).toBeLessThan(0.05);
+  });
+
+  it("has the same power in each octave, from bass to 4 kHz", () => {
+    const bands = [63, 125, 250, 500, 1000, 2000, 4000].map((hz) => octave(left, hz));
+
+    expect(Math.max(...bands) - Math.min(...bands)).toBeLessThan(1);
+  });
+
+  it("is as loud as the recordings, about -27 LUFS", () => {
+    const gain = SOUND_BY_ID.get("pink-noise")!.gain;
+
+    expect(lufs([left.map((v) => v * gain), right.map((v) => v * gain)])).toBeCloseTo(-27, 0);
+  });
+});
+
+describe("binaural beats", () => {
+  it("puts a tone in each ear, the beat apart, around the carrier", () => {
+    for (const beat of BEATS) {
+      const [left, right] = beatTones(beat);
+
+      expect(right - left).toBe(beat);
+      expect((left + right) / 2).toBe(250);
+    }
+  });
+
+  it("plays 6 LU under the sounds, about -33 LUFS", () => {
+    const tone = (hz: number) => Float32Array.from({ length: 5 * RATE }, (_, i) => BEAT_AMP * Math.sin((2 * Math.PI * hz * i) / RATE));
+    const [left, right] = beatTones(10);
+
+    expect(lufs([tone(left), tone(right)])).toBeCloseTo(-33, 0);
   });
 });
 
