@@ -70,9 +70,15 @@
     host.style.display = "block";
   }
 
+  // No answer at all means the extension's background is an older copy than this page's script: its
+  // files changed on disk while Firefox kept the old one running.
   function showResult(result) {
     const ok = Boolean(result && result.ok);
-    note.textContent = ok ? "Sent to Mochi" : (result && result.error) || "Couldn't send it to Mochi.";
+    note.textContent = ok
+      ? "Sent to Mochi"
+      : result
+        ? result.error || "Couldn't send it to Mochi."
+        : "The extension didn't answer. Reload it in about:debugging, then reload this page.";
     bad = !ok;
     showingNote = true;
     paint();

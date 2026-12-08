@@ -15,6 +15,9 @@ carries its pairing key. Mochi listens while its Insights area is on.
 3. Open the extension's settings (`about:addons` › Send to Mochi › Preferences), paste the key,
    press **Save**, then **Check connection**.
 
+If sending says the extension didn't answer, its files changed while Firefox kept running the old
+version: in `about:debugging`, press **Reload** on Send to Mochi, then reload the page.
+
 A temporary add-on goes away when Firefox quits. To keep it, sign it as an unlisted add-on with
 your own addons.mozilla.org API keys (`npx web-ext sign --channel=unlisted`) and install the signed
 `.xpi`, or use Firefox Developer Edition or Nightly with `xpinstall.signatures.required` set to
