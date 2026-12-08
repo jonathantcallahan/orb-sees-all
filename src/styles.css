@@ -3445,7 +3445,7 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .ambient-versions { display: flex; min-height: 24px; }
 .ambient-group > .segmented, .ambient-versions .segmented { align-self: flex-start; flex-wrap: wrap; border-radius: 12px; }
 .ambient-label, .ambient-group .segmented button { white-space: nowrap; }
-.ambient-label { color: var(--muted); }
+.ambient-label { font-size: 11px; color: var(--muted); }
 .ambient-note { font-size: 11px; line-height: 1.4; color: var(--muted); }
 .ambient-note a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--muted) 45%, transparent); text-underline-offset: 2px; }
 .ambient-note a:hover { color: var(--text); }
