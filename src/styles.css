@@ -3444,7 +3444,7 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .setting-row .ambient-divider { margin: 0 -14px; }
 /* A sound's versions: plain text, the one playing darker. Its line is kept when there are none. */
 .ambient-versions { display: flex; min-height: 16px; }
-.ambient-version-list { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 0 2px; }
+.ambient-version-list { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 0 12px; }
 .ambient-version-list button { padding: 0; border: none; background: none; font-size: 11px; line-height: 16px; color: var(--muted); white-space: nowrap; cursor: pointer; transition: color 0.15s; }
 .ambient-version-list button:hover, .ambient-version-list button.on { color: var(--text); }
 .ambient-version-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
