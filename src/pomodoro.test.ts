@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { clampMinutes, focusDone, formatRemaining, fromEarlierDay, pauseClock, pomodoroAt, restartBlockClock, resumeClock, startClock, switchPhaseClock } from "./pomodoro";
+import { blockDone, clampMinutes, focusDone, formatRemaining, fromEarlierDay, pauseClock, pomodoroAt, restartBlockClock, resumeClock, seriesAt, startClock, switchPhaseClock } from "./pomodoro";
 
 const settings = { on: true, focusMin: 25, breakMin: 5 };
 const MIN = 60_000;
@@ -129,6 +129,45 @@ describe("the pomodoro timer", () => {
     expect(clampMinutes(12.4, 25)).toBe(12);
     expect(clampMinutes(999, 25)).toBe(180);
     expect(clampMinutes(Number("abc"), 25)).toBe(25);
+  });
+});
+
+describe("how much of a block is done", () => {
+  it("grows smoothly while the block runs", () => {
+    const now = T0 + 40 * MIN + 30_000;
+    const timer = pomodoroAt(startClock(T0), settings, now);
+
+    expect(blockDone(timer, now)).toBeCloseTo(10.5 / 25);
+  });
+
+  it("stays where it was paused", () => {
+    const timer = pomodoroAt(pauseClock(startClock(T0), T0 + 10 * MIN), settings, T0 + 40 * MIN);
+
+    expect(blockDone(timer, T0 + 40 * MIN)).toBeCloseTo(10 / 25);
+  });
+
+  it("is never more than the whole block", () => {
+    const timer = pomodoroAt(startClock(T0), settings, T0);
+
+    expect(blockDone(timer, T0 + 60 * MIN)).toBe(1);
+  });
+});
+
+describe("a series' timer, kept from the series alone (the floating orb's)", () => {
+  it("moves on from block to block by itself", () => {
+    const series = { clock: startClock(T0), settings };
+
+    expect(seriesAt(series, T0 + 27 * MIN)).toMatchObject({ phase: "break", remainingMs: 3 * MIN });
+  });
+
+  it("has no timer without a series", () => {
+    expect(seriesAt(null, T0)).toBeNull();
+  });
+
+  it("has no timer once the series' day is over", () => {
+    const series = { clock: startClock(T0), settings };
+
+    expect(seriesAt(series, T0 + 24 * 60 * MIN)).toBeNull();
   });
 });
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { encouragementAt } from "../encouragement";
 import { setFocusMode, useFocusMode, useFocusTaskTitle } from "../focusMode";
-import { formatRemaining, usePomodoro, type PomodoroNow } from "../pomodoro";
+import { blockDone, formatRemaining, usePomodoro, type PomodoroNow } from "../pomodoro";
 import { PomodoroField } from "./PomodoroField";
 
 /**
@@ -33,9 +33,7 @@ export function FocusMode() {
   // fills from the bottom): smoothly while it runs, where it stopped while paused.
   const doneY = (height: number) => {
     const t = latest.current;
-    if (!t) return 0;
-    const done = t.paused ? 1 - t.remainingMs / t.lengthMs : (Date.now() - t.start) / t.lengthMs;
-    return Math.min(Math.max(done, 0), 1) * height;
+    return t ? blockDone(t, Date.now()) * height : 0;
   };
   const phase = timer.phase === "focus" ? "Focus" : "Break";
   const rest = timer.phase === "break";

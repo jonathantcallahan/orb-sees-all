@@ -3,8 +3,10 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
+import { PomodoroField } from "./components/PomodoroField";
 import { PressureBlob } from "./components/PressureBlob";
-import { onOrb, startsDrag, type FloatingOrbState } from "./orbMode";
+import { onOrb, pomodoroStrip, startsDrag, type FloatingOrbState } from "./orbMode";
+import { blockDone, seriesAt, type PomodoroSeries } from "./pomodoro";
 
 /** Whether this window is on screen. It's hidden, not closed, while the app is open. */
 function useShown(): boolean {
@@ -18,8 +20,37 @@ function useShown(): boolean {
 }
 
 /**
+ * The pomodoro beside the floating orb, while a series runs or is paused: the calendar block's field
+ * of dots (see PomodoroField), three dots wide, filling from the bottom up as focus mode's does. In
+ * the accent while you focus, a pastel rainbow on a break. It keeps the time itself from the series,
+ * so it moves on from block to block while the app's window is hidden (and its timers slowed).
+ */
+function PomodoroStrip({ series }: { series: PomodoroSeries }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const latest = useRef(series);
+  latest.current = series;
+  const timer = seriesAt(series, now);
+  if (!timer) return null;
+  const box = pomodoroStrip(window.innerWidth, window.innerHeight);
+  const doneY = () => {
+    const t = seriesAt(latest.current, Date.now());
+    return t ? blockDone(t, Date.now()) * box.height : 0;
+  };
+  return (
+    <div className={`pomodoro-strip ${timer.phase}`} style={box}>
+      <PomodoroField doneY={doneY} still={timer.paused} rainbow={timer.phase === "break"} />
+    </div>
+  );
+}
+
+/**
  * The floating orb (see orbMode): the app's orb alone in a small transparent window, without its
- * stats bars. Dragging it moves it; clicking it brings the app back. It draws only while shown.
+ * stats bars, and the pomodoro beside it while one runs. Dragging it moves it; clicking it brings
+ * the app back. It draws only while shown.
  */
 function FloatingOrb() {
   const [state, setState] = useState<FloatingOrbState | null>(null);
@@ -70,6 +101,7 @@ function FloatingOrb() {
       }}
     >
       <PressureBlob pressure={state.pressure} look={state.look} working={state.working} bars={false} />
+      {state.pomodoro && <PomodoroStrip series={state.pomodoro} />}
     </div>
   );
 }

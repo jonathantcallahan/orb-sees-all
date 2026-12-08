@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import type { OrbLook } from "./components/PressureBlob";
+import { FIELD_STEP } from "./components/PomodoroField";
+import { pomodoroSeries, usePomodoroSeries, type PomodoroSeries } from "./pomodoro";
 import type { Pressure } from "./tasks";
 import type { Theme } from "./theme";
 
@@ -16,7 +18,12 @@ export interface FloatingOrbState {
   pressure: Pressure;
   working: boolean;
   theme: Theme;
+  /** The pomodoro series running or paused, for the strip beside the orb; it keeps the time itself. */
+  pomodoro: PomodoroSeries | null;
 }
+
+/** What the app's orb shows, which the floating orb shows too; the rest it reads itself. */
+type Shown = Omit<FloatingOrbState, "theme" | "pomodoro">;
 
 interface Box {
   left: number;
@@ -46,17 +53,34 @@ export function startsDrag(from: { x: number; y: number }, to: { x: number; y: n
   return Math.hypot(to.x - from.x, to.y - from.y) > DRAG_THRESHOLD;
 }
 
+/** How many dots across the pomodoro strip beside the floating orb is. */
+export const STRIP_DOTS = 3;
+/** The room between the strip and the orb's reach (see ORB_HIT_RADIUS), in pixels. */
+const STRIP_GAP = 6;
+
+/**
+ * Where the pomodoro strip goes in the floating orb's window (`width` by `height`, the orb centered
+ * in it): left of the orb, just outside its reach, centered on it and about as tall as a calm orb,
+ * in whole rows of dots. In a narrow window it keeps to the window's left edge, a little nearer the orb.
+ */
+export function pomodoroStrip(width: number, height: number) {
+  const across = STRIP_DOTS * FIELD_STEP;
+  const tall = Math.round((height * 0.5) / FIELD_STEP) * FIELD_STEP;
+  const right = width / 2 - height * ORB_HIT_RADIUS - STRIP_GAP;
+  return { left: Math.max(0, Math.round(right - across)), top: Math.round((height - tall) / 2), width: across, height: tall };
+}
+
 const currentTheme = (): Theme => (document.documentElement.dataset.theme as Theme | undefined) ?? "system";
 
 /** Puts the app away and floats the orb, drawn in `box` (in the window's CSS pixels), where it is now. */
-export function floatOrb(box: Box, state: Omit<FloatingOrbState, "theme">) {
+export function floatOrb(box: Box, state: Shown) {
   const rect = { x: box.left, y: box.top, width: box.width, height: box.height };
-  invoke("enter_orb_mode", { rect, state: { ...state, theme: currentTheme() } }).catch(() => {});
+  invoke("enter_orb_mode", { rect, state: { ...state, theme: currentTheme(), pomodoro: pomodoroSeries() } }).catch(() => {});
 }
 
-/** Keeps the floating orb showing what the app's orb shows: its look, the load, whether Mochi is working, the theme. */
-export function useFloatingOrbState(state: Omit<FloatingOrbState, "theme">) {
-  const full: FloatingOrbState = { ...state, theme: currentTheme() };
+/** Keeps the floating orb showing what the app's orb shows (its look, the load, whether Mochi is working), the theme and the pomodoro. */
+export function useFloatingOrbState(state: Shown) {
+  const full: FloatingOrbState = { ...state, theme: currentTheme(), pomodoro: usePomodoroSeries() };
   const key = JSON.stringify(full);
   useEffect(() => {
     invoke("set_orb_state", { state: full }).catch(() => {});

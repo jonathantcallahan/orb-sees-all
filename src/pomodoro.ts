@@ -120,6 +120,12 @@ function wallTime(clock: PomodoroClock, runningMs: number): number {
 
 export const startClock = (now: number): PomodoroClock => ({ startedAt: now, pausedAt: null, pausedMs: 0, since: now });
 
+/** How much of the block is done, 0 to 1: smoothly while it runs, where it stopped while paused. */
+export function blockDone(t: PomodoroNow, now: number): number {
+  const done = t.paused ? 1 - t.remainingMs / t.lengthMs : (now - t.start) / t.lengthMs;
+  return Math.min(Math.max(done, 0), 1);
+}
+
 /**
  * The focus sessions the clock has run up to \`now\`, as [from, to] (ms since the epoch), oldest
  * first: those finished, and with \`current\` the part done of the one it's in. Each as long as the
@@ -413,6 +419,30 @@ export function usePomodoroFocusDone(): [number, number][] {
     return () => clearInterval(id);
   }, [s.clock]);
   return today([...s.done, ...(s.clock ? focusDone(s.clock, s.settings, Math.max(now, s.clock.startedAt)) : [])]);
+}
+
+/** A series and its lengths: where the timer is at any moment follows from them (see pomodoroAt). */
+export interface PomodoroSeries {
+  clock: PomodoroClock;
+  settings: PomodoroSettings;
+}
+
+/** The timer at `now` for a series, or null for none or once its day is over (the timer stops it at midnight). */
+export function seriesAt(series: PomodoroSeries | null, now: number): PomodoroNow | null {
+  if (!series || fromEarlierDay(series.clock, new Date(now).setHours(0, 0, 0, 0))) return null;
+  return pomodoroAt(series.clock, series.settings, Math.max(now, series.clock.startedAt));
+}
+
+/** The series running or paused, or null: for the floating orb's window, which keeps the time itself. */
+export function pomodoroSeries(): PomodoroSeries | null {
+  const s = current();
+  return s.clock ? { clock: s.clock, settings: s.settings } : null;
+}
+
+/** The series running or paused, followed as you change it (not every second, as it doesn't change with time). */
+export function usePomodoroSeries(): PomodoroSeries | null {
+  useSyncExternalStore(subscribe, current);
+  return pomodoroSeries();
 }
 
 /** A series is running or paused (on, and not stopped). Changes only when that does, not every second. */

@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 /** How often the pulsing dots are drawn (ms). */
 const PULSE_FRAME_MS = 50;
 /** The dot field's grid: a dot every 6px. */
-const FIELD_STEP = 6;
+export const FIELD_STEP = 6;
 /**
  * How far ahead of the border between done and pulsing a dot may already have frozen, as a share of
  * the field's height (within the px bounds); stragglers keep pulsing up to half as far behind it.
