@@ -5,10 +5,10 @@ import { driftAt, driftPath } from "../drift";
 import { ExternalLink, MediaIcon } from "./common";
 
 /**
- * The ambient sound's controls, in Settings and in its badge's card: play or pause and the volume,
- * then the sounds to pick from (picking one plays it), then its versions if it has
- * more than one, then the binaural beat to play under it, then (with `credit`, in Settings) who
- * recorded it and its licence.
+ * The ambient sound's controls, in Settings and in its badge's card: the sounds to pick from
+ * (picking one plays it), its versions if it has more than one, and (with `credit`, in Settings) who
+ * recorded it and its licence; then the binaural beat to play under it; then play or pause and the
+ * volume.
  */
 export function AmbientControls({ credit = false }: { credit?: boolean }) {
   const ambient = useAmbient();
@@ -18,22 +18,6 @@ export function AmbientControls({ credit = false }: { credit?: boolean }) {
   const group = sound && SOUND_GROUPS.find((g) => g.name === sound.name);
   return (
     <div className="ambient-controls">
-      <div className="ambient-now">
-        <button type="button" className="ambient-play" aria-label={play} title={play} disabled={!sound} onClick={toggleAmbient}>
-          <MediaIcon name={ambient.playing ? "pause" : "play"} />
-        </button>
-        <input
-          type="range"
-          className="ambient-volume"
-          min={0}
-          max={1}
-          step={0.01}
-          value={ambient.volume}
-          aria-label="Volume"
-          style={{ "--fill": `${ambient.volume * 100}%` } as CSSProperties}
-          onChange={(e) => setAmbientVolume(Number(e.target.value))}
-        />
-      </div>
       <div className="ambient-group">
         <span className="ambient-label">Ambiance</span>
         <div className="segmented ambient-choices" role="radiogroup" aria-label="Ambiance">
@@ -61,6 +45,13 @@ export function AmbientControls({ credit = false }: { credit?: boolean }) {
             </div>
           )}
         </div>
+        {failed && <span className="ambient-note setting-note-error">Couldn't play {failed.name}.</span>}
+        {credit && sound && "file" in sound && (
+          <span className="ambient-note">
+            {sound.name}
+            {sound.version && ` (${sound.version.toLowerCase()})`} recorded by <ExternalLink href={sound.source}>{sound.author}</ExternalLink>, {sound.license}
+          </span>
+        )}
       </div>
       <hr className="ambient-divider" />
       <div className="ambient-group">
@@ -75,15 +66,25 @@ export function AmbientControls({ credit = false }: { credit?: boolean }) {
             );
           })}
         </div>
+        {ambient.beat !== null && !sound && <span className="ambient-note">Binaurals play under a sound, so pick one to hear them.</span>}
       </div>
-      {failed && <span className="ambient-note setting-note-error">Couldn't play {failed.name}.</span>}
-      {credit && sound && "file" in sound && (
-        <span className="ambient-note">
-          {sound.name}
-          {sound.version && ` (${sound.version.toLowerCase()})`} recorded by <ExternalLink href={sound.source}>{sound.author}</ExternalLink>, {sound.license}
-        </span>
-      )}
-      {ambient.beat !== null && !sound && <span className="ambient-note">Binaurals play under a sound, so pick one to hear them.</span>}
+      <hr className="ambient-divider" />
+      <div className="ambient-now">
+        <button type="button" className="ambient-play" aria-label={play} title={play} disabled={!sound} onClick={toggleAmbient}>
+          <MediaIcon name={ambient.playing ? "pause" : "play"} />
+        </button>
+        <input
+          type="range"
+          className="ambient-volume"
+          min={0}
+          max={1}
+          step={0.01}
+          value={ambient.volume}
+          aria-label="Volume"
+          style={{ "--fill": `${ambient.volume * 100}%` } as CSSProperties}
+          onChange={(e) => setAmbientVolume(Number(e.target.value))}
+        />
+      </div>
     </div>
   );
 }
