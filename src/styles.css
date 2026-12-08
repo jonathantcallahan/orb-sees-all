@@ -3439,6 +3439,9 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .ambient-volume:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
 .segmented.ambient-choices { display: flex; flex-wrap: wrap; border-radius: 12px; }
 .ambient-group { display: flex; flex-direction: column; gap: 6px; }
+/* Edge to edge: across the card's padding, or the Settings row's. */
+.ambient-divider { height: 0; margin: 0 -12px; border: none; border-top: 1px solid var(--border); }
+.setting-row .ambient-divider { margin: 0 -14px; }
 .ambient-versions { display: flex; min-height: 24px; }
 .ambient-group > .segmented, .ambient-versions .segmented { align-self: flex-start; flex-wrap: wrap; border-radius: 12px; }
 .ambient-label, .ambient-group .segmented button { white-space: nowrap; }

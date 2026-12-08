@@ -62,6 +62,7 @@ export function AmbientControls({ credit = false }: { credit?: boolean }) {
           )}
         </div>
       </div>
+      <hr className="ambient-divider" />
       <div className="ambient-group">
         <span className="ambient-label">Binaurals</span>
         <div className="segmented" role="radiogroup" aria-label="Binaurals">
