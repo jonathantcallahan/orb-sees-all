@@ -10,12 +10,12 @@
       .floating-orb, .pressure, .pressure-blob { width: 100%; height: 100%; }
       .pressure-blob canvas { display: block; width: 100%; height: 100%; }
       /* The pomodoro beside the orb (see PomodoroStrip): filling from the bottom up, as focus mode's
-         does, in the accent while you focus and focus mode's pastels on a break (colors from styles.css). */
+         does, on white that fades toward the orb. On the white, in the light theme's colors whatever
+         the theme (from styles.css): the accent while you focus, focus mode's pastels on a break. */
       .floating-orb { position: relative; }
-      .pomodoro-strip { position: absolute; }
+      .pomodoro-strip { position: absolute; border-radius: 6px 0 0 6px; }
+      .pomodoro-dots { position: absolute; }
       .pomodoro-field { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleY(-1); color: #2f6fde; --rainbow-s: 62%; --rainbow-l: 62%; }
-      :root[data-theme="dark"] .pomodoro-field { color: #6b9cf0; --rainbow-s: 72%; --rainbow-l: 74%; }
-      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pomodoro-field { color: #6b9cf0; --rainbow-s: 72%; --rainbow-l: 74%; } }
     </style>
   </head>
   <body>

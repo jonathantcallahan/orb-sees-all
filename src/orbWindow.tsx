@@ -3,10 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { PomodoroField } from "./components/PomodoroField";
+import { PomodoroStrip } from "./components/PomodoroStrip";
 import { PressureBlob } from "./components/PressureBlob";
-import { onOrb, pomodoroStrip, startsDrag, type FloatingOrbState } from "./orbMode";
-import { blockDone, seriesAt, type PomodoroSeries } from "./pomodoro";
+import { onOrb, startsDrag, type FloatingOrbState } from "./orbMode";
 
 /** Whether this window is on screen. It's hidden, not closed, while the app is open. */
 function useShown(): boolean {
@@ -17,34 +16,6 @@ function useShown(): boolean {
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
   return shown;
-}
-
-/**
- * The pomodoro beside the floating orb, while a series runs or is paused: the calendar block's field
- * of dots (see PomodoroField), three dots wide, filling from the bottom up as focus mode's does. In
- * the accent while you focus, a pastel rainbow on a break. It keeps the time itself from the series,
- * so it moves on from block to block while the app's window is hidden (and its timers slowed).
- */
-function PomodoroStrip({ series }: { series: PomodoroSeries }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  const latest = useRef(series);
-  latest.current = series;
-  const timer = seriesAt(series, now);
-  if (!timer) return null;
-  const box = pomodoroStrip(window.innerWidth, window.innerHeight);
-  const doneY = () => {
-    const t = seriesAt(latest.current, Date.now());
-    return t ? blockDone(t, Date.now()) * box.height : 0;
-  };
-  return (
-    <div className={`pomodoro-strip ${timer.phase}`} style={box}>
-      <PomodoroField doneY={doneY} still={timer.paused} rainbow={timer.phase === "break"} />
-    </div>
-  );
 }
 
 /**
@@ -101,7 +72,7 @@ function FloatingOrb() {
       }}
     >
       <PressureBlob pressure={state.pressure} look={state.look} working={state.working} bars={false} />
-      {state.pomodoro && <PomodoroStrip series={state.pomodoro} />}
+      {state.pomodoro && <PomodoroStrip series={state.pomodoro} width={window.innerWidth} height={window.innerHeight} />}
     </div>
   );
 }

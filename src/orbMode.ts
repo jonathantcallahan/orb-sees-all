@@ -53,21 +53,38 @@ export function startsDrag(from: { x: number; y: number }, to: { x: number; y: n
   return Math.hypot(to.x - from.x, to.y - from.y) > DRAG_THRESHOLD;
 }
 
-/** How many dots across the pomodoro strip beside the floating orb is. */
+/** The pomodoro strip beside the floating orb: its solid columns of dots, and the columns more that fade out toward the orb with its white. */
 export const STRIP_DOTS = 3;
-/** The room between the strip and the orb's reach (see ORB_HIT_RADIUS), in pixels. */
-const STRIP_GAP = 6;
+export const STRIP_FADING_DOTS = 3;
+/** A calm orb's radius, as a share of its box's height (see ORB_HIT_RADIUS). */
+const CALM_RADIUS = 0.25;
+/** Room between where the strip's white has faded out and a calm orb's edge, in pixels. */
+const FADE_GAP = 8;
+/** The white's margin round the dots, in pixels. */
+const STRIP_PAD = FIELD_STEP;
 
 /**
- * Where the pomodoro strip goes in the floating orb's window (`width` by `height`, the orb centered
- * in it): left of the orb, just outside its reach, centered on it and about as tall as a calm orb,
- * in whole rows of dots. In a narrow window it keeps to the window's left edge, a little nearer the orb.
+ * Where the pomodoro strip goes in the floating orb's window (`width` by `height`, the orb centered in
+ * it), worked out from the orb outward: on solid white that fades out left to right, fully just short
+ * of a calm orb, over the fading columns and a column more past them; the solid columns before the
+ * fade. About as tall as a calm orb, in whole rows of dots, centered on it. Where the window is too
+ * narrow for it, it keeps to the window's left edge, nearer the orb. `dots` and the fade are within it.
  */
 export function pomodoroStrip(width: number, height: number) {
-  const across = STRIP_DOTS * FIELD_STEP;
+  const solid = STRIP_DOTS * FIELD_STEP;
+  const fading = STRIP_FADING_DOTS * FIELD_STEP;
+  const fade = fading + FIELD_STEP;
   const tall = Math.round((height * 0.5) / FIELD_STEP) * FIELD_STEP;
-  const right = width / 2 - height * ORB_HIT_RADIUS - STRIP_GAP;
-  return { left: Math.max(0, Math.round(right - across)), top: Math.round((height - tall) / 2), width: across, height: tall };
+  const fadeEnd = Math.round(width / 2 - height * CALM_RADIUS - FADE_GAP);
+  return {
+    left: Math.max(0, fadeEnd - fade - solid - STRIP_PAD),
+    top: Math.round((height - tall) / 2) - STRIP_PAD,
+    width: STRIP_PAD + solid + fade,
+    height: tall + 2 * STRIP_PAD,
+    dots: { left: STRIP_PAD, top: STRIP_PAD, width: solid + fading, height: tall },
+    fadeFrom: STRIP_PAD + solid,
+    fadeTo: STRIP_PAD + solid + fade,
+  };
 }
 
 const currentTheme = (): Theme => (document.documentElement.dataset.theme as Theme | undefined) ?? "system";

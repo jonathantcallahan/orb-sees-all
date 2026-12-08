@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAG_THRESHOLD, ORB_HIT_RADIUS, onOrb, pomodoroStrip, startsDrag, STRIP_DOTS } from "./orbMode";
+import { DRAG_THRESHOLD, ORB_HIT_RADIUS, onOrb, pomodoroStrip, startsDrag, STRIP_DOTS, STRIP_FADING_DOTS } from "./orbMode";
 import { FIELD_STEP } from "./components/PomodoroField";
 
 /** The orb's box in the Today column: 285px tall, as wide as the column allows. */
@@ -35,28 +35,43 @@ describe("pressing the floating orb", () => {
 });
 
 describe("the pomodoro strip beside the floating orb", () => {
-  it("is three dots wide", () => {
-    expect(pomodoroStrip(285, 285).width).toBe(STRIP_DOTS * FIELD_STEP);
-    expect(STRIP_DOTS).toBe(3);
+  /** A calm orb's left edge in its 285px box: its radius is about a quarter of the box's height. */
+  const calmEdge = 285 / 2 - 285 / 4;
+
+  it("has three solid columns of dots and three more over the fade", () => {
+    const strip = pomodoroStrip(285, 285);
+
+    expect([STRIP_DOTS, STRIP_FADING_DOTS]).toEqual([3, 3]);
+    expect(strip.dots.width).toBe(6 * FIELD_STEP);
+    expect(strip.fadeFrom).toBe(strip.dots.left + 3 * FIELD_STEP);
+  });
+
+  it("fades its white out fully past the last column of dots, close to the orb", () => {
+    const strip = pomodoroStrip(285, 285);
+    const fadedOut = strip.left + strip.fadeTo;
+
+    expect(strip.fadeTo).toBeGreaterThan(strip.dots.left + strip.dots.width);
+    expect(fadedOut).toBeLessThan(calmEdge);
+    expect(fadedOut).toBeGreaterThan(calmEdge - 12);
   });
 
   it("is about as tall as a calm orb, in whole rows of dots, centered on it", () => {
     const strip = pomodoroStrip(285, 285);
 
-    expect(strip.height).toBe(144);
-    expect(strip.height % FIELD_STEP).toBe(0);
+    expect(strip.dots.height).toBe(144);
+    expect(strip.dots.height % FIELD_STEP).toBe(0);
     // On whole pixels, so within half a pixel of the orb's center.
-    expect(Math.abs(strip.top + strip.height / 2 - 285 / 2)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(strip.top + strip.dots.top + strip.dots.height / 2 - 285 / 2)).toBeLessThanOrEqual(0.5);
   });
 
-  it("stands left of the orb, outside its reach", () => {
+  it("keeps its solid columns outside the orb's reach", () => {
     const strip = pomodoroStrip(285, 285);
 
-    expect(strip.left + strip.width).toBeLessThan(285 / 2 - 285 * ORB_HIT_RADIUS);
+    expect(strip.left + strip.fadeFrom).toBeLessThan(285 / 2 - 285 * ORB_HIT_RADIUS);
     expect(strip.left).toBeGreaterThan(0);
   });
 
-  it("keeps to the left edge of a narrow window", () => {
+  it("keeps to the left edge of a window too narrow for it", () => {
     expect(pomodoroStrip(220, 285).left).toBe(0);
   });
 });
