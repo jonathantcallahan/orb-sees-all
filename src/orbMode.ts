@@ -64,24 +64,32 @@ const CANVAS_PAD = FIELD_STEP;
  * narrowest its twisted rope and beading still show at, rather than a blur of gold.
  */
 export const TIMER_MOULDING = 16;
-/** The room between the frame and the orb's reach (see ORB_HIT_RADIUS), in pixels. */
-const FRAME_GAP = 2;
+/**
+ * A round orb's radius at rest, as a share of its box's height: the aura's and the Earth's, measured
+ * in their renders. Lumpier looks reach further, more so under load (see ORB_HIT_RADIUS).
+ */
+export const ROUND_RADIUS = 0.215;
+/**
+ * How far the frame's right edge tucks under a round orb's left edge, in pixels: past its moulding and
+ * a little into the canvas's margin, so the orb hides that side's gilt and none of the dots.
+ */
+export const TUCK = 20;
 /** The room the frame's shadow needs from the window's edge, in pixels. */
 export const SHADOW_ROOM = 14;
 
 /**
  * Where the pomodoro goes beside the floating orb, drawn in a `width` by `height` box, from the box's
- * top left: in the paintings' gilt frame (see Frame), left of the orb just outside its reach, centered
- * on it. Its canvas is a dot step bigger all round than its dots (`dots`, on the canvas), which are
- * about as tall as a calm orb, in whole rows. It reaches past the box on the left, where the window
- * makes room for it (see stripRoom).
+ * top left: in the paintings' gilt frame (see Frame), left of the orb and tucked a little under it (it's
+ * drawn behind the orb), centered on it. Its canvas is a dot step bigger all round than its dots
+ * (`dots`, on the canvas), which are about as tall as a calm orb, in whole rows. Beside an orb in a
+ * narrow box it reaches past the box on the left, where the window makes room for it (see stripRoom).
  */
 export function pomodoroStrip(width: number, height: number) {
   const across = STRIP_DOTS * FIELD_STEP;
   const tall = Math.round((height * 0.5) / FIELD_STEP) * FIELD_STEP;
   const canvas = { width: across + 2 * CANVAS_PAD, height: tall + 2 * CANVAS_PAD };
   const frame = { width: canvas.width + 2 * TIMER_MOULDING, height: canvas.height + 2 * TIMER_MOULDING };
-  const right = width / 2 - height * ORB_HIT_RADIUS - FRAME_GAP;
+  const right = width / 2 - height * ROUND_RADIUS + TUCK;
   return {
     left: Math.round(right - frame.width),
     top: Math.round((height - frame.height) / 2),
@@ -90,6 +98,14 @@ export function pomodoroStrip(width: number, height: number) {
     canvas,
     dots: { left: CANVAS_PAD, top: CANVAS_PAD, width: across, height: tall },
   };
+}
+
+/** Whether a click at (x, y) lands on the pomodoro's frame beside the orb drawn in `box`. */
+export function onStrip(x: number, y: number, box: Box): boolean {
+  const strip = pomodoroStrip(box.width, box.height);
+  const left = box.left + strip.left;
+  const top = box.top + strip.top;
+  return x >= left && x <= left + strip.width && y >= top && y <= top + strip.height;
 }
 
 /** How much wider than the orb's `width` by `height` box its window needs to be, on the left, for the pomodoro's frame and its shadow. */

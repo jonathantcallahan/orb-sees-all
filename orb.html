@@ -11,20 +11,26 @@
       .pressure-blob canvas { display: block; width: 100%; height: 100%; }
       /* The orb in its box, right of any room the window makes for the pomodoro (see floatingRoom). */
       .floating-orb { position: relative; }
-      .floating-orb-box { position: absolute; top: 0; height: 100%; }
+      .floating-orb-box { position: absolute; z-index: 1; top: 0; height: 100%; }
       /* The pomodoro beside the orb (see PomodoroStrip): filling from the bottom up, as focus mode's
          does, in the paintings' gilt frame (Frame.css), on an ivory canvas in the light theme and the
-         frame's dark umber one in the dark. In the theme's colors (from styles.css): the accent while
-         you focus, focus mode's pastels on a break. */
-      .pomodoro-strip { position: absolute; }
+         frame's dark umber one in the dark, tucked under the orb's left, the orb drawn over it. In the theme's colors (from
+         styles.css): the accent while you focus, its dots glowing a little in it, focus mode's pastels
+         on a break. */
+      /* A layer of its own, under the orb's box: the frame's sides stack above its canvas (Frame.css)
+         and would otherwise draw over the orb. */
+      .pomodoro-strip { position: absolute; z-index: 0; }
       .pomodoro-strip .framed-canvas { background: #efe8d8; }
       .pomodoro-dots { position: absolute; }
       .pomodoro-field { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleY(-1); color: #2f6fde; --rainbow-s: 62%; --rainbow-l: 62%; }
+      .pomodoro-strip.focus .pomodoro-field { filter: drop-shadow(0 0 1px rgb(47 111 222 / 0.6)) drop-shadow(0 0 3px rgb(47 111 222 / 0.35)); }
       :root[data-theme="dark"] .pomodoro-strip .framed-canvas { background: #2b2520; }
       :root[data-theme="dark"] .pomodoro-field { color: #6b9cf0; --rainbow-s: 72%; --rainbow-l: 74%; }
+      :root[data-theme="dark"] .pomodoro-strip.focus .pomodoro-field { filter: drop-shadow(0 0 1px rgb(107 156 240 / 0.7)) drop-shadow(0 0 3px rgb(107 156 240 / 0.45)); }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme="light"]) .pomodoro-strip .framed-canvas { background: #2b2520; }
         :root:not([data-theme="light"]) .pomodoro-field { color: #6b9cf0; --rainbow-s: 72%; --rainbow-l: 74%; }
+        :root:not([data-theme="light"]) .pomodoro-strip.focus .pomodoro-field { filter: drop-shadow(0 0 1px rgb(107 156 240 / 0.7)) drop-shadow(0 0 3px rgb(107 156 240 / 0.45)); }
       }
     </style>
   </head>
