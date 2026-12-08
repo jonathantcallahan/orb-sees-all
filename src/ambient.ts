@@ -1,5 +1,5 @@
 /**
- * The ambient sound: a looping recording (the ocean, rain, a coffee shop…) or pink noise to play
+ * The ambient sound: a looping recording (the ocean, the wind, a café…) or noise to play
  * while you work, chosen in Settings or from its badge at the bottom right, with binaural beats
  * under it if you like. Which sound, which beat and how loud are kept in localStorage; the app
  * starts paused, so nothing plays until you ask.
@@ -7,7 +7,7 @@
  * A recording is fetched and decoded when it's chosen, and let go when another takes its place (the
  * two crossfade). It plays as a seamless loop: its end is crossfaded into its start (see bakeLoop),
  * so there's no gap or click where it wraps, and it's cut to two minutes at most, to keep what's
- * decoded small. Pink noise is made the same way from half a minute of noise. A limiter after them
+ * decoded small. White, pink and brown noise are made the same way from half a minute of noise. A limiter after them
  * keeps the loudest recordings from clipping.
  *
  * Binaural beats are two steady tones, one in each ear, a few hertz apart: through headphones the
@@ -86,17 +86,21 @@ export function bakeLoop(input: Float32Array, output: Float32Array, fade: number
   output.set(input.subarray(fade, length), fade);
 }
 
-/** How long the pink noise loop is, before its crossfade. */
+/** How long a noise loop is, before its crossfade. */
 export const NOISE_S = 30;
-/** The pink noise's level as made: its RMS in each channel. */
+/** Noise's level as made: its RMS in each channel. */
 export const NOISE_RMS = 0.1;
 
+export type NoiseColor = "white" | "pink" | "brown";
+
 /**
- * One channel of pink noise, `length` samples at 44.1 kHz: white noise from a seeded generator (a
- * different seed in each ear, so it sounds wide rather than inside your head), through Paul Kellet's
- * filter, which takes 3 dB off each octave up. Leveled to NOISE_RMS, with no DC offset.
+ * One channel of noise, `length` samples at 44.1 kHz, from a seeded generator (a different seed in
+ * each ear, so it sounds wide rather than inside your head). White has the same power at every
+ * frequency. Pink goes through Paul Kellet's filter, which takes 3 dB off each octave up; brown is
+ * white noise summed up, which takes 6 dB off each octave up, leaking a little so it doesn't drift.
+ * Leveled to NOISE_RMS, with no DC offset.
  */
-export function pinkNoise(length: number, seed: number): Float32Array {
+export function makeNoise(color: NoiseColor, length: number, seed: number): Float32Array {
   let s = seed | 0;
   const white = () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -105,6 +109,7 @@ export function pinkNoise(length: number, seed: number): Float32Array {
     return ((t ^ (t >>> 14)) >>> 0) / 2 ** 31 - 1;
   };
   let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  const brown = () => (b0 = 0.995 * b0 + white() * 0.1);
   const pink = () => {
     const w = white();
     b0 = 0.99886 * b0 + w * 0.0555179;
@@ -117,11 +122,12 @@ export function pinkNoise(length: number, seed: number): Float32Array {
     b6 = w * 0.115926;
     return p;
   };
+  const next = color === "pink" ? pink : color === "brown" ? brown : white;
   // The filter settles before the noise is kept, so its start isn't quieter than the rest.
-  for (let i = 0; i < 8192; i++) pink();
+  for (let i = 0; i < 8192; i++) next();
   const out = new Float32Array(length);
   let sum = 0;
-  for (let i = 0; i < length; i++) sum += out[i] = pink();
+  for (let i = 0; i < length; i++) sum += out[i] = next();
   const mean = sum / (length || 1);
   let square = 0;
   for (let i = 0; i < length; i++) square += (out[i] -= mean) ** 2;
@@ -273,11 +279,11 @@ function playBeats(c: AudioContext, m: GainNode, beat: number | null) {
   beats.gain.gain.setTargetAtTime(BEAT_AMP * state.volume * state.volume, now, 0.3);
 }
 
-/** A sound's audio: the recording, decoded, or pink noise, made. */
+/** A sound's audio: the recording, decoded, or the noise, made. */
 async function load(c: AudioContext, sound: AmbientSound): Promise<AudioBuffer> {
   if ("noise" in sound) {
     const buffer = c.createBuffer(2, Math.round((NOISE_S + LOOP_FADE_S) * c.sampleRate), c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) buffer.getChannelData(ch).set(pinkNoise(buffer.length, ch + 1));
+    for (let ch = 0; ch < 2; ch++) buffer.getChannelData(ch).set(makeNoise(sound.noise, buffer.length, ch + 1));
     return buffer;
   }
   const res = await fetch(`/sounds/${sound.file}`);

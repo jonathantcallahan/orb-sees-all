@@ -3440,6 +3440,7 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 .segmented.ambient-choices { display: flex; flex-wrap: wrap; border-radius: 12px; }
 .ambient-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .ambient-label, .ambient-row .segmented button { white-space: nowrap; }
+.ambient-row .segmented { flex-wrap: wrap; border-radius: 12px; }
 .ambient-label { color: var(--muted); }
 .ambient-note { font-size: 11px; line-height: 1.4; color: var(--muted); }
 .ambient-note a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--muted) 45%, transparent); text-underline-offset: 2px; }

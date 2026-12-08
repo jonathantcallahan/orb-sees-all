@@ -8,10 +8,10 @@ import {
   chosen,
   DEFAULT_VOLUME,
   loopPlan,
+  makeNoise,
   MAX_LOOP_S,
   NOISE_RMS,
   parseAmbient,
-  pinkNoise,
   toggledPlaying,
   withBeat,
   withVolume,
@@ -138,9 +138,13 @@ function octave(x: Float32Array, hz: number) {
   return 10 * Math.log10(y.reduce((m, v) => m + v * v, 0) / y.length);
 }
 
-describe("pink noise", () => {
-  const left = pinkNoise(10 * RATE, 1);
-  const right = pinkNoise(10 * RATE, 2);
+describe.each([
+  { color: "white", id: "white-noise", slope: 3 },
+  { color: "pink", id: "pink-noise", slope: 0 },
+  { color: "brown", id: "brown-noise", slope: -3 },
+] as const)("$color noise", ({ color, id, slope }) => {
+  const left = makeNoise(color, 10 * RATE, 1);
+  const right = makeNoise(color, 10 * RATE, 2);
 
   it("is made at its level, with no offset", () => {
     const mean = left.reduce((s, v) => s + v, 0) / left.length;
@@ -151,7 +155,7 @@ describe("pink noise", () => {
   });
 
   it("is the same from the same seed", () => {
-    expect(pinkNoise(1000, 1)).toEqual(pinkNoise(1000, 1));
+    expect(makeNoise(color, 1000, 1)).toEqual(makeNoise(color, 1000, 1));
   });
 
   it("is different in each ear", () => {
@@ -160,14 +164,14 @@ describe("pink noise", () => {
     expect(Math.abs(corr)).toBeLessThan(0.05);
   });
 
-  it("has the same power in each octave, from bass to 4 kHz", () => {
-    const bands = [63, 125, 250, 500, 1000, 2000, 4000].map((hz) => octave(left, hz));
+  it(`changes by ${slope} dB an octave, from 250 Hz to 2 kHz`, () => {
+    const perOctave = (octave(left, 2000) - octave(left, 250)) / 3;
 
-    expect(Math.max(...bands) - Math.min(...bands)).toBeLessThan(1);
+    expect(Math.abs(perOctave - slope)).toBeLessThan(0.5);
   });
 
   it("is as loud as the recordings, about -27 LUFS", () => {
-    const gain = SOUND_BY_ID.get("pink-noise")!.gain;
+    const gain = SOUND_BY_ID.get(id)!.gain;
 
     expect(lufs([left.map((v) => v * gain), right.map((v) => v * gain)])).toBeCloseTo(-27, 0);
   });

@@ -6,10 +6,11 @@ import { ExternalLink, MediaIcon } from "./common";
 
 /**
  * The ambient sound's controls, in Settings and in its badge's card: play or pause and the volume,
- * then the sounds to pick from (picking one plays it; None stops it), then its versions if it has
- * more than one, then the binaural beat to play under it, then who recorded it and its licence.
+ * then the sounds to pick from (picking one plays it), then its versions if it has
+ * more than one, then the binaural beat to play under it, then (with `credit`, in Settings) who
+ * recorded it and its licence.
  */
-export function AmbientControls() {
+export function AmbientControls({ credit = false }: { credit?: boolean }) {
   const ambient = useAmbient();
   const sound = ambient.sound ? SOUND_BY_ID.get(ambient.sound) : undefined;
   const failed = ambient.failed ? SOUND_BY_ID.get(ambient.failed) : undefined;
@@ -34,18 +35,11 @@ export function AmbientControls() {
         />
       </div>
       <div className="segmented ambient-choices" role="radiogroup" aria-label="Ambient sound">
-        {[null, ...SOUND_GROUPS].map((g) => {
-          const on = g ? g === group : !sound;
+        {SOUND_GROUPS.map((g) => {
+          const on = g === group;
           return (
-            <button
-              key={g?.name ?? "none"}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              className={on ? "on" : undefined}
-              onClick={() => chooseAmbient(on && sound ? sound.id : (g?.versions[0].id ?? null))}
-            >
-              {g?.name ?? "None"}
+            <button key={g.name} type="button" role="radio" aria-checked={on} className={on ? "on" : undefined} onClick={() => chooseAmbient(on && sound ? sound.id : g.versions[0].id)}>
+              {g.name}
             </button>
           );
         })}
@@ -79,17 +73,13 @@ export function AmbientControls() {
         </div>
       </div>
       {failed && <span className="ambient-note setting-note-error">Couldn't play {failed.name}.</span>}
-      {sound && "file" in sound && (
+      {credit && sound && "file" in sound && (
         <span className="ambient-note">
           {sound.name}
           {sound.version && ` (${sound.version.toLowerCase()})`} recorded by <ExternalLink href={sound.source}>{sound.author}</ExternalLink>, {sound.license}
         </span>
       )}
-      {ambient.beat !== null && (
-        <span className="ambient-note">
-          {sound ? "Beats need headphones. The research on them is mixed, so see whether they help you." : "Beats play under a sound, so pick one to hear them."}
-        </span>
-      )}
+      {ambient.beat !== null && !sound && <span className="ambient-note">Beats play under a sound, so pick one to hear them.</span>}
     </div>
   );
 }
