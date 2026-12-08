@@ -62,6 +62,21 @@ describe("the Dashboard's chats", () => {
     expect(text).not.toContain("- site:");
   });
 
+  it("are told a split chart's groups, day by day for its own chat and the latest for another chart's", () => {
+    const split = parseConfig({
+      ...config,
+      sections: [config.sections[0], { title: "Site", metrics: [{ id: "errors", label: "Errors", unit: "count", source: "site", breakdown: { by: "error type", read: "each type's count" } }] }],
+    })!;
+    const kept = { ...data, errors: { ...data.errors, groups: { "2026-12-02": [{ name: "TypeError", value: 30 }], "2026-12-03": [{ name: "TypeError", value: 25 }] } } };
+
+    const [chart, all] = [dashboardChatText({ kind: "chart", id: "errors" }, split, kept, NOW)!, dashboardChatText({ kind: "chart", id: "revenue" }, split, kept, NOW)!];
+
+    expect(chart).toContain("Split by error type (the biggest, and the rest as Other), by day, oldest first:\n    TypeError:");
+    expect(chart).toContain("2026-12-02 30; 2026-12-03 25");
+    expect(chart).toContain("How each error type is read: each type's count");
+    expect(all).toContain("By error type (the rest as Other), Thu, Dec 3: TypeError 25; Other 5");
+  });
+
   it("have nothing to say about a chart that isn't on the dashboard, or with no dashboard", () => {
     expect([dashboardChatText({ kind: "chart", id: "made_up" }, config, data, NOW), dashboardChatText({ kind: "dashboard" }, null, data, NOW)]).toEqual([null, null]);
   });

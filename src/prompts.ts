@@ -6,7 +6,7 @@ import { projectsOn, tasksOn, watchedTopicsOn } from "./features";
 import { globalActionDocs } from "./openInClaude";
 import { slackTarget } from "./projects";
 import type { Learning } from "./feedback";
-import { weekEnd, type Interval } from "./dashboard";
+import { GROUPS, weekEnd, type Breakdown, type Interval } from "./dashboard";
 
 /** Who the user is, as the prompts describe them. Learned in the background (learnRole); generic by default. */
 const DEFAULT_PROFILE = "a professional who uses this planner to run their work";
@@ -710,13 +710,14 @@ ${JSON_ONLY} Shape: {"topic": string|null, "area": string|null, "opportunities":
  * setup: how to read them there, and each metric's part of it. The run copies what the tools return
  * and works nothing out itself; ratios between metrics are worked out in Mochi (see series).
  */
-export function dashboardPrompt(p: { how: string; metrics: { id: string; label: string; read: string }[]; interval: Interval; dates: string[] }): string {
+export function dashboardPrompt(p: { how: string; metrics: { id: string; label: string; read: string; breakdown?: Breakdown }[]; interval: Interval; dates: string[] }): string {
   const latest = p.dates[p.dates.length - 1];
   const which =
     p.interval === "day"
       ? `Days run midnight to midnight in UTC and are named by their date. The days wanted, oldest first: ${p.dates.join(", ")}. Don't read past ${latest}.`
       : `Weeks run Monday to Sunday in UTC and are named by their Monday. The weeks wanted, oldest first: ${p.dates.join(", ")}. The latest ends ${weekEnd(latest)}: don't read past it.`;
   const one = p.interval === "day" ? "day" : "week";
+  const split = p.metrics.some((m) => m.breakdown);
   return `Read ${p.interval === "day" ? "daily" : "weekly"} numbers for the user's dashboard. ${READ_ONLY}
 
 ${which}
@@ -725,15 +726,20 @@ How to read them:
 ${p.how.trim()}
 
 The numbers, by id:
-${p.metrics.map((m) => `- ${m.id} (${m.label}): ${m.read.trim()}`).join("\n")}
+${p.metrics.map((m) => `- ${m.id} (${m.label}): ${m.read.trim()}${m.breakdown ? `\n  Split by ${m.breakdown.by}: ${m.breakdown.read.trim()}` : ""}`).join("\n")}
 
 Rules:
 - Copy each number exactly as a tool returns it, at full precision: don't round, convert or rescale it (a rate stays a fraction, money stays in dollars, a time stays in the tool's unit).
 - A ${one} a tool has no data for is null. Never estimate one or fill one in.
 - If a call fails or times out, make it again, up to twice more. If it still fails, its numbers are null, and problems says what failed.
-- For each metric, give one link where the user can see it (a chart, query or search address a tool returned), or null.
+- For each metric, give one link where the user can see it (a chart, query or search address a tool returned), or null.${
+    split
+      ? `
+- For a metric split by something, also give its groups: for every ${one} wanted, up to ${GROUPS} of them as its split says, biggest first, each named as the tool names it, with its number copied the same way. A ${one} with none has an empty list; a ${one} you couldn't read is left out.`
+      : ""
+  }
 
-${JSON_ONLY} Shape: {"metrics": [{"id": string, "points": [{"date": "YYYY-MM-DD", "value": number|null}], "link": string|null}], "problems": [string]}. One entry for each id above, with a point for every ${one} wanted, its date ${p.interval === "day" ? "the day's" : "the week's Monday"}.`;
+${JSON_ONLY} Shape: {"metrics": [{"id": string, "points": [{"date": "YYYY-MM-DD", "value": number|null}], ${split ? `"groups": [{"date": "YYYY-MM-DD", "top": [{"name": string, "value": number}]}], ` : ""}"link": string|null}], "problems": [string]}. One entry for each id above, with a point for every ${one} wanted, its date ${p.interval === "day" ? "the day's" : "the week's Monday"}.${split ? " Only metrics split by something have groups." : ""}`;
 }
 
 /**

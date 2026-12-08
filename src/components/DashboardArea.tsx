@@ -1,6 +1,24 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { average, dayLabel, formatFull, formatShort, latestChange, metricInterval, periodLabel, periods, series, weekLabel, type DashboardConfig, type DashboardMetric, type Interval, type MetricData, type Unit } from "../dashboard";
+import {
+  average,
+  dayLabel,
+  formatFull,
+  formatShort,
+  groupLines,
+  latestChange,
+  metricInterval,
+  periodLabel,
+  periods,
+  series,
+  weekLabel,
+  type DashboardConfig,
+  type DashboardMetric,
+  type GroupLine,
+  type Interval,
+  type MetricData,
+  type Unit,
+} from "../dashboard";
 import { chartChatKey, DASHBOARD_CHAT, type DashboardChatAbout } from "../dashboardChat";
 import * as db from "../db";
 import { dataVersion, maybeRefreshDashboard } from "../jobs";
@@ -122,6 +140,7 @@ export function DashboardView({
                     interval={interval}
                     at={at}
                     values={series(m, data, at)}
+                    groups={groupLines(m, data, at)}
                     link={linkOf(m, data)}
                     chatting={chat === m.id}
                     onChat={onChat && (() => onChat(m))}
@@ -144,13 +163,15 @@ function linkOf(m: DashboardMetric, data: Record<string, MetricData>): string | 
 /**
  * A metric's card: its name (what it is, on hover) and Chat button, the latest week's or day's value,
  * its change from the one before (green when it's good news, red when it isn't), the average of them
- * all, and its weeks or days as a line.
+ * all, and its weeks or days as a line, or for one split by something, a line for each of its biggest
+ * groups, named in a legend under it.
  */
 function MetricCard({
   metric,
   interval,
   at,
   values,
+  groups,
   link,
   chatting,
   onChat,
@@ -159,6 +180,7 @@ function MetricCard({
   interval: Interval;
   at: string[];
   values: (number | null)[];
+  groups: GroupLine[] | null;
   link: string | null;
   chatting: boolean;
   onChat?: () => void;
@@ -221,24 +243,74 @@ function MetricCard({
           <span className="muted">{`${counted}-${interval === "day" ? "day" : "wk"} avg`}</span> {formatShort(avg, metric.unit)}
         </div>
       )}
-      <TrendLine label={metric.label} unit={metric.unit} interval={interval} at={at} values={values} />
+      <TrendLine label={metric.label} unit={metric.unit} interval={interval} at={at} values={values} groups={groups} />
       <div className="dash-axis">
         <span>{shortDate(at[0])}</span>
         <span>{shortDate(at[at.length - 1])}</span>
       </div>
+      {groups && metric.breakdown && (
+        <ul className="dash-legend" aria-label={`${metric.label} by ${metric.breakdown.by}`}>
+          <li className="dash-legend-by">By {metric.breakdown.by}</li>
+          {groups.map((g, i) => (
+            <li key={g.name} title={g.name}>
+              <span className={`dash-key ${seriesClass(g, i)}`} aria-hidden />
+              <span className="dash-legend-name">{g.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </article>
   );
 }
 
 const shortDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
+/** A split metric's line's color: its place among the biggest groups, or the rest's gray. */
+const seriesClass = (line: GroupLine, i: number) => (line.other ? "dash-s-other" : `dash-s${i + 1}`);
+
 /**
- * A metric's weeks or days as a line, broken where one has no number, between its lowest and highest
- * (labeled at the line's right); pointing at it, or arrowing along it, shows one's value.
+ * A line through some weeks' or days' numbers, broken where one has none (a lone one is a dot), and
+ * the same runs filled down to the bottom.
  */
-function TrendLine({ label, unit, interval, at, values }: { label: string; unit: Unit; interval: Interval; at: string[]; values: (number | null)[] }) {
+function linePaths(values: (number | null)[], x: (i: number) => number, y: (v: number) => number): { line: string; fill: string } {
+  const runs: number[][] = [];
+  values.forEach((v, i) => {
+    if (v === null) return;
+    if (i > 0 && values[i - 1] !== null && runs.length) runs[runs.length - 1].push(i);
+    else runs.push([i]);
+  });
+  return {
+    line: runs.map((r) => (r.length === 1 ? `M${x(r[0])} ${y(values[r[0]]!)}h0` : r.map((i, k) => `${k ? "L" : "M"}${x(i)} ${y(values[i]!)}`).join(""))).join(""),
+    fill: runs
+      .filter((r) => r.length > 1)
+      .map((r) => `M${x(r[0])} 100${r.map((i) => `L${x(i)} ${y(values[i]!)}`).join("")}L${x(r[r.length - 1])} 100Z`)
+      .join(""),
+  };
+}
+
+/**
+ * A metric's weeks or days as a line between its lowest and highest (labeled at the line's right), or
+ * with `groups`, a line for each group; pointing at it, or arrowing along it, shows one's value, and
+ * each group's.
+ */
+function TrendLine({
+  label,
+  unit,
+  interval,
+  at,
+  values,
+  groups,
+}: {
+  label: string;
+  unit: Unit;
+  interval: Interval;
+  at: string[];
+  values: (number | null)[];
+  groups: GroupLine[] | null;
+}) {
   const [hover, setHover] = useState<number | null>(null);
-  const nums = values.filter((v): v is number => typeof v === "number");
+  const drawn = groups ?? [{ name: label, values }];
+  const nums = drawn.flatMap((l) => l.values.filter((v): v is number => typeof v === "number"));
   if (!nums.length) return <div className="dash-plot empty" aria-hidden />;
   const [lo, hi] = [Math.min(...nums), Math.max(...nums)];
   const pad = (hi - lo || Math.abs(hi) || 1) * 0.1;
@@ -246,16 +318,8 @@ function TrendLine({ label, unit, interval, at, values }: { label: string; unit:
   const n = values.length;
   const x = (i: number) => (n > 1 ? (i / (n - 1)) * 100 : 50);
   const y = (v: number) => (1 - (v - bottom) / (top - bottom)) * 100;
-  // The line in runs of weeks or days that have numbers, and the same runs filled down to the bottom.
-  const runs: number[][] = [];
-  values.forEach((v, i) => {
-    if (v === null) return;
-    if (i > 0 && values[i - 1] !== null && runs.length) runs[runs.length - 1].push(i);
-    else runs.push([i]);
-  });
-  const line = runs.map((r) => r.map((i, k) => `${k ? "L" : "M"}${x(i)} ${y(values[i]!)}`).join("")).join("");
-  const fill = runs.filter((r) => r.length > 1).map((r) => `M${x(r[0])} 100${r.map((i) => `L${x(i)} ${y(values[i]!)}`).join("")}L${x(r[r.length - 1])} 100Z`).join("");
-  const lastAt = values.map((v, i) => (v === null ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
+  const single = groups ? null : linePaths(values, x, y);
+  const lastAt = drawn.reduce((m, l) => Math.max(m, l.values.findLastIndex((v) => v !== null)), -1);
   const shown = hover;
   const tipX = shown === null ? 0 : x(shown);
   // The week nearest the pointer, along the lines (the scale's labels sit to their right).
@@ -263,12 +327,16 @@ function TrendLine({ label, unit, interval, at, values }: { label: string; unit:
     const rect = (plot.querySelector(".dash-lines") ?? plot).getBoundingClientRect();
     return Math.max(0, Math.min(n - 1, Math.round(((clientX - rect.left) / rect.width) * (n - 1))));
   };
+  const said =
+    shown === null
+      ? ""
+      : `; ${periodLabel(at[shown], interval)}: ${formatFull(values[shown], unit)}${groups ? `, ${groups.map((g) => `${g.name} ${g.values[shown] === null ? "none" : formatFull(g.values[shown], unit)}`).join(", ")}` : ""}`;
   return (
     <div
       className="dash-plot"
       tabIndex={0}
       role="img"
-      aria-label={`${label}, ${n} ${interval}s${shown === null ? "" : `; ${periodLabel(at[shown], interval)}: ${formatFull(values[shown], unit)}`}`}
+      aria-label={`${label}, ${n} ${interval}s${said}`}
       onPointerMove={(e) => setHover(nearest(e.clientX, e.currentTarget))}
       onPointerLeave={() => setHover(null)}
       onFocus={() => setHover(lastAt >= 0 ? lastAt : n - 1)}
@@ -283,8 +351,23 @@ function TrendLine({ label, unit, interval, at, values }: { label: string; unit:
       <div className="dash-lines">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <path className="dash-grid-line" d={`M0 ${y(hi)}H100M0 ${y(lo)}H100`} />
-          <path className="dash-fill" d={fill} />
-          <path className="dash-line" d={line} />
+          {single ? (
+            <>
+              <path className="dash-fill" d={single.fill} />
+              <path className="dash-line" d={single.line} />
+            </>
+          ) : (
+            // The biggest group drawn last, on top; each set off from those under it by a ring of the card's color.
+            groups!
+              .map((g, i) => ({ g, i, d: linePaths(g.values, x, y).line }))
+              .reverse()
+              .map(({ g, i, d }) => (
+                <g key={g.name} className={seriesClass(g, i)}>
+                  <path className="dash-halo" d={d} />
+                  <path className="dash-series" d={d} />
+                </g>
+              ))
+          )}
         </svg>
         {/* The highest and lowest numbers, at the line's right end. */}
         <span className="dash-scale" style={{ top: `${y(hi)}%` }} aria-hidden>
@@ -295,15 +378,31 @@ function TrendLine({ label, unit, interval, at, values }: { label: string; unit:
             {formatShort(lo, unit)}
           </span>
         )}
-        {lastAt >= 0 && shown === null && <span className="dash-dot" style={{ left: `${x(lastAt)}%`, top: `${y(values[lastAt]!)}%` }} aria-hidden />}
+        {!groups && lastAt >= 0 && shown === null && <span className="dash-dot" style={{ left: `${x(lastAt)}%`, top: `${y(values[lastAt]!)}%` }} aria-hidden />}
         {shown !== null && (
           <>
             <span className="dash-cross" style={{ left: `${tipX}%` }} aria-hidden />
-            {values[shown] !== null && <span className="dash-dot" style={{ left: `${tipX}%`, top: `${y(values[shown]!)}%` }} aria-hidden />}
-            <div className="card meeting-card hover-tip small dash-tip" role="tooltip" style={tipX > 60 ? { right: `${100 - tipX}%` } : { left: `${tipX}%` }}>
+            {groups
+              ? groups.map((g, i) =>
+                  g.values[shown] === null ? null : <span key={g.name} className={`dash-dot ${seriesClass(g, i)}`} style={{ left: `${tipX}%`, top: `${y(g.values[shown]!)}%` }} aria-hidden />,
+                )
+              : values[shown] !== null && <span className="dash-dot" style={{ left: `${tipX}%`, top: `${y(values[shown]!)}%` }} aria-hidden />}
+            <div
+              className={`card meeting-card hover-tip small dash-tip${groups ? " wide" : ""}`}
+              role="tooltip"
+              // A group's tooltip spans the chart, so its rows fit wherever the pointer is.
+              style={groups ? undefined : tipX > 60 ? { right: `${100 - tipX}%` } : { left: `${tipX}%` }}
+            >
               <div>
                 <strong>{formatFull(values[shown], unit)}</strong> <span className="muted">· {periodLabel(at[shown], interval)}</span>
               </div>
+              {groups?.map((g, i) => (
+                <div key={g.name} className="dash-tip-row">
+                  <span className={`dash-key ${seriesClass(g, i)}`} aria-hidden />
+                  <span className="dash-tip-name">{g.name}</span>
+                  <span className="dash-tip-value">{g.values[shown] === null ? "—" : formatFull(g.values[shown], unit)}</span>
+                </div>
+              ))}
             </div>
           </>
         )}

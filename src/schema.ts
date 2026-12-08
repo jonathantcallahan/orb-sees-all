@@ -930,6 +930,11 @@ export const DashboardRead = z.object({
       z.object({
         id: z.string(),
         points: z.array(z.object({ date: z.string(), value: z.number().nullable().catch(null) })).catch([]),
+        /** For a metric split by something: each week's or day's biggest groups, biggest first. */
+        groups: z
+          .array(z.object({ date: z.string(), top: z.array(z.object({ name: z.string(), value: z.number().nullable().catch(null) })).catch([]) }))
+          .optional()
+          .catch(undefined),
         link: z.string().nullable().catch(null),
       }),
     )

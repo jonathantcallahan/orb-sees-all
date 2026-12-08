@@ -28,12 +28,29 @@ const KEEP = 120;
 
 const DAY_MS = 24 * 60 * 60_000;
 
+/** The most groups a metric split by something is read and shown with, the biggest first. */
+export const GROUPS = 4;
+
 /** What a number is: a fraction shown as a percent, dollars, a count, days, milliseconds, or a plain number. */
 export const Unit = z.enum(["percent", "usd", "count", "days", "ms", "number"]);
 export type Unit = z.infer<typeof Unit>;
 
 /** How often a source's numbers are: one a week, or one a day. */
 export type Interval = "week" | "day";
+
+/** Units whose numbers add up, so a metric's groups and the rest (Other) make up its total. */
+const ADDITIVE = new Set<Unit>(["count", "usd"]);
+
+/** A metric also read for each of its biggest groups (error types, pages, routes), shown as a line each. */
+const Breakdown = z.object({
+  /** What its groups are, for the legend: "error type", "page", "route". */
+  by: z.string().min(1),
+  /** How its source reads each group's number for a week or day, for the run. */
+  read: z.string(),
+  /** A group missing from a week or day that was read had none (failed requests by route), rather than too few to list. */
+  absentIsZero: z.boolean().optional(),
+});
+export type Breakdown = z.infer<typeof Breakdown>;
 
 const Metric = z.object({
   id: z.string().min(1),
@@ -49,6 +66,8 @@ const Metric = z.object({
   about: z.string().optional(),
   /** Whether a fall is good news (time in a queue, errors, page load). */
   lowerIsBetter: z.boolean().optional(),
+  /** Also read for its biggest groups. One that can't be read is left out, rather than losing the whole setup. */
+  breakdown: Breakdown.optional().catch(undefined),
 });
 export type DashboardMetric = z.infer<typeof Metric>;
 
@@ -75,9 +94,20 @@ export const DashboardConfig = z.object({
 });
 export type DashboardConfig = z.infer<typeof DashboardConfig>;
 
-/** What's kept of a metric's reads: its number each week or day (null when its source had none), and where to see it. */
+/** One of a metric's groups for a week or day, as read. */
+export interface GroupRead {
+  name: string;
+  value: number | null;
+}
+
+/**
+ * What's kept of a metric's reads: its number each week or day (null when its source had none), and
+ * where to see it. For a metric split by something, each week's or day's biggest groups, biggest first
+ * (an empty list when it had none).
+ */
 export interface MetricData {
   points: Record<string, number | null>;
+  groups?: Record<string, GroupRead[]>;
   link?: string | null;
   read_at: string;
 }
@@ -127,6 +157,9 @@ export function metricInterval(config: DashboardConfig, metric: DashboardMetric)
 
 const hasNumber = (data: MetricData | undefined, at: string) => typeof data?.points[at] === "number";
 
+/** Whether a split metric's groups were never read for a week or day. */
+const groupsUnread = (metric: DashboardMetric, data: MetricData | undefined, at: string) => !!metric.breakdown && !metric.derive && !(at in (data?.groups ?? {}));
+
 /** A metric's number for each week or day (null where there's none), read or worked out. */
 export function series(metric: DashboardMetric, data: Record<string, MetricData>, at: string[]): (number | null)[] {
   if (metric.derive) {
@@ -148,25 +181,32 @@ export function sourceMetrics(config: DashboardConfig, source: string): Dashboar
 /**
  * The weeks or days a refresh asks a source for: all of them, when it reads them all at once or the
  * refresh was asked for; otherwise those any of its metrics has no number for, and hasn't been told
- * there's none (a recent one is asked again, as its data may have been late).
+ * there's none (a recent one is asked again, as its data may have been late), or a split one's groups
+ * were never read for.
  */
 export function wantedPeriods(source: DashboardSource, metrics: DashboardMetric[], data: Record<string, MetricData>, at: string[], force: boolean): string[] {
   if (!source.oneAtATime || force) return at;
   const recent = new Set(at.slice(-RECENT));
-  return at.filter((w) => metrics.some((m) => !hasNumber(data[m.id], w) && (recent.has(w) || !(w in (data[m.id]?.points ?? {})))));
+  return at.filter((w) =>
+    metrics.some((m) => (!hasNumber(data[m.id], w) && (recent.has(w) || !(w in (data[m.id]?.points ?? {})))) || groupsUnread(m, data[m.id], w)),
+  );
 }
 
-/** One metric as a run read it: a number for each week (by its Monday) or day. */
+/** One metric as a run read it: a number for each week (by its Monday) or day, and for one split by something, its groups. */
 export interface MetricRead {
   id: string;
   points: { date: string; value: number | null }[];
+  groups?: { date: string; top: GroupRead[] }[];
   link: string | null;
 }
 
+const finite = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
 /**
  * What's kept after a run: each of the source's metrics with the weeks or days it read. A number
- * replaces what was there; an empty one never replaces a number. Those it wasn't asked for, and metrics
- * it doesn't read, are left out; only the latest KEEP are kept.
+ * replaces what was there; an empty one never replaces a number. Groups are kept the same way, a
+ * week's or day's list at a time. Those it wasn't asked for, and metrics it doesn't read, are left
+ * out; only the latest KEEP are kept.
  */
 export function mergeReads(
   data: Record<string, MetricData>,
@@ -184,12 +224,20 @@ export function mergeReads(
     const points = { ...(before?.points ?? {}) };
     for (const p of read.points) {
       if (!wanted.has(p.date)) continue;
-      const value = typeof p.value === "number" && Number.isFinite(p.value) ? p.value : null;
+      const value = finite(p.value);
       if (value !== null || typeof points[p.date] !== "number") points[p.date] = value;
     }
+    const groups = { ...(before?.groups ?? {}) };
+    for (const g of read.groups ?? []) {
+      if (!wanted.has(g.date)) continue;
+      const top = g.top.flatMap((t) => (finite(t.value) === null || !t.name.trim() ? [] : [{ name: t.name.trim(), value: finite(t.value) }])).slice(0, GROUPS);
+      if (top.length || !groups[g.date]?.length) groups[g.date] = top;
+    }
     const kept = Object.keys(points).sort().slice(-KEEP);
+    const keptGroups = Object.keys(groups).sort().slice(-KEEP);
     out[read.id] = {
       points: Object.fromEntries(kept.map((w) => [w, points[w]])),
+      ...(keptGroups.length ? { groups: Object.fromEntries(keptGroups.map((w) => [w, groups[w]])) } : {}),
       link: read.link || before?.link || null,
       read_at: now.toISOString(),
     };
@@ -198,13 +246,55 @@ export function mergeReads(
 }
 
 /**
- * Whether a refresh should read a source: one of its metrics has no number for its latest complete
- * week or day yet, and its last try (if any) was long enough ago that the data may have come in since.
+ * Whether a refresh should read a source: one of its metrics has no number (or a split one, no groups)
+ * for its latest complete week or day yet, and its last try (if any) was long enough ago that the data
+ * may have come in since.
  */
 export function sourceDue(config: DashboardConfig, source: DashboardSource, data: Record<string, MetricData>, now: Date, lastTry: number | null): boolean {
   if (lastTry !== null && now.getTime() - lastTry < RETRY_MS) return false;
   const latest = periods(source.interval, now).at(-1)!;
-  return sourceMetrics(config, source.id).some((m) => !hasNumber(data[m.id], latest));
+  return sourceMetrics(config, source.id).some((m) => !hasNumber(data[m.id], latest) || groupsUnread(m, data[m.id], latest));
+}
+
+/** One of a split metric's lines: a group's number for each week or day shown, or for a total that adds up, the rest. */
+export interface GroupLine {
+  name: string;
+  values: (number | null)[];
+  other?: boolean;
+}
+
+/**
+ * A split metric's groups as lines over the weeks or days shown, or null when it isn't split or none
+ * were read. The biggest across them come first (by how often each was listed, and how high); GROUPS
+ * of them, or for a total that adds up, one fewer and the rest as Other. A group not listed for a week
+ * or day that was read has no number there, or none at all when the split says so.
+ */
+export function groupLines(metric: DashboardMetric, data: Record<string, MetricData>, at: string[]): GroupLine[] | null {
+  if (!metric.breakdown || metric.derive) return null;
+  const groups = data[metric.id]?.groups ?? {};
+  const score = new Map<string, number>();
+  for (const w of at) (groups[w] ?? []).forEach((g, i) => score.set(g.name, (score.get(g.name) ?? 0) + GROUPS - i));
+  if (!score.size) return null;
+  const rest = ADDITIVE.has(metric.unit);
+  const names = [...score]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, rest ? GROUPS - 1 : GROUPS)
+    .map(([name]) => name);
+  const zero = !!metric.breakdown.absentIsZero;
+  const lines: GroupLine[] = names.map((name) => ({
+    name,
+    values: at.map((w) => {
+      const list = groups[w];
+      if (!list) return null;
+      return list.find((g) => g.name === name)?.value ?? (zero ? 0 : null);
+    }),
+  }));
+  if (rest) {
+    const total = series(metric, data, at);
+    const other = at.map((w, i) => (total[i] === null || !groups[w] ? null : Math.max(0, total[i]! - lines.reduce((sum, l) => sum + (l.values[i] ?? 0), 0))));
+    if (other.some((v) => v !== null)) lines.push({ name: "Other", values: other, other: true });
+  }
+  return lines;
 }
 
 /** The change from the one before last to the last, as a fraction of the earlier (none from nothing to nothing), or null. */

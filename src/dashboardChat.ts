@@ -7,6 +7,7 @@
 
 import {
   allMetrics,
+  groupLines,
   latestChange,
   metricInterval,
   periodLabel,
@@ -56,9 +57,20 @@ function metricText(config: DashboardConfig, m: DashboardMetric, data: Record<st
     `  Latest, ${periodLabel(at[at.length - 1], interval)}: ${formatFull(values[values.length - 1], m.unit)}${change === null ? "" : ` (${change >= 0 ? "up" : "down"} ${Math.abs(change * 100).toFixed(1)}% from the ${interval} before)`}`,
   );
   if (every) lines.push(`  By ${interval}, oldest first: ${at.map((d, i) => `${d} ${formatFull(values[i], m.unit)}`).join("; ")}`);
+  const groups = groupLines(m, data, at);
+  if (groups && m.breakdown) {
+    const rest = groups.some((g) => g.other) ? ", and the rest as Other" : "";
+    if (every) {
+      lines.push(`  Split by ${m.breakdown.by} (the biggest${rest}), by ${interval}, oldest first:`);
+      for (const g of groups) lines.push(`    ${g.name}: ${at.map((d, i) => `${d} ${formatFull(g.values[i], m.unit)}`).join("; ")}`);
+    } else {
+      lines.push(`  By ${m.breakdown.by}${rest ? " (the rest as Other)" : ""}, ${periodLabel(at[at.length - 1], interval)}: ${groups.map((g) => `${g.name} ${formatFull(g.values[g.values.length - 1], m.unit)}`).join("; ")}`);
+    }
+  }
   const link = m.derive ? data[m.derive.divide[0]]?.link : data[m.id]?.link;
   if (link) lines.push(`  Where to see it: ${link}`);
   if (m.read) lines.push(`  How it's read: ${m.read}`);
+  if (m.breakdown) lines.push(`  How each ${m.breakdown.by} is read: ${m.breakdown.read}`);
   return lines.join("\n");
 }
 

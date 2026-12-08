@@ -1050,7 +1050,7 @@ function readDashboardSource(config: DashboardConfig, source: DashboardSource, f
       status(`Reading the dashboard's numbers from ${name}`);
       const { data, costUsd } = await runClaude({
         onStatus: status,
-        prompt: dashboardPrompt({ how: source.how, metrics: metrics.map((m) => ({ id: m.id, label: m.label, read: m.read ?? "" })), interval: source.interval, dates: wanted }),
+        prompt: dashboardPrompt({ how: source.how, metrics: metrics.map((m) => ({ id: m.id, label: m.label, read: m.read ?? "", breakdown: m.breakdown })), interval: source.interval, dates: wanted }),
         schema: DashboardRead,
         tools,
         model: await model(),

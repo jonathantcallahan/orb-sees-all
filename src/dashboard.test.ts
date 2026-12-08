@@ -5,6 +5,7 @@ import {
   dayLabel,
   formatFull,
   formatShort,
+  groupLines,
   latestChange,
   mergeReads,
   metricInterval,
@@ -17,6 +18,7 @@ import {
   weekOf,
   type DashboardConfig,
   type DashboardMetric,
+  type GroupRead,
   type MetricData,
 } from "./dashboard";
 
@@ -41,6 +43,14 @@ const config = (over: Partial<DashboardConfig> = {}): DashboardConfig => ({
 
 const data = (points: Record<string, Record<string, number | null>>): Record<string, MetricData> =>
   Object.fromEntries(Object.entries(points).map(([id, p]) => [id, { points: p, read_at: "2026-12-01T00:00:00Z" }]));
+
+// A daily metric split by route, and one by error type, read with their groups.
+const byRoute: DashboardMetric = { id: "slow", label: "Slow", unit: "ms", source: "site", breakdown: { by: "route", read: "each route's p95" } };
+const byType: DashboardMetric = { id: "errors", label: "Errors", unit: "count", source: "site", breakdown: { by: "error type", read: "each type's count" } };
+const withGroups = (id: string, points: Record<string, number | null>, groups: Record<string, GroupRead[]>): Record<string, MetricData> => ({
+  [id]: { points, groups, read_at: "2026-12-01T00:00:00Z" },
+});
+const g = (...pairs: [string, number][]): GroupRead[] => pairs.map(([name, value]) => ({ name, value }));
 
 // A Friday.
 const NOW = new Date("2026-12-04T16:00:00Z");
@@ -103,6 +113,12 @@ describe("what a refresh asks for", () => {
   it("is all of it when the refresh was asked for", () => {
     expect(wantedPeriods(site, errors, data({ errors: { "2026-12-01": 1, "2026-12-02": 2, "2026-12-03": 3 } }), days, true)).toEqual(days);
   });
+
+  it("is, for a split metric, the days whose groups were never read", () => {
+    const kept = withGroups("slow", { "2026-12-01": 1, "2026-12-02": 2, "2026-12-03": 3 }, { "2026-12-01": [], "2026-12-03": g(["GET /", 3]) });
+
+    expect(wantedPeriods(site, [byRoute], kept, days, false)).toEqual(["2026-12-02"]);
+  });
 });
 
 describe("keeping what a run read", () => {
@@ -120,6 +136,30 @@ describe("keeping what a run read", () => {
     );
 
     expect(out.revenue.points).toEqual({ "2026-11-16": 7, "2026-11-23": 9 });
+  });
+
+  it("keeps a split metric's groups a day at a time, never letting an empty list replace one", () => {
+    const kept = withGroups("errors", { "2026-12-02": 5 }, { "2026-12-01": g(["TypeError", 4]), "2026-12-02": g(["TypeError", 3]) });
+
+    const out = mergeReads(
+      kept,
+      [
+        {
+          id: "errors",
+          link: null,
+          points: [],
+          groups: [
+            { date: "2026-12-02", top: [] },
+            { date: "2026-12-03", top: [{ name: " Error ", value: 2 }, { name: "Odd", value: null }, ...g(["A", 1], ["B", 1], ["C", 1], ["D", 1])] },
+          ],
+        },
+      ],
+      [byType],
+      ["2026-12-02", "2026-12-03"],
+      NOW,
+    );
+
+    expect(out.errors.groups).toEqual({ "2026-12-01": g(["TypeError", 4]), "2026-12-02": g(["TypeError", 3]), "2026-12-03": g(["Error", 2], ["A", 1], ["B", 1], ["C", 1]) });
   });
 
   it("leaves out metrics the source doesn't read", () => {
@@ -142,8 +182,51 @@ describe("whether a source is due a refresh", () => {
     expect(sourceDue(config(), site, data({ errors: { "2026-12-02": 1 } }), NOW, null)).toBe(true);
   });
 
+  it("is when a split metric's groups weren't read for yesterday", () => {
+    const split = config({ sections: [{ title: "Site", metrics: [byType] }] });
+
+    expect(sourceDue(split, site, withGroups("errors", { "2026-12-03": 1 }, { "2026-12-02": [] }), NOW, null)).toBe(true);
+  });
+
   it("waits a while after a try that came back without it", () => {
     expect(sourceDue(config(), site, {}, NOW, NOW.getTime() - RETRY_MS / 2)).toBe(false);
+  });
+});
+
+describe("a split metric's lines", () => {
+  const days = ["2026-12-01", "2026-12-02", "2026-12-03"];
+
+  it("are its biggest groups, by how often and how high each was listed", () => {
+    const kept = withGroups("slow", {}, { "2026-12-01": g(["B", 1], ["A", 2]), "2026-12-02": g(["A", 3], ["B", 4]), "2026-12-03": g(["A", 5], ["E", 6]) });
+
+    expect(groupLines({ ...byRoute }, kept, days)?.map((l) => [l.name, l.values])).toEqual([
+      ["A", [2, 3, 5]],
+      ["B", [1, 4, null]],
+      ["E", [null, null, 6]],
+    ]);
+  });
+
+  it("show none for a group a day didn't list, unless the split says that means none", () => {
+    const kept = withGroups("slow", {}, { "2026-12-01": g(["A", 0.2]), "2026-12-03": [] });
+
+    expect(groupLines({ ...byRoute, breakdown: { by: "route", read: "", absentIsZero: true } }, kept, days)?.[0].values).toEqual([0.2, null, 0]);
+  });
+
+  it("for a count, are one fewer, and the rest as Other", () => {
+    const groups = { "2026-12-01": g(["A", 50], ["B", 20], ["C", 10], ["D", 5]), "2026-12-02": g(["A", 40], ["B", 30], ["C", 10], ["D", 5]) };
+
+    const lines = groupLines(byType, withGroups("errors", { "2026-12-01": 100, "2026-12-02": 90, "2026-12-03": 80 }, groups), days);
+
+    expect(lines?.map((l) => [l.name, l.values, !!l.other])).toEqual([
+      ["A", [50, 40, null], false],
+      ["B", [20, 30, null], false],
+      ["C", [10, 10, null], false],
+      ["Other", [20, 10, null], true],
+    ]);
+  });
+
+  it("are null for a metric that isn't split, or whose groups weren't read", () => {
+    expect([groupLines({ ...byRoute, breakdown: undefined }, withGroups("slow", {}, { "2026-12-01": g(["A", 1]) }), days), groupLines(byRoute, {}, days)]).toEqual([null, null]);
   });
 });
 
@@ -179,5 +262,11 @@ describe("a setup as kept", () => {
 
   it("is null when it isn't one", () => {
     expect(parseConfig({ sections: "no" })).toBeNull();
+  });
+
+  it("drops a split it can't read, and keeps the rest", () => {
+    const parsed = parseConfig(config({ sections: [{ title: "Site", metrics: [{ ...byType, breakdown: { by: "" } as never }] }] }));
+
+    expect(parsed?.sections[0].metrics[0]).toMatchObject({ id: "errors", breakdown: undefined });
   });
 });
