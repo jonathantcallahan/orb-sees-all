@@ -1,6 +1,7 @@
 mod args;
 mod capture;
 mod chat_input;
+mod floating;
 mod guard;
 mod jira;
 mod listen;
@@ -976,10 +977,13 @@ fn setup_login_command() -> String {
 
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        floating::bring_on_screen(app, &window);
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+    // The app's back (from the floating orb, the menu bar or the Dock), so the orb stops floating.
+    floating::put_away(app);
 }
 
 fn migrations() -> Vec<Migration> {
@@ -1169,9 +1173,15 @@ pub fn run() {
             jira::jira_forget_token,
             jira::jira_has_token,
             web::fetch_page,
-            capture::start_capture
+            capture::start_capture,
+            floating::enter_orb_mode,
+            floating::orb_ready,
+            floating::leave_orb_mode,
+            floating::set_orb_state,
+            floating::orb_state
         ])
         .manage(listen::Listening::default())
+        .manage(floating::FloatingOrb::default())
         .manage(runs::Runs::default())
         .manage(chat_input::Gate::default())
         .setup(|app| {
@@ -1250,8 +1260,13 @@ pub fn run() {
         .on_window_event(|window, event| {
             // Closing the window hides it; the app keeps running in the menu bar.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let _ = window.hide();
                 api.prevent_close();
+                // Closing the floating orb brings the app back, as clicking it does.
+                if window.label() == floating::LABEL {
+                    show_main(window.app_handle());
+                    return;
+                }
+                let _ = window.hide();
                 // Windows users expect closing to quit, so say once that it's still running.
                 #[cfg(windows)]
                 tell_once_still_running(window.app_handle());

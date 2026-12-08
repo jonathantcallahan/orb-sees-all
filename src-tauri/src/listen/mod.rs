@@ -3,7 +3,8 @@
 //! kept or sent anywhere; it's reduced to those numbers as it arrives.
 //!
 //! The frontend starts listening when the orb appears (`start_listening`, with a channel for what
-//! it hears) and stops when it goes (`stop_listening`). Only one listener runs at a time.
+//! it hears) and stops when it goes (`stop_listening`). Only one listener runs at a time: the one
+//! for the window that asked last (the app's, or the floating orb's), which only that window stops.
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod analysis;
@@ -27,24 +28,36 @@ pub enum Heard {
     Status { state: &'static str, detail: Option<String> },
 }
 
-/// The listener now running, by its stop flag.
+/// The listener now running, by the window it's for and its stop flag.
 #[derive(Default)]
-pub struct Listening(Mutex<Option<Arc<AtomicBool>>>);
+pub struct Listening(Mutex<Option<(String, Arc<AtomicBool>)>>);
 
 impl Listening {
-    fn replace(&self, next: Option<Arc<AtomicBool>>) {
+    /// Stops the listener running (whichever window it's for) and puts `next` in its place.
+    fn replace(&self, next: Option<(String, Arc<AtomicBool>)>) {
         let mut current = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(stop) = current.take() {
+        if let Some((_, stop)) = current.take() {
             stop.store(true, Ordering::Relaxed);
         }
         *current = next;
     }
+
+    /// Stops the listener if it's for `window`. Another window's goes on: as the app's window hides,
+    /// the floating orb has already started its own.
+    fn stop_for(&self, window: &str) {
+        let mut current = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if current.as_ref().is_some_and(|(owner, _)| owner == window) {
+            if let Some((_, stop)) = current.take() {
+                stop.store(true, Ordering::Relaxed);
+            }
+        }
+    }
 }
 
 #[tauri::command]
-pub fn start_listening(state: tauri::State<'_, Listening>, on_heard: Channel<Heard>) {
+pub fn start_listening(window: tauri::Window, state: tauri::State<'_, Listening>, on_heard: Channel<Heard>) {
     let stop = Arc::new(AtomicBool::new(false));
-    state.replace(Some(stop.clone()));
+    state.replace(Some((window.label().to_string(), stop.clone())));
     #[cfg(target_os = "macos")]
     std::thread::Builder::new()
         .name("listening".into())
@@ -58,8 +71,8 @@ pub fn start_listening(state: tauri::State<'_, Listening>, on_heard: Channel<Hea
 }
 
 #[tauri::command]
-pub fn stop_listening(state: tauri::State<'_, Listening>) {
-    state.replace(None);
+pub fn stop_listening(window: tauri::Window, state: tauri::State<'_, Listening>) {
+    state.stop_for(window.label());
 }
 
 /// Sends at most this often while music plays (about 60 a second), and ten a second in silence.
@@ -130,5 +143,48 @@ fn run(stop: Arc<AtomicBool>, channel: Channel<Heard>) {
             }
         }
         std::thread::sleep(Duration::from_millis(3));
+    }
+}
+
+#[cfg(test)]
+mod owner_tests {
+    use super::*;
+
+    fn listener() -> Arc<AtomicBool> {
+        Arc::new(AtomicBool::new(false))
+    }
+
+    #[test]
+    fn starting_for_another_window_stops_the_first_ones_listener() {
+        let listening = Listening::default();
+        let app = listener();
+        listening.replace(Some(("main".into(), app.clone())));
+
+        listening.replace(Some(("orb".into(), listener())));
+
+        assert!(app.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_window_stops_its_own_listener() {
+        let listening = Listening::default();
+        let orb = listener();
+        listening.replace(Some(("orb".into(), orb.clone())));
+
+        listening.stop_for("orb");
+
+        assert!(orb.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_window_that_no_longer_listens_leaves_the_others_listener_running() {
+        let listening = Listening::default();
+        listening.replace(Some(("main".into(), listener())));
+        let orb = listener();
+        listening.replace(Some(("orb".into(), orb.clone())));
+
+        listening.stop_for("main");
+
+        assert!(!orb.load(Ordering::Relaxed));
     }
 }

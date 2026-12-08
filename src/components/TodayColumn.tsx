@@ -13,6 +13,7 @@ import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
 import { ChoiceMenu, useDismiss } from "./TaskFilters";
 import { PressureBlob, type OrbLook } from "./PressureBlob";
+import { floatOrb, onOrb, useFloatingOrbState } from "../orbMode";
 import { useJobStatus } from "../useAppData";
 import { PomodoroField } from "./PomodoroField";
 import { setFocusMode } from "../focusMode";
@@ -628,6 +629,7 @@ export function TodayColumn({
   const pomodoroActive = usePomodoroActive();
   const calendarStatus = useJobStatus("calendar");
   const events = calendar?.day.events ?? [];
+  useFloatingOrbState({ look: orbLook, pressure, working });
 
   return (
     <section className="column today-column">
@@ -637,7 +639,16 @@ export function TodayColumn({
           <PaperLamp />
         </div>
       ) : (
-        <PressureBlob pressure={pressure} look={orbLook} working={working} />
+        // Clicking the orb puts the app away and leaves it floating on the desktop (see orbMode).
+        <PressureBlob
+          pressure={pressure}
+          look={orbLook}
+          working={working}
+          onClick={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            if (onOrb(e.clientX, e.clientY, box)) floatOrb(box, { look: orbLook, pressure, working });
+          }}
+        />
       )}
       {/* The day, "Tuesday November 10" with the weekday in the darker text color, and the pomodoro timer at the right. */}
       <header className="column-header">

@@ -75,9 +75,21 @@ const MOTE_COLORS: Record<OrbLook, { dark: [number, number, number]; light: [num
 
 /**
  * The orb. `working` is true while Orb is busy (a refresh, a task session): it then gives off motes
- * from the tips of its waves.
+ * from the tips of its waves. `bars` shows the stats bars under it; `onClick` makes its box clickable.
  */
-export function PressureBlob({ pressure, look = "crystal", working = false }: { pressure: Pressure; look?: OrbLook; working?: boolean }) {
+export function PressureBlob({
+  pressure,
+  look = "crystal",
+  working = false,
+  bars = true,
+  onClick,
+}: {
+  pressure: Pressure;
+  look?: OrbLook;
+  working?: boolean;
+  bars?: boolean;
+  onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
+}) {
   const mount = useRef<HTMLDivElement>(null);
   const target = useRef(pressure.level);
   target.current = pressure.level;
@@ -350,8 +362,12 @@ export function PressureBlob({ pressure, look = "crystal", working = false }: { 
 
   return (
     <div className={`pressure mood-${mood}`}>
-      <div ref={mount} className="pressure-blob" aria-hidden />
-      <PressureBars pressure={pressure} />
+      <div
+        ref={mount}
+        className="pressure-blob"
+        {...(onClick ? { role: "button", "aria-label": "Float the orb on the desktop", onClick } : { "aria-hidden": true })}
+      />
+      {bars && <PressureBars pressure={pressure} />}
     </div>
   );
 }

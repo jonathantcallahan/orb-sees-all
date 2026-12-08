@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mochi</title>
+    <!-- The floating orb's window (see src/orbWindow.tsx): nothing but the orb, on no background. -->
+    <style>
+      html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+      body { -webkit-user-select: none; user-select: none; cursor: default; }
+      .floating-orb, .pressure, .pressure-blob { width: 100%; height: 100%; }
+      .pressure-blob canvas { display: block; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/orbWindow.tsx"></script>
+  </body>
+</html>
