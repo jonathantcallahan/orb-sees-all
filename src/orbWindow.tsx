@@ -18,6 +18,17 @@ function useShown(): boolean {
   return shown;
 }
 
+/** This window's size, kept up to date: it changes each time the orb floats, with the room it makes for the pomodoro. */
+function useWindowSize(): { width: number; height: number } {
+  const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
+  useEffect(() => {
+    const update = () => setSize({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return size;
+}
+
 /**
  * The floating orb (see orbMode): the app's orb alone in a small transparent window, without its
  * stats bars, and the pomodoro beside it while one runs. Dragging it moves it; clicking it brings
@@ -26,6 +37,7 @@ function useShown(): boolean {
 function FloatingOrb() {
   const [state, setState] = useState<FloatingOrbState | null>(null);
   const shown = useShown();
+  const size = useWindowSize();
   const press = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -51,6 +63,9 @@ function FloatingOrb() {
   }, [drawn]);
 
   if (!drawn) return null;
+  // The orb's box, right of the room the window makes for the pomodoro.
+  const room = Math.min(state.room ?? 0, size.width);
+  const box = { left: room, top: 0, width: size.width - room, height: size.height };
   return (
     <div
       className="floating-orb"
@@ -66,13 +81,15 @@ function FloatingOrb() {
       onPointerUp={(e) => {
         const pressed = press.current;
         press.current = null;
-        if (pressed && onOrb(e.clientX, e.clientY, { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight })) {
+        if (pressed && onOrb(e.clientX, e.clientY, box)) {
           invoke("leave_orb_mode").catch(() => {});
         }
       }}
     >
-      <PressureBlob pressure={state.pressure} look={state.look} working={state.working} bars={false} />
-      {state.pomodoro && <PomodoroStrip series={state.pomodoro} width={window.innerWidth} height={window.innerHeight} />}
+      <div className="floating-orb-box" style={{ left: box.left, width: box.width }}>
+        <PressureBlob pressure={state.pressure} look={state.look} working={state.working} bars={false} />
+      </div>
+      {state.pomodoro && <PomodoroStrip series={state.pomodoro} box={box} />}
     </div>
   );
 }

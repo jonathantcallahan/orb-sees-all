@@ -1,16 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import gilt from "../assets/moulding.jpg";
-import woodFloater from "../assets/floater-wood.jpg";
-import darkFloater from "../assets/floater-dark.jpg";
-import whiteFloater from "../assets/floater-white.jpg";
-import { cardPlacement, fetchDetails, fetchPainting, fitFramed, frameForTheme, frameLayout, MOULDINGS, needsDetails, paintingDetails, storedPainting, storePainting, type FrameKind, type Painting } from "../art";
+import { cardPlacement, fetchDetails, fetchPainting, fitFramed, frameForTheme, frameLayout, needsDetails, paintingDetails, storedPainting, storePainting, type FrameKind, type Painting } from "../art";
 import { localDate } from "../scheduler";
 import { useDarkPage } from "../theme";
 import { ExternalLink, HoverTip, RefreshButton, Spinner } from "./common";
-
-/** Each frame's moulding tile. */
-const TILES: Record<FrameKind, string> = { gilt, wood: woodFloater, dark: darkFloater, white: whiteFloater };
+import { Frame } from "./Frame";
 
 /** Room kept for the details line under the frame and its gap. */
 const LABEL_ROOM = 34;
@@ -321,43 +315,14 @@ function CardBox({ painting, over }: { painting: Painting; over: DOMRect }) {
   );
 }
 
-/**
- * A painting w×h in its frame, t all round (see frameLayout): four lengths of the frame's moulding,
- * each mitered at the corners and turned so its outer edge faces out. The gilt frame's joints show by
- * the light falling differently on each side, and its sight edge's shadow falls on the painting. In a floater the painting floats in front, in a gap filled with shadow, its edges rolling
- * away as a canvas does over its stretcher.
- */
+/** A painting w×h in its frame, t all round (see frameLayout and Frame). */
 function FramedPainting({ painting, kind, w, h, t }: { painting: Painting; kind: FrameKind; w: number; h: number; t: number }) {
-  const floater = kind !== "gilt";
-  const { moulding: m, over } = frameLayout(kind, w, h);
-  const W = w + 2 * t;
-  const H = h + 2 * t;
-  const tile = Math.round((MOULDINGS[kind].width * m) / MOULDINGS[kind].height);
-  // Each side is a length of moulding laid along the top edge, then turned into place; its ends are
-  // cut at 45° where they meet. Light from straight above: the gilt moulding's sloping sides catch it
-  // unevenly, its two sides a little darker than its top and its bottom darker still; a floater's
-  // flat face, square to the light, doesn't.
-  const side = (length: number, shade: number, place: CSSProperties): CSSProperties => ({
-    width: length,
-    height: m,
-    backgroundImage: `linear-gradient(rgba(0, 0, 0, ${floater ? 0 : shade}), rgba(0, 0, 0, ${floater ? 0 : shade})), url(${TILES[kind]})`,
-    backgroundSize: `100% 100%, ${tile}px ${m}px`,
-    backgroundRepeat: "no-repeat, repeat-x",
-    clipPath: `polygon(0 0, 100% 0, calc(100% - ${m}px) 100%, ${m}px 100%)`,
-    ...place,
-  });
+  const { moulding, over } = frameLayout(kind, w, h);
   return (
-    <div className={`framed framed-${kind}${floater ? " framed-floater" : ""}`} style={{ width: W, height: H }}>
-      <div className="framed-side" style={side(W, 0, { left: 0, top: 0 })} />
-      <div className="framed-side" style={side(H, 0.06, { left: W, top: 0, transformOrigin: "0 0", transform: "rotate(90deg)" })} />
-      <div className="framed-side" style={side(W, 0.16, { left: 0, top: H - m, transform: "rotate(180deg)" })} />
-      <div className="framed-side" style={side(H, 0.06, { left: 0, top: H, transformOrigin: "0 0", transform: "rotate(-90deg)" })} />
-      {floater && <div className="framed-gap" style={{ inset: m }} />}
-      {/* The canvas runs `over` past the moulding's inner edge, under the gilt lip. Decoded before it's
-          hung (see hangPainting), so drawing it at once costs nothing and it never shows half there. */}
-      <div className="framed-canvas" style={{ left: t - over, top: t - over, width: w + 2 * over, height: h + 2 * over }}>
-        <img src={painting.image} alt={painting.artist ? `${painting.title}, by ${painting.artist}` : painting.title} decoding="sync" draggable={false} />
-      </div>
-    </div>
+    <Frame kind={kind} w={w} h={h} t={t} moulding={moulding} over={over}>
+      {/* Decoded before it's hung (see hangPainting), so drawing it at once costs nothing and it never
+          shows half there. */}
+      <img src={painting.image} alt={painting.artist ? `${painting.title}, by ${painting.artist}` : painting.title} decoding="sync" draggable={false} />
+    </Frame>
   );
 }

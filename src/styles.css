@@ -817,49 +817,6 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .art-card-fact { margin: 10px -16px 0 !important; padding: 10px 16px 0; border-top: 1px solid color-mix(in srgb, var(--muted) 22%, transparent); color: var(--muted); }
 .art-card-fact-label { color: var(--text); font-weight: 600; }
 .art-wall:hover .refresh, .art-wall:focus-within .refresh { visibility: visible; }
-.framed { position: relative; flex-shrink: 0; box-shadow: 0 10px 18px rgba(0, 0, 0, 0.24), 0 2px 3px rgba(0, 0, 0, 0.28); }
-/* The painting sits behind the gilt frame's lip, so the moulding is drawn over its edge; in a floater
-   it's in front, floating in the gap inside the face. */
-.framed-canvas { position: absolute; z-index: 0; overflow: hidden; background: #2b2520; }
-.framed-gilt .framed-side { z-index: 1; }
-/* The strip of a floater's back that shows between its face and the canvas, flush against it, in
-   shadow: lightest across the top, where the light from above reaches in (though the face's lip still
-   shades it), deepening down the sides to darkest along the bottom, under the canvas. The frame's own
-   color, in shade. */
-.framed-gap {
-  position: absolute; background: linear-gradient(to bottom, var(--gap-top), var(--gap-bottom));
-  box-shadow: inset 0 2px 2px rgba(0, 0, 0, 0.3), inset 2px 0 2px rgba(0, 0, 0, 0.25), inset -2px 0 2px rgba(0, 0, 0, 0.25), inset 0 -3px 3px rgba(0, 0, 0, 0.45);
-}
-.framed-wood { --gap-top: #7d6d52; --gap-bottom: #211b13; }
-.framed-dark { --gap-top: #1f2125; --gap-bottom: #08090a; }
-.framed-white { --gap-top: #8e8e90; --gap-bottom: #2c2c2e; }
-/* Behind the sides, each frame's own tone, a little in shade: where two sides meet at a corner, the
-   pixels along the cut that neither quite covers show the frame there, not the page. */
-.framed-gilt { background: #9a7034; }
-.framed-wood { background: #ddc8a4; }
-.framed-dark { background: #282b33; }
-.framed-white { background: #f3f3f3; }
-/* The canvas, stretched over its board: rounded a little at the corners, its edges darkening as they
-   roll away, and its shadow in the gap. */
-/* A floater stands 1.5 to 2 inches off the wall, so it casts a deeper, starker shadow than the gilt
-   frame, straight down from the light above: dark where it meets the wall and falling well below it,
-   with a second, longer and fainter one under it, as from a weaker second light. */
-.framed.framed-floater {
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.3), 0 12px 6px -2px rgba(0, 0, 0, 0.38), 0 28px 20px -8px rgba(0, 0, 0, 0.16);
-}
-.framed-floater .framed-canvas { z-index: 1; border-radius: 2px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), 0 0 1px rgba(0, 0, 0, 0.5); }
-.framed-floater .framed-canvas::after {
-  border-radius: 2px;
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.35), inset 0 0 3px 1px rgba(0, 0, 0, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.16);
-}
-.framed-canvas img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
-/* The frame's lip shades the painting's edges, most along the top, under the light from above, and
-   the same at either side. */
-.framed-canvas::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  box-shadow: inset 0 4px 6px -2px rgba(0, 0, 0, 0.55), inset 3px 0 5px -3px rgba(0, 0, 0, 0.35), inset -3px 0 5px -3px rgba(0, 0, 0, 0.35), inset 0 -2px 4px -3px rgba(0, 0, 0, 0.25);
-}
-.framed-side { position: absolute; }
 /* Its details under it, lined up with the painting's edges, in the smallest type the app uses: the
    title and date at the left with ↻ after them, sized to the small type, and the painter at the right. */
 .art-details-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 100%; margin-top: 2px; }

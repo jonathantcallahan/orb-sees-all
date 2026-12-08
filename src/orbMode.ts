@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import type { OrbLook } from "./components/PressureBlob";
 import { FIELD_STEP } from "./components/PomodoroField";
-import { pomodoroSeries, usePomodoroSeries, type PomodoroSeries } from "./pomodoro";
+import { pomodoroSeries, seriesAt, usePomodoroSeries, type PomodoroSeries } from "./pomodoro";
 import type { Pressure } from "./tasks";
 import type { Theme } from "./theme";
 
@@ -20,10 +20,12 @@ export interface FloatingOrbState {
   theme: Theme;
   /** The pomodoro series running or paused, for the strip beside the orb; it keeps the time itself. */
   pomodoro: PomodoroSeries | null;
+  /** How much wider the window is than the orb's box, on the left, making room for the pomodoro (see floatingRoom). */
+  room: number;
 }
 
 /** What the app's orb shows, which the floating orb shows too; the rest it reads itself. */
-type Shown = Omit<FloatingOrbState, "theme" | "pomodoro">;
+type Shown = Omit<FloatingOrbState, "theme" | "pomodoro" | "room">;
 
 interface Box {
   left: number;
@@ -53,46 +55,73 @@ export function startsDrag(from: { x: number; y: number }, to: { x: number; y: n
   return Math.hypot(to.x - from.x, to.y - from.y) > DRAG_THRESHOLD;
 }
 
-/** The pomodoro strip beside the floating orb: its solid columns of dots, and the columns more that fade out toward the orb with its white. */
+/** The pomodoro beside the floating orb: its columns of dots. */
 export const STRIP_DOTS = 3;
-/** The glass card's margin round the dots, in pixels. */
-const CARD_PAD = FIELD_STEP;
-/** The room between the card and the orb's reach (see ORB_HIT_RADIUS), in pixels. */
-const CARD_GAP = 2;
-/** The room the card's shadow needs from the window's edge, in pixels. */
-export const SHADOW_ROOM = 8;
+/** The canvas's margin round the dots, in pixels. */
+const CANVAS_PAD = FIELD_STEP;
+/**
+ * How wide the pomodoro's gilt moulding is drawn, in pixels: on a Retina screen, a little past the
+ * narrowest its twisted rope and beading still show at, rather than a blur of gold.
+ */
+export const TIMER_MOULDING = 16;
+/** The room between the frame and the orb's reach (see ORB_HIT_RADIUS), in pixels. */
+const FRAME_GAP = 2;
+/** The room the frame's shadow needs from the window's edge, in pixels. */
+export const SHADOW_ROOM = 14;
 
 /**
- * Where the pomodoro strip goes in the floating orb's window (`width` by `height`, the orb centered
- * in it): a glass card left of the orb, just outside its reach, centered on it and about as tall as a
- * calm orb, with whole rows of dots (`dots`, within the card) a dot step in from its edges. In a narrow
- * window it keeps room for its shadow from the window's left edge, nearer the orb.
+ * Where the pomodoro goes beside the floating orb, drawn in a `width` by `height` box, from the box's
+ * top left: in the paintings' gilt frame (see Frame), left of the orb just outside its reach, centered
+ * on it. Its canvas is a dot step bigger all round than its dots (`dots`, on the canvas), which are
+ * about as tall as a calm orb, in whole rows. It reaches past the box on the left, where the window
+ * makes room for it (see stripRoom).
  */
 export function pomodoroStrip(width: number, height: number) {
   const across = STRIP_DOTS * FIELD_STEP;
   const tall = Math.round((height * 0.5) / FIELD_STEP) * FIELD_STEP;
-  const card = across + 2 * CARD_PAD;
-  const right = width / 2 - height * ORB_HIT_RADIUS - CARD_GAP;
+  const canvas = { width: across + 2 * CANVAS_PAD, height: tall + 2 * CANVAS_PAD };
+  const frame = { width: canvas.width + 2 * TIMER_MOULDING, height: canvas.height + 2 * TIMER_MOULDING };
+  const right = width / 2 - height * ORB_HIT_RADIUS - FRAME_GAP;
   return {
-    left: Math.max(SHADOW_ROOM, Math.round(right - card)),
-    top: Math.round((height - tall) / 2) - CARD_PAD,
-    width: card,
-    height: tall + 2 * CARD_PAD,
-    dots: { left: CARD_PAD, top: CARD_PAD, width: across, height: tall },
+    left: Math.round(right - frame.width),
+    top: Math.round((height - frame.height) / 2),
+    ...frame,
+    moulding: TIMER_MOULDING,
+    canvas,
+    dots: { left: CANVAS_PAD, top: CANVAS_PAD, width: across, height: tall },
   };
+}
+
+/** How much wider than the orb's `width` by `height` box its window needs to be, on the left, for the pomodoro's frame and its shadow. */
+export function stripRoom(width: number, height: number): number {
+  return Math.max(0, SHADOW_ROOM - pomodoroStrip(width, height).left);
+}
+
+/**
+ * The room the floating orb's window makes for the pomodoro, as the orb floats from its `width` by
+ * `height` box: none unless one is running or paused then. Pomodoros start only in the app's window,
+ * so none starts while the orb floats; one that ends leaves the room empty.
+ */
+export function floatingRoom(width: number, height: number, series: PomodoroSeries | null, now: number): number {
+  return seriesAt(series, now) ? stripRoom(width, height) : 0;
 }
 
 const currentTheme = (): Theme => (document.documentElement.dataset.theme as Theme | undefined) ?? "system";
 
+/** The room the floating orb's window opened with, the last time the orb floated (see floatingRoom). */
+let room = 0;
+
 /** Puts the app away and floats the orb, drawn in `box` (in the window's CSS pixels), where it is now. */
 export function floatOrb(box: Box, state: Shown) {
-  const rect = { x: box.left, y: box.top, width: box.width, height: box.height };
-  invoke("enter_orb_mode", { rect, state: { ...state, theme: currentTheme(), pomodoro: pomodoroSeries() } }).catch(() => {});
+  const pomodoro = pomodoroSeries();
+  room = floatingRoom(box.width, box.height, pomodoro, Date.now());
+  const rect = { x: box.left - room, y: box.top, width: box.width + room, height: box.height };
+  invoke("enter_orb_mode", { rect, state: { ...state, theme: currentTheme(), pomodoro, room } }).catch(() => {});
 }
 
 /** Keeps the floating orb showing what the app's orb shows (its look, the load, whether Mochi is working), the theme and the pomodoro. */
 export function useFloatingOrbState(state: Shown) {
-  const full: FloatingOrbState = { ...state, theme: currentTheme(), pomodoro: usePomodoroSeries() };
+  const full: FloatingOrbState = { ...state, theme: currentTheme(), pomodoro: usePomodoroSeries(), room };
   const key = JSON.stringify(full);
   useEffect(() => {
     invoke("set_orb_state", { state: full }).catch(() => {});
