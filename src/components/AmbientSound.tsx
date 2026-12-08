@@ -34,34 +34,37 @@ export function AmbientControls({ credit = false }: { credit?: boolean }) {
           onChange={(e) => setAmbientVolume(Number(e.target.value))}
         />
       </div>
-      <div className="segmented ambient-choices" role="radiogroup" aria-label="Ambient sound">
-        {SOUND_GROUPS.map((g) => {
-          const on = g === group;
-          return (
-            <button key={g.name} type="button" role="radio" aria-checked={on} className={on ? "on" : undefined} onClick={() => chooseAmbient(on && sound ? sound.id : g.versions[0].id)}>
-              {g.name}
-            </button>
-          );
-        })}
-      </div>
-      {group && group.versions.length > 1 && (
-        <div className="ambient-row">
-          <span className="ambient-label">{group.name}</span>
-          <div className="segmented" role="radiogroup" aria-label={`${group.name} version`}>
-            {group.versions.map((v) => {
-              const on = v === sound;
-              return (
-                <button key={v.id} type="button" role="radio" aria-checked={on} className={on ? "on" : undefined} onClick={() => chooseAmbient(v.id)}>
-                  {v.version}
-                </button>
-              );
-            })}
-          </div>
+      <div className="ambient-group">
+        <span className="ambient-label">Ambiance</span>
+        <div className="segmented ambient-choices" role="radiogroup" aria-label="Ambiance">
+          {SOUND_GROUPS.map((g) => {
+            const on = g === group;
+            return (
+              <button key={g.name} type="button" role="radio" aria-checked={on} className={on ? "on" : undefined} onClick={() => chooseAmbient(on && sound ? sound.id : g.versions[0].id)}>
+                {g.name}
+              </button>
+            );
+          })}
         </div>
-      )}
-      <div className="ambient-row">
-        <span className="ambient-label">Binaural beats</span>
-        <div className="segmented" role="radiogroup" aria-label="Binaural beats">
+        {/* Its line is kept for a sound with no versions, so the controls below don't move. */}
+        <div className="ambient-versions">
+          {group && group.versions.length > 1 && (
+            <div className="segmented" role="radiogroup" aria-label={`${group.name} version`}>
+              {group.versions.map((v) => {
+                const on = v === sound;
+                return (
+                  <button key={v.id} type="button" role="radio" aria-checked={on} className={on ? "on" : undefined} onClick={() => chooseAmbient(v.id)}>
+                    {v.version}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="ambient-group">
+        <span className="ambient-label">Binaurals</span>
+        <div className="segmented" role="radiogroup" aria-label="Binaurals">
           {[null, ...BEATS].map((b) => {
             const on = b === ambient.beat;
             return (
@@ -79,7 +82,7 @@ export function AmbientControls({ credit = false }: { credit?: boolean }) {
           {sound.version && ` (${sound.version.toLowerCase()})`} recorded by <ExternalLink href={sound.source}>{sound.author}</ExternalLink>, {sound.license}
         </span>
       )}
-      {ambient.beat !== null && !sound && <span className="ambient-note">Beats play under a sound, so pick one to hear them.</span>}
+      {ambient.beat !== null && !sound && <span className="ambient-note">Binaurals play under a sound, so pick one to hear them.</span>}
     </div>
   );
 }
