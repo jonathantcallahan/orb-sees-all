@@ -701,8 +701,9 @@ Pick the one topic it's about, by name, or null if none fits: ${p.topics.length 
 Pick the product area it's about, by name, or null if none fits or it's about the product in general: ${p.areas.length ? p.areas.map((a) => JSON.stringify(a)).join(", ") : "(none yet, so null)"}.
 Pick the opportunities below it is clear evidence for (the user problem it shows is one the opportunity solves), by id, or [] when none clearly fits. Don't stretch.
 ${p.opportunities.map((o) => `  - ${o.id}: ${o.title}${o.summary ? ` (${o.summary})` : ""}`).join("\n")}
+If none of them fits and the insight clearly asks for something (a feature, a change) or reports a bug, propose one in new_opportunity: a short title in the style of those above, what it is in a sentence (summary), the user problem it would solve (problem), and kind "request" or "bug". Otherwise new_opportunity is null: not for praise, general remarks, or numbers that ask for nothing.
 
-${JSON_ONLY} Shape: {"topic": string|null, "area": string|null, "opportunities": [string]}.`;
+${JSON_ONLY} Shape: {"topic": string|null, "area": string|null, "opportunities": [string], "new_opportunity": {"title": string, "summary": string, "problem": string, "kind": "request"|"bug"}|null}.`;
 }
 
 /**
@@ -779,8 +780,9 @@ For each:
 - area: the product area of these it's about, by name, or null if none fits or it's about the product in general: ${p.areas.length ? p.areas.map((a) => JSON.stringify(a)).join(", ") : "(none yet, so null)"}.
 - opportunities: the ids of the opportunities below it is clear evidence for (the user problem it shows is one the opportunity solves), or [] when none clearly fits. Don't stretch.
 ${p.opportunities.map((o) => `  - ${o.id}: ${o.title}${o.summary ? ` (${o.summary})` : ""}`).join("\n")}
+- new_opportunity: when none of those fits and the insight clearly asks for something (a feature, a change) or reports a bug, a new one for it: a short title in the style of those above, what it is in a sentence (summary), the user problem it would solve (problem), and kind "request" or "bug". Insights asking for the same new thing get the same title. Otherwise null: not for praise, general remarks, or numbers that ask for nothing.
 
-${JSON_ONLY} Shape: {"insights": [{"text": string, "source": string, "link": string|null, "topic": string|null, "area": string|null, "opportunities": [string]}], "error": string|null}. error is null unless nothing could be read.`;
+${JSON_ONLY} Shape: {"insights": [{"text": string, "source": string, "link": string|null, "topic": string|null, "area": string|null, "opportunities": [string], "new_opportunity": {"title": string, "summary": string, "problem": string, "kind": "request"|"bug"}|null}], "error": string|null}. error is null unless nothing could be read.`;
 }
 
 /** Short titles for the user's own tasks whose titles run long; nothing else about them changes. */

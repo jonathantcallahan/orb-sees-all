@@ -5,6 +5,8 @@
  * have any number of insights). Kept in Mochi's own database and nowhere else, as the backlog is.
  */
 
+import { newBacklogItem, type BacklogItem } from "./backlog";
+import type { NewOpportunity } from "./schema";
 import { matchesWords } from "./search";
 
 export interface Insight {
@@ -113,4 +115,36 @@ export function linked(insight: Insight, opportunity: string, on: boolean): Insi
   const has = insight.opportunities.includes(opportunity);
   if (has === on) return insight;
   return { ...insight, opportunities: on ? [...insight.opportunities, opportunity] : insight.opportunities.filter((o) => o !== opportunity) };
+}
+
+const sameTitle = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * The opportunity for an insight that asks for something or reports a bug when none of the user's fit
+ * (see NewOpportunity): one in `items` with the same title (the backlog's, and any just made for other
+ * insights), or a new one at the top, not reviewed yet, in the insight's product area, a Feature for a
+ * request and Maintenance for a bug. None for a proposal without a title.
+ */
+export function opportunityForInsight(
+  proposal: NewOpportunity | undefined,
+  items: BacklogItem[],
+  area: string | undefined,
+  now: Date,
+  id: string,
+): { item: BacklogItem; made: boolean } | null {
+  const title = proposal?.title.trim().slice(0, 200);
+  if (!proposal || !title) return null;
+  const same = items.find((i) => sameTitle(i.title, title));
+  if (same) return { item: same, made: false };
+  return {
+    item: {
+      ...newBacklogItem(items, now, id),
+      title,
+      summary: proposal.summary.trim(),
+      problem: proposal.problem.trim(),
+      ...(area ? { area } : {}),
+      workType: proposal.kind === "bug" ? "Maintenance" : "Feature",
+    },
+    made: true,
+  };
 }

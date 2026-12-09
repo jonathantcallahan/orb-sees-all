@@ -902,8 +902,24 @@ export type StoryApplied = z.infer<typeof StoryApplied>;
 /** A run that only reads a Google Doc for Mochi (see readDocPrompt): the doc itself comes from its transcript. */
 export const DocRead = z.object({ read: z.boolean().catch(true) });
 
+/**
+ * A new opportunity for an insight that clearly asks for something or reports a bug, when none of the
+ * user's fits (see insightPlacePrompt): its title, what it is, the user problem it solves, and whether
+ * it's a request or a bug. Null for anything else, or anything malformed.
+ */
+export const NewOpportunity = z
+  .object({ title: z.string(), summary: z.string().catch(""), problem: z.string().catch(""), kind: z.enum(["request", "bug"]).catch("request") })
+  .nullable()
+  .catch(null);
+export type NewOpportunity = z.infer<typeof NewOpportunity>;
+
 /** The topic, product area and opportunities suggested for an insight being added (see insightPlacePrompt). */
-export const InsightPlace = z.object({ topic: z.string().nullable().catch(null), area: z.string().nullable().catch(null), opportunities: z.array(z.string()).catch([]) });
+export const InsightPlace = z.object({
+  topic: z.string().nullable().catch(null),
+  area: z.string().nullable().catch(null),
+  opportunities: z.array(z.string()).catch([]),
+  new_opportunity: NewOpportunity.optional(),
+});
 
 /** The insights found at a link the user gave (see insightsFromLinkPrompt): what users said, and numbers, each where it came from. */
 export const InsightsFound = z.object({
@@ -916,6 +932,7 @@ export const InsightsFound = z.object({
         topic: z.string().nullable().catch(null),
         area: z.string().nullable().catch(null),
         opportunities: z.array(z.string()).catch([]),
+        new_opportunity: NewOpportunity.optional(),
       }),
     )
     .catch([]),

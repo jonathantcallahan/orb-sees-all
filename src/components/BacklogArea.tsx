@@ -110,7 +110,12 @@ export function useBacklogData() {
   useEffect(
     () =>
       insightsAdded.subscribe(() => {
-        db.getInsights().then((insights) => setData((d) => d && { ...d, insights: Object.values(insights) }), () => {});
+        Promise.all([db.getInsights(), db.getBacklog()]).then(
+          // Opportunities a job made are added; those already shown keep any edit still being saved.
+          ([insights, items]) =>
+            setData((d) => d && { ...d, insights: Object.values(insights), items: [...Object.values(items).filter((i) => !d.items.some((x) => x.id === i.id)), ...d.items] }),
+          () => {},
+        );
       }),
     [],
   );

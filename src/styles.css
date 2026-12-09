@@ -2309,6 +2309,8 @@ span.insight-tile-text { display: -webkit-box; -webkit-line-clamp: 8; -webkit-bo
 .insight-opp-more:hover .insight-opp-all, .insight-opp-more:focus-within .insight-opp-all { display: flex; }
 .insight-opp-title { display: block; max-width: 100%; min-width: 0; padding: 0; border: none; background: none; text-align: left; font: inherit; font-size: 11px; line-height: 16px; color: inherit; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .insight-opp > .insight-opp-unlink { display: none; width: 12px; height: 16px; margin-right: -3px; padding: 0; line-height: 0; }
+/* An opportunity Mochi suggests making for the insight being added: dashed, as it isn't made until the insight is. */
+.insight-opp-new { background: transparent; outline: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); outline-offset: -1px; }
 .insight-opp:hover .insight-opp-unlink, .insight-opp-unlink:focus-visible { display: inline-flex; align-items: center; justify-content: center; }
 .insight-opp-add { border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); background: none; color: var(--muted); cursor: pointer; }
 .insight-opp-add:hover { color: var(--text); border-color: var(--muted); }

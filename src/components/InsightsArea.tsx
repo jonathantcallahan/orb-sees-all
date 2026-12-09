@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { appKey } from "../appKeys";
 import { isWindows } from "../platform";
 import { inArea, matchesSearch, titlesFirst, type BacklogItem, type Choice } from "../backlog";
-import { insightMatches, linked, newInsight, sortInsights, type Insight, type InsightSort } from "../insights";
+import { insightMatches, linked, newInsight, opportunityForInsight, sortInsights, type Insight, type InsightSort } from "../insights";
+import type { NewOpportunity } from "../schema";
 import { AreaFilter, ChoicePick, ChoiceRow, INSIGHT_OPEN_KEY, SearchBox, isText, LinkPicker, newId, openInBacklog, remember, remembered, StatusBadge, useBacklogData } from "./BacklogArea";
 import { CloseIcon, InlineText, Kbd, Segmented } from "./common";
 import { insightsFromLink, suggestInsightPlace } from "../jobs";
@@ -136,7 +137,7 @@ export function InsightsArea() {
           </div>
         </header>
       </div>
-      {adding && <AddInsights topics={data.topics} areas={data.areas} items={data.items} insights={data.insights} onAdd={store.addInsight} onClose={() => setAdding(false)} />}
+      {adding && <AddInsights topics={data.topics} areas={data.areas} items={data.items} insights={data.insights} onAdd={store.addInsight} onAddItem={store.addItem} onClose={() => setAdding(false)} />}
       {data.insights.length === 0 ? (
         <p className="muted small">No insights yet. Add one above: something a user said, a number, or a link.</p>
       ) : shown.length === 0 ? (
@@ -156,7 +157,9 @@ export function InsightsArea() {
  * The window that adds insights: by processing a document at a link, which Mochi reads for the quotes and numbers in it
  * (see insightsFromLink) while the window closes and the bottom bar shows it working; or one insight
  * written in, with its source, link, topic, product area and the opportunities it supports, which
- * Mochi can suggest from its words (the bottom bar showing it working). Escape or Cancel closes it.
+ * Mochi can suggest from its words (the bottom bar showing it working). When none fits one that asks
+ * for something or reports a bug, the suggestion is a new opportunity, shown as New until the insight
+ * is added and made then. Escape or Cancel closes it.
  */
 function AddInsights({
   topics,
@@ -164,6 +167,7 @@ function AddInsights({
   items,
   insights,
   onAdd,
+  onAddItem,
   onClose,
 }: {
   topics: Choice[];
@@ -171,6 +175,7 @@ function AddInsights({
   items: BacklogItem[];
   insights: Insight[];
   onAdd: (i: Insight) => void;
+  onAddItem: (item: BacklogItem) => void;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<"link" | "one">("link");
@@ -181,6 +186,7 @@ function AddInsights({
   const [topic, setTopic] = useState<string | undefined>();
   const [area, setArea] = useState<string | undefined>();
   const [opps, setOpps] = useState<string[]>([]);
+  const [fresh, setFresh] = useState<NewOpportunity>(null);
   const [picking, setPicking] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const suggest = () => {
@@ -191,6 +197,7 @@ function AddInsights({
         if (s.topic) setTopic(s.topic);
         if (s.area) setArea(s.area);
         setOpps((chosen) => [...new Set([...chosen, ...s.opportunities])]);
+        if (s.newOpportunity) setFresh(s.newOpportunity);
       })
       .catch(() => {})
       .finally(() => setSuggesting(false));
@@ -210,7 +217,10 @@ function AddInsights({
   const addOne = () => {
     if (!text.trim()) return;
     const made = newInsight(text, insights, new Date(), newId("i"));
-    onAdd({ ...made, text: text.trim(), source: source.trim(), link: link.trim(), ...(topic ? { topic } : {}), ...(area ? { area } : {}), opportunities: opps });
+    const opp = opportunityForInsight(fresh ?? undefined, items, area, new Date(), newId("b"));
+    if (opp?.made) onAddItem(opp.item);
+    const supports = opp ? [...new Set([...opps, opp.item.id])] : opps;
+    onAdd({ ...made, text: text.trim(), source: source.trim(), link: link.trim(), ...(topic ? { topic } : {}), ...(area ? { area } : {}), opportunities: supports });
     onClose();
   };
   return createPortal(
@@ -271,6 +281,14 @@ function AddInsights({
                   </span>
                 ) : [];
               })}
+              {fresh && (
+                <span className="badge insight-opp insight-opp-new" title="Made when you add the insight">
+                  <span className="insight-opp-title">New: {fresh.title}</span>
+                  <button className="icon-button insight-opp-unlink" aria-label={`Don't make ${fresh.title}`} onClick={() => setFresh(null)}>
+                    <CloseIcon size={8} />
+                  </button>
+                </span>
+              )}
               {picking ? (
                 <LinkPicker
                   placeholder="Find an opportunity…"
@@ -293,7 +311,7 @@ function AddInsights({
                 />
               ) : (
                 <button className="badge insight-opp-add" aria-label="Link an opportunity it supports" onClick={() => setPicking(true)}>
-                  {opps.length ? "+" : "Link one"}
+                  {opps.length || fresh ? "+" : "Link one"}
                 </button>
               )}
             </ChoiceRow>

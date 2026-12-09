@@ -22,13 +22,13 @@ import { adhocPrompt, assessPrompt, backlogSuggestionsPrompt, tddDraftPrompt, ca
 import { localDate, shouldRunMorning } from "../scheduler";
 import { actionsFromPlan, openOutcomes, stillWatched, WATCH_CHAT } from "../watched";
 import { afterMissedRead, parseSelfDmState, SELF_DM_TRIES, selfDmEvery, selfDmOldest, selfDmReplies, takeFromPoll, unreadReason, type SelfDmOutcome } from "../selfDm";
-import { AdhocSnapshot, BacklogSuggestions, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, IssueDetail, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker } from "../schema";
+import { AdhocSnapshot, BacklogSuggestions, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, IssueDetail, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker, type NewOpportunity } from "../schema";
 import { blockerKey, keepDoneInToday, longTitled, sinceWhen, stateOf, stillOpen, workedOn } from "../tasks";
 import { doneStaysSince } from "../todayDone";
 import { readingContext } from "../reading";
 import { linkKind } from "../links";
 import { pageText, readableUrl } from "../pageText";
-import { capturedInsight } from "../insights";
+import { capturedInsight, opportunityForInsight } from "../insights";
 import { mergeReads, periods, sourceDue, sourceMetrics, wantedPeriods, type DashboardConfig, type DashboardSource } from "../dashboard";
 import { asUserHasIt, keepDismissed, learningFor, lessonsFor, planLearning } from "../feedback";
 import { codeFor, codeNote, githubReposOf, projectOfTask, resolveCheckout, type CodeSource } from "../code";
@@ -59,7 +59,7 @@ export function bump() {
   versionListeners.forEach((l) => l());
 }
 
-/** Told when a job adds insights, so the Insights and Backlog areas read them again. */
+/** Told when a job adds insights (and any opportunities made for them), so the Insights and Backlog areas read them again. */
 const insightListeners = new Set<() => void>();
 export const insightsAdded = {
   subscribe: (l: () => void) => {
@@ -901,12 +901,19 @@ export async function watchFromText(text: string): Promise<string> {
   return id;
 }
 
+/** A new opportunity's id, as the Backlog area makes them. */
+const newBacklogId = () => `b:${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+
 /**
  * The topic, product area and opportunities for an insight being added, from the user's lists (null
- * or none where nothing fits): one quick call with no tools, outside the queue, its progress in the
- * bottom bar.
+ * or none where nothing fits), and when none fits an insight that asks for something or reports a bug,
+ * a new opportunity for it (see opportunityForInsight): one quick call with no tools, outside the
+ * queue, its progress in the bottom bar.
  */
-export function suggestInsightPlace(text: string, source: string): Promise<{ topic: string | null; area: string | null; opportunities: string[] }> {
+export function suggestInsightPlace(
+  text: string,
+  source: string,
+): Promise<{ topic: string | null; area: string | null; opportunities: string[]; newOpportunity: NewOpportunity }> {
   return track(
     `insightplace:${crypto.randomUUID()}`,
     async (status) => {
@@ -916,10 +923,12 @@ export function suggestInsightPlace(text: string, source: string): Promise<{ top
       const areas = lists.areas.map((a) => a.name);
       const opportunities = Object.values(items).map((i) => ({ id: i.id, title: i.title, summary: i.summary }));
       const { data } = await runClaude({ prompt: insightPlacePrompt({ text, source, topics, areas, opportunities }), schema: InsightPlace, tools: [], model: "sonnet", maxTurns: 2 });
+      const fits = [...new Set(data.opportunities)].filter((id) => id in items);
       return {
         topic: data.topic && topics.includes(data.topic) ? data.topic : null,
         area: data.area && areas.includes(data.area) ? data.area : null,
-        opportunities: [...new Set(data.opportunities)].filter((id) => id in items),
+        opportunities: fits,
+        newOpportunity: fits.length ? null : (data.new_opportunity ?? null),
       };
     },
     false,
@@ -929,8 +938,8 @@ export function suggestInsightPlace(text: string, source: string): Promise<{ top
 /**
  * Adds what the user highlighted on a page and sent from Mochi's Firefox extension as an insight, at
  * the top of the list, with the page as its link and its title as the source; then fills in its topic,
- * product area and opportunities from a suggestion (see suggestInsightPlace). The same words already
- * there aren't added again.
+ * product area and opportunities from a suggestion (see suggestInsightPlace), making a new opportunity
+ * for it when it asks for something none of them covers. The same words already there aren't added again.
  */
 export async function captureInsight(c: { text: string; url: string; title: string }): Promise<void> {
   const insights = Object.values(await db.getInsights());
@@ -939,14 +948,17 @@ export async function captureInsight(c: { text: string; url: string; title: stri
   await db.saveInsight(insight);
   insightListeners.forEach((l) => l());
   const place = await suggestInsightPlace(insight.text, insight.source).catch(() => null);
-  if (!place || (!place.topic && !place.area && !place.opportunities.length)) return;
+  if (!place || (!place.topic && !place.area && !place.opportunities.length && !place.newOpportunity)) return;
   const now = (await db.getInsights())[insight.id];
   if (!now) return;
+  const area = now.area ?? place.area ?? undefined;
+  const made = opportunityForInsight(place.newOpportunity, Object.values(await db.getBacklog()), area, new Date(), newBacklogId());
+  if (made?.made) await db.saveBacklogItem(made.item);
   await db.saveInsight({
     ...now,
     ...(place.topic && !now.topic ? { topic: place.topic } : {}),
     ...(place.area && !now.area ? { area: place.area } : {}),
-    opportunities: [...new Set([...now.opportunities, ...place.opportunities])],
+    opportunities: [...new Set([...now.opportunities, ...place.opportunities, ...(made ? [made.item.id] : [])])],
   });
   insightListeners.forEach((l) => l());
 }
@@ -995,7 +1007,16 @@ export function insightsFromLink(url: string): Promise<number> {
       const top = Object.values(insights).reduce((min, i) => Math.min(min, i.order), 0);
       const at = new Date().toISOString();
       const added = data.insights.filter((f) => f.text.trim() && !known.has(f.text.trim().toLowerCase()));
+      // Opportunities made for insights none fit, so others asking for the same thing share one.
+      const backlog = Object.values(items);
       for (const [n, f] of added.entries()) {
+        const fits = [...new Set(f.opportunities)].filter((id) => id in items);
+        const area = f.area && areas.has(f.area) ? f.area : undefined;
+        const made = fits.length ? null : opportunityForInsight(f.new_opportunity, backlog, area, new Date(), newBacklogId());
+        if (made?.made) {
+          await db.saveBacklogItem(made.item);
+          backlog.push(made.item);
+        }
         await db.saveInsight({
           id: `i:${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
           text: f.text.trim(),
@@ -1003,7 +1024,7 @@ export function insightsFromLink(url: string): Promise<number> {
           link: f.link?.trim() || url,
           ...(f.topic && topics.has(f.topic) ? { topic: f.topic } : {}),
           ...(f.area && areas.has(f.area) ? { area: f.area } : {}),
-          opportunities: [...new Set(f.opportunities)].filter((id) => id in items),
+          opportunities: made ? [made.item.id] : fits,
           order: top - added.length + n,
           created_at: at,
           updated_at: at,

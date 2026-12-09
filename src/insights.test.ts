@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { insightCounts, insightMatches, insightsFor, linked, newInsight, sortInsights, withoutKind, type Insight } from "./insights";
+import { BACKLOG_STATUSES, newBacklogItem } from "./backlog";
+import { insightCounts, insightMatches, insightsFor, linked, newInsight, opportunityForInsight, sortInsights, withoutKind, type Insight } from "./insights";
 
 const insight = (o: Partial<Insight> & { id: string }): Insight => ({
   text: o.id,
@@ -109,5 +110,33 @@ describe("the insights' order", () => {
 
   it("is the oldest first when asked, those added together still in their own order", () => {
     expect(ids(sortInsights([latest, batchB, first, batchA], "oldest"))).toEqual(["first", "batchA", "batchB", "latest"]);
+  });
+});
+
+describe("an opportunity for an insight none fits", () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+  const existing = { ...newBacklogItem([], now, "b:old"), title: "Easier refunds", order: -3 };
+  const proposal = { title: " Bulk export of invoices ", summary: "Export many invoices at once.", problem: "Accountants download them one by one.", kind: "request" as const };
+
+  it("makes a new one at the top, not reviewed, in the insight's area", () => {
+    const made = opportunityForInsight(proposal, [existing], "Billing", now, "b:new");
+
+    expect(made?.made).toBe(true);
+    expect(made?.item).toMatchObject({ id: "b:new", title: "Bulk export of invoices", summary: proposal.summary, problem: proposal.problem, area: "Billing", workType: "Feature", status: BACKLOG_STATUSES[0], order: -4 });
+  });
+
+  it("makes a bug Maintenance", () => {
+    expect(opportunityForInsight({ ...proposal, kind: "bug" }, [], undefined, now, "b:new")?.item.workType).toBe("Maintenance");
+  });
+
+  it("uses one already there with the same title instead of making another", () => {
+    const made = opportunityForInsight({ ...proposal, title: "easier  REFUNDS" }, [existing], "Billing", now, "b:new");
+
+    expect(made).toEqual({ item: existing, made: false });
+  });
+
+  it("makes nothing without a proposal or a title", () => {
+    expect(opportunityForInsight(null, [existing], undefined, now, "b:new")).toBeNull();
+    expect(opportunityForInsight({ ...proposal, title: "  " }, [existing], undefined, now, "b:new")).toBeNull();
   });
 });
