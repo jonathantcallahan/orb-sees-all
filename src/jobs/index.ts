@@ -10,6 +10,7 @@ import { dashboardChatPrompt, dashboardChatSubject, dashboardChatText, type Dash
 import { activeChannels, activeEpics, channelSharers, jiraSite, readChannels, mergeProfile, withCloudJiraLinks, newRelatedChannels, planDiscovery, projectContext, projectName, projectKind, projectPriority, projectStatus, guideTitle, pathToShip, shipTarget, requirementCounts, requirementRows, requirementsDue, slackTarget, slackThread } from "../projects";
 import { acceptedRefinements, buildIndex, type IndexEntry } from "../taskIndex";
 import { ASK_PERMISSION_MODE, CHAT_PERMISSION_MODE, forgetRuns, notesPrompt, runClaude, runSessionTurn, sessionIdIn, watchTool, TOOLS, type ClaudeResult } from "../claude";
+import { connectorSignedOutError } from "../connectorSignIn";
 import { askInChat, clearAsks, dropAsk, setNoAutoMode } from "../chatAsks";
 import * as db from "../db";
 import { needsOk, withHeld } from "../held";
@@ -120,12 +121,15 @@ async function model(): Promise<string> {
   return (await db.getSetting("model")) ?? "opus";
 }
 
-/** Wraps a job body with the refresh log and a UI reload. */
-async function logged<T>(job: string, scope: string | null, fn: () => Promise<{ value: T; costUsd?: number }>): Promise<T> {
+/**
+ * Wraps a job body with the refresh log and a UI reload. A body that did its work but missed part of
+ * it returns `error` to log it that way, keeping what it did.
+ */
+async function logged<T>(job: string, scope: string | null, fn: () => Promise<{ value: T; costUsd?: number; error?: string }>): Promise<T> {
   const id = await db.logStart(job, scope);
   try {
-    const { value, costUsd } = await fn();
-    await db.logFinish(id, { costUsd });
+    const { value, costUsd, error } = await fn();
+    await db.logFinish(id, { costUsd, ...(error ? { error } : {}) });
     return value;
   } catch (e) {
     await db.logFinish(id, { error: (e as Error).message });
@@ -331,7 +335,7 @@ export async function refreshProject(channelId: string): Promise<void> {
         const previous = project.snapshot
           ? { ...project.snapshot, my_tasks: stillOpen(project.snapshot.my_tasks, statesBefore).map((t) => asUserHasIt(t, descriptions, priorities)) }
           : null;
-        const { data, costUsd } = await runClaude({
+        const { data, costUsd, signedOut } = await runClaude({
         onStatus: status,
           prompt: projectPrompt({
             index,
@@ -388,6 +392,9 @@ export async function refreshProject(channelId: string): Promise<void> {
               }
             : undefined,
         });
+        // Without Slack it couldn't read the project's channels: keeping the last refresh (and when it
+        // was) has the next one read what this one would have missed.
+        if (signedOut.includes("slack") && readChannels(project).length) throw new Error(connectorSignedOutError(["slack"]));
         const { profile: found, related_channels, epics, requirements_progress, ...read } = data;
         // What's known builds up: the refresh's profile folds into the last one (kept in history),
         // with the user's own names for the project among its aliases.
@@ -803,7 +810,7 @@ export async function refreshAdhoc(): Promise<void> {
       // Tasks the user has worked on stay tasks when the refresh sorts quick replies into the inbox.
       const worked = open.map((t) => t.id).filter((id) => workedOn(id, states, plans, descriptions, priorities));
       const projects = withProjects ? (await db.listProjects()).filter((p) => !p.hidden) : [];
-      const { data, costUsd } = await runClaude({
+      const { data, costUsd, signedOut } = await runClaude({
         onStatus: status,
         prompt: adhocPrompt({
           index,
@@ -829,10 +836,13 @@ export async function refreshAdhoc(): Promise<void> {
       // A carried-over reply comes back without its text (it isn't asked for again): it keeps the one it had.
       const kept = new Map(previous.replies.map((r) => [r.id, r.text]));
       const replies = data.replies.map((r) => ({ ...r, text: r.text ?? kept.get(r.id) ?? null }));
-      await db.saveAdhoc({ tasks, replies, news: data.news, refreshed_at: startedAt.toISOString() });
+      // With Slack or Gmail signed out it read only the rest: the next refresh starts where this one
+      // should have, so it reads what this one missed.
+      const missed = signedOut.filter((id) => id === "slack" || id === "gmail");
+      await db.saveAdhoc({ tasks, replies, news: data.news, refreshed_at: missed.length ? previous.refreshed_at : startedAt.toISOString() });
       await recordRefinements(data.tasks, index);
       await keepDismissed(data.tasks, null);
-      return { value: undefined, costUsd };
+      return { value: undefined, costUsd, ...(missed.length ? { error: connectorSignedOutError(missed) } : {}) };
     }),
   );
 }
@@ -2397,6 +2407,7 @@ async function suggestDocEdits(title: string, edit: DocEdit, status: (s: string)
     data: { sent: sent.data.sent, link: edit.doc, error: sent.data.sent ? left : (sent.data.error ?? null) },
     costUsd: read.costUsd + sent.costUsd,
     durationMs: sent.durationMs,
+    signedOut: sent.signedOut,
   };
 }
 

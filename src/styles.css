@@ -1810,6 +1810,8 @@ button.now-playing-app:focus-visible { outline: 2px solid var(--accent); outline
 /* Claude Code signed out: a warning beside Chat, and above it, pointed at, the command to sign in again. */
 .signin-notice { display: inline-flex; align-items: center; gap: 5px; }
 .signin-card { width: 300px; gap: 8px; padding: 10px 12px; line-height: 1.45; color: var(--text); }
+/* A signed-out connector: what Mochi can't do without each. */
+.connector-misses { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
 /* Settings in glass to match the orb: clear with a faint rainbow edge for Mochi, frosted for Roth,
    glossy white for Ophelia, soap-film clear for Oren, milky frosted for Penelope, polished over opal for Edith, a soft glow for Ephedra.
    Its text is the refresh wheel's gray. */

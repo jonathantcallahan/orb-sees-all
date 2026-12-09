@@ -146,6 +146,13 @@ export async function checkProjectConnectors(run: CliRunner = runCli, stream: St
   return { jira: jira === "connected", github: (await gh)?.code === 0 };
 }
 
+/** Each connector's state from one probe like setup's, or null when the probe didn't run. */
+export async function probeConnectors(stream: StreamingCliRunner = runCliStreaming): Promise<ConnectorCheck[] | null> {
+  const probe = await stream("claude", PROBE_ARGS, undefined, PROBE_INPUT, { limits: PROBE_LIMITS }).catch(() => null);
+  const init = findInit(probe?.stdout ?? "");
+  return init ? connectorChecks(init.mcp_servers ?? []) : null;
+}
+
 /** Runs every check in order, reporting progress; later checks are skipped when an earlier one fails. */
 export async function runSetupChecks(
   onProgress: (r: SetupReport) => void,

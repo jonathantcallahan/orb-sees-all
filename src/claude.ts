@@ -3,6 +3,7 @@ import { z } from "zod";
 import { invoke } from "@tauri-apps/api/core";
 import { runCliStreaming, type RunInput, type StreamingCliRunner } from "./cli";
 import { isSignedOutError, noteClaudeRun, SIGNED_OUT_ERROR } from "./claudeSignIn";
+import { noteConnectors } from "./connectorSignIn";
 
 // Read-only connector tools. Nothing here can send, post, draft or edit.
 const SLACK = "mcp__claude_ai_Slack__";
@@ -634,6 +635,8 @@ export interface ClaudeResult<T> {
   data: T;
   costUsd: number;
   durationMs: number;
+  /** The connectors it was given tools of that Claude Code had signed out (their ids, see CONNECTORS): it went on without them. */
+  signedOut: string[];
 }
 
 /** Pulls the JSON object out of a reply that may be wrapped in prose or a code fence. */
@@ -777,6 +780,7 @@ async function callOnce(
   run: StreamingCliRunner,
   resumeSession?: string,
   sessions?: Set<string>,
+  signedOut?: Set<string>,
 ): Promise<Envelope> {
   const { onStatus, onLine } = opts;
   const notes = notesPrompt();
@@ -794,6 +798,7 @@ async function callOnce(
   );
   const started = sessionIdIn(out.stdout);
   if (started) sessions?.add(started);
+  for (const id of noteConnectors(out.stdout, opts.tools) ?? []) signedOut?.add(id);
   const envelope = findEnvelope(out.stdout);
   const failed = !envelope ? (out.stderr || out.stdout).slice(-500) : envelope.is_error ? envelope.result || stopReason(envelope.subtype) : null;
   noteClaudeRun(failed);
@@ -825,8 +830,10 @@ async function runClaudeOnce<T>(opts: ClaudeOptions<T>, run: StreamingCliRunner,
   let durationMs = 0;
   // A first reply that parsed but was asked about again (see recheck), kept in case the next doesn't parse.
   let first: T | undefined;
+  const missing = new Set<string>();
   for (let attempt = 0; attempt < 2; attempt++) {
-    const envelope = await callOnce(prompt, opts as ClaudeOptions<unknown>, run, session, sessions);
+    const envelope = await callOnce(prompt, opts as ClaudeOptions<unknown>, run, session, sessions, missing);
+    const signedOut = [...missing];
     costUsd += envelope.total_cost_usd ?? 0;
     durationMs += envelope.duration_ms ?? 0;
     let problem: string;
@@ -838,12 +845,12 @@ async function runClaudeOnce<T>(opts: ClaudeOptions<T>, run: StreamingCliRunner,
         json = extractJson(reply);
       } catch (e) {
         // No JSON in it (braces in its prose don't make it JSON): taken as noJson says, if it says.
-        if (opts.noJson) return { data: opts.noJson(reply), costUsd, durationMs };
+        if (opts.noJson) return { data: opts.noJson(reply), costUsd, durationMs, signedOut };
         throw e;
       }
       const parsed = opts.schema.safeParse(json);
       const recheck = parsed.success && attempt === 0 ? (opts.recheck?.(parsed.data) ?? null) : null;
-      if (parsed.success && !recheck) return { data: parsed.data, costUsd, durationMs };
+      if (parsed.success && !recheck) return { data: parsed.data, costUsd, durationMs, signedOut };
       if (parsed.success) {
         first = parsed.data;
         rejected = "Your reply needs one more fix";
@@ -853,7 +860,7 @@ async function runClaudeOnce<T>(opts: ClaudeOptions<T>, run: StreamingCliRunner,
       problem = (e as Error).message;
     }
     if (attempt === 1) {
-      if (first !== undefined) return { data: first, costUsd, durationMs };
+      if (first !== undefined) return { data: first, costUsd, durationMs, signedOut };
       throw new Error(`Claude's reply didn't match the schema: ${problem}`);
     }
     session = envelope.session_id;
@@ -1033,6 +1040,7 @@ export async function runSessionTurn(
     { stdin: first, appendSystemPrompt: system, keepStdinOpen: true },
     { limits: SESSION_LIMITS, signal: opts.signal, cwd: opts.cwd, onInput: (input) => (io = input) },
   );
+  noteConnectors(out.stdout, opts.tools);
   const envelope = findEnvelope(out.stdout);
   const failed = !envelope ? (out.stderr || out.stdout).slice(-500) : envelope.is_error ? envelope.result || "Claude stopped with an error" : null;
   noteClaudeRun(failed);

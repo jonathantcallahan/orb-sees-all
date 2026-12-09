@@ -13,6 +13,7 @@ import { FocusMode } from "./components/FocusMode";
 import { WindowButtons } from "./components/WindowButtons";
 import { SetupScreen } from "./components/SetupScreen";
 import { SignInNotice } from "./components/SignInNotice";
+import { ConnectorNotice } from "./components/ConnectorNotice";
 import { Onboarding } from "./components/Onboarding";
 import { GlobalChat } from "./components/GlobalChat";
 import { useHeld } from "./components/HeldChanges";
@@ -409,6 +410,7 @@ export default function App() {
           <Kbd keys="D" outlined />
         </button>
         <SignInNotice look={orbLook} />
+        <ConnectorNotice look={orbLook} />
         <BottomStatus running={running} />
         <UpdateButton />
       </nav>
