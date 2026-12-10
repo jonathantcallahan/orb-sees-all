@@ -115,6 +115,8 @@ const PROBE_ARGS = [
   "1",
   "--tools",
   "",
+  // Only its first line matters: no session left behind among the user's in Claude Desktop.
+  "--no-session-persistence",
 ];
 
 /**

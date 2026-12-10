@@ -280,6 +280,15 @@ describe("runSessionTurn", () => {
     expect(turn).toEqual({ sessionId: "abc", costUsd: 0.5, error: null });
   });
 
+  it("names the session with the chat's name, after the session it resumes", async () => {
+    const run = vi.fn<CliRunner>(async () => reply("Done"));
+
+    await runSessionTurn({ prompt: "p", tools: [], resume: "abc", name: "Mochi: Reply to Ana" }, run);
+
+    const args = run.mock.calls[0][1];
+    expect(args.slice(0, 4)).toEqual(["--resume", "abc", "--name", "Mochi: Reply to Ana"]);
+  });
+
   it("reports a turn that stopped on an error", async () => {
     const run = vi.fn<CliRunner>().mockResolvedValue(reply("Reached max turns", { is_error: true }));
     expect((await runSessionTurn({ prompt: "p", tools: [] }, run)).error).toBe("Reached max turns");

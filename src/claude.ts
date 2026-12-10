@@ -784,19 +784,21 @@ async function callOnce(
 ): Promise<Envelope> {
   const { onStatus, onLine } = opts;
   const notes = notesPrompt();
+  // The session as soon as its first line names it, so a run that fails or is stopped (a time
+  // limit, a crash) is forgotten too, not left among the user's sessions in Claude Desktop.
+  let started: string | null = null;
   const out = await run(
     "claude",
     oneShotArgs(opts, resumeSession),
-    onStatus || onLine
-      ? (line) => {
-          if (onStatus) reportLine(line, onStatus);
-          onLine?.(line);
-        }
-      : undefined,
+    (line) => {
+      if (!started && (started = sessionIdIn(line))) sessions?.add(started);
+      if (onStatus) reportLine(line, onStatus);
+      onLine?.(line);
+    },
     { stdin: prompt, ...(notes ? { appendSystemPrompt: notes } : {}) },
     { limits: ONE_SHOT_LIMITS },
   );
-  const started = sessionIdIn(out.stdout);
+  started ??= sessionIdIn(out.stdout);
   if (started) sessions?.add(started);
   for (const id of noteConnectors(out.stdout, opts.tools) ?? []) signedOut?.add(id);
   const envelope = findEnvelope(out.stdout);
@@ -924,6 +926,8 @@ export async function runSessionTurn(
     resume?: string;
     /** The folder to run in: a session you started yourself resumes only from its own folder. */
     cwd?: string;
+    /** The session's name in Claude Code, shown where Claude Desktop lists it (see sessionNames.ts). */
+    name?: string;
     /** More for the system prompt this turn, after SESSION_DISPLAY (e.g. the steps as Orb shows them). */
     context?: string;
     /** Code folders the session may read (local checkouts and GitHub mirrors). */
@@ -954,6 +958,7 @@ export async function runSessionTurn(
   const args = [
     ...code.args,
     ...(opts.resume ? ["--resume", opts.resume] : []),
+    ...(opts.name ? ["--name", opts.name] : []),
     // The prompt (the user's message) goes on stdin as a stream-json message, and stays open for
     // the answers to Claude Code's asks; the system prompt goes in a file. See CliInput.
     "-p",

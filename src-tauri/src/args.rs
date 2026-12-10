@@ -124,7 +124,7 @@ fn check_claude(args: Vec<String>, places: &Places) -> Result<Vec<String>, Strin
                 print = true;
                 out.push(flag.into());
             }
-            "--verbose" | "--include-partial-messages" => out.push(flag.into()),
+            "--verbose" | "--include-partial-messages" | "--no-session-persistence" => out.push(flag.into()),
             // The setup probe's: no built-in tools at all.
             "--tools" => {
                 if args.get(i).map(String::as_str) != Some("") {
@@ -160,6 +160,14 @@ fn check_claude(args: Vec<String>, places: &Places) -> Result<Vec<String>, Strin
                 let ok = v.len() <= 80 && v.chars().all(|c| c.is_ascii_alphanumeric() || "-_.[]".contains(c));
                 if !ok {
                     return Err(refused(format!("{flag} {v}")));
+                }
+                out.extend([flag.to_string(), v.to_string()]);
+            }
+            // A chat's name where Claude Desktop lists it: plain text on one line.
+            "--name" => {
+                let v = value(&args, &mut i, flag)?;
+                if v.trim().is_empty() || v.chars().count() > 120 || v.chars().any(char::is_control) {
+                    return Err(refused(format!("{flag} {v:?}")));
                 }
                 out.extend([flag.to_string(), v.to_string()]);
             }
@@ -364,6 +372,18 @@ mod tests {
 
     fn after<'a>(args: &'a [String], flag: &str) -> &'a str {
         &args[args.iter().position(|a| a == flag).unwrap() + 1]
+    }
+
+    #[test]
+    fn names_a_chat_with_one_line_of_text_only() {
+        let (_d, p) = places();
+        let out = check("claude", job(&["--name", "Mochi: Reply to Ana about refunds"]), &p).unwrap();
+        assert_eq!(after(&out, "--name"), "Mochi: Reply to Ana about refunds");
+        let long = "x".repeat(121);
+        for bad in ["", "  ", "Mochi\nsecond line", long.as_str()] {
+            assert!(check("claude", job(&["--name", bad]), &p).is_err(), "{bad:?}");
+        }
+        assert!(check("claude", job(&["--name", "--model"]), &p).is_err());
     }
 
     #[test]

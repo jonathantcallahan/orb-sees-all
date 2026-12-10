@@ -11,6 +11,7 @@ import { activeChannels, activeEpics, channelSharers, jiraSite, readChannels, me
 import { acceptedRefinements, buildIndex, type IndexEntry } from "../taskIndex";
 import { ASK_PERMISSION_MODE, CHAT_PERMISSION_MODE, forgetRuns, notesPrompt, runClaude, runSessionTurn, sessionIdIn, watchTool, TOOLS, type ClaudeResult } from "../claude";
 import { connectorSignedOutError } from "../connectorSignIn";
+import { chatSessionName, TDD_CHAT, type ChatNameLookup } from "../sessionNames";
 import { askInChat, clearAsks, dropAsk, setNoAutoMode } from "../chatAsks";
 import * as db from "../db";
 import { needsOk, withHeld } from "../held";
@@ -717,8 +718,7 @@ export function moveIntoEpic(projectId: string, key: string, into: string): Prom
   });
 }
 
-/** A TDD draft's chat, keyed by its project: "tddchat:<project id>". */
-export const TDD_CHAT = "tddchat:";
+export { TDD_CHAT };
 export const tddChatKey = (projectId: string) => `${TDD_CHAT}${projectId}`;
 
 /**
@@ -1777,6 +1777,38 @@ export function stopTaskSession(taskId: string) {
   clearAsks(taskId);
 }
 
+/** What a chat is called in Claude Code, from what its key is about in Mochi's data (see sessionNames.ts). */
+async function sessionNameFor(key: string): Promise<string> {
+  const [index, projects, epics, sprints, children, adhoc, config, watched] = await Promise.all([
+    loadTaskIndex().catch(() => []),
+    db.listProjects(),
+    db.listProjectEpics(),
+    db.getSprintEpics(),
+    db.getEpicChildren(),
+    db.getAdhoc(),
+    db.getDashboardConfig(),
+    db.listWatchedTopics(),
+  ]);
+  const issues = new Map<string, string>();
+  for (const e of epics) if (e.title) issues.set(e.epic_key, e.title);
+  for (const read of Object.values(children)) for (const i of read.issues) issues.set(i.key, i.title);
+  for (const sprint of Object.values(sprints))
+    for (const e of sprint.epics) issues.set(e.key, e.title);
+  const replies = new Map([...adhoc.replies.map((r) => [r.id, r.summary] as const), ...adhoc.news.map((n) => [`update:${n.id}`, n.headline] as const)]);
+  const look: ChatNameLookup = {
+    task: (id) => index.find((t) => t.id === id)?.title ?? null,
+    project: (id) => {
+      const p = projects.find((x) => x.channel_id === id);
+      return p ? projectName(p) : null;
+    },
+    issue: (k) => issues.get(k) ?? null,
+    watched: (id) => watched.find((t) => t.id === id)?.topic ?? null,
+    chart: (id) => config?.sections.flatMap((sec) => sec.metrics).find((m) => m.id === id)?.label ?? null,
+    update: (k) => replies.get(k) ?? null,
+  };
+  return chatSessionName(key, look);
+}
+
 function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promise<void> {
   // Made before the turn waits for a free slot, so Stop works on a turn that hasn't started yet too.
   const stopper = new AbortController();
@@ -1909,6 +1941,9 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
         const turn = await runSessionTurn({
           signal: stopper.signal,
           prompt: asked,
+          // Named every turn, so it reads as what it's about where Claude Desktop lists it, and a
+          // renamed task renames its chat.
+          name: await sessionNameFor(taskId).catch(() => undefined),
           // A TDD chat also reads meetings, which the draft drew on.
           // The Dashboard's chats read its sources as its runs do: Sentry, and BigQuery through U-Know.
           tools: draftPath

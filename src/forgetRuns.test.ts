@@ -31,6 +31,17 @@ describe("background runs' transcripts", () => {
     expect(forgotten()).toEqual(["aaaaaaaa-0000-4000-8000-000000000002"]);
   });
 
+  it("are forgotten when the run is stopped partway, from the session its first line named", async () => {
+    const stopped = vi.fn(async (_program: string, _args: string[], onLine?: (line: string) => void) => {
+      onLine?.(JSON.stringify({ type: "system", subtype: "init", session_id: "dddddddd-0000-4000-8000-000000000005" }));
+      throw new Error("Stopped: no output for 300 seconds");
+    });
+
+    await expect(runClaude({ prompt: "p", schema: SelfDmPoll, tools: [] }, stopped)).rejects.toThrow("Stopped");
+
+    expect(forgotten()).toEqual(["dddddddd-0000-4000-8000-000000000005"]);
+  });
+
   it("are kept for a caller that reads a saved file afterwards", async () => {
     await runClaude({ prompt: "p", schema: SelfDmPoll, tools: [], keepRun: true }, vi.fn(async () => output("bbbbbbbb-0000-4000-8000-000000000003", ok)));
     expect(forgotten()).toEqual([]);
