@@ -95,6 +95,22 @@ describe("where today's tasks are laid out from", () => {
     expect(anchor).toBe(at(13, 5));
   });
 
+  it("moves the next task up to now when the first is finished early", () => {
+    const rest = [task("b", 60)];
+
+    const anchor = planAnchor({ day: "2026-12-11", first: "a", anchor: at(9) }, "b", "2026-12-11", at(9, 12), (from) => layoutTasks(rest, [], from, midnight));
+
+    expect(times(layoutTasks(rest, [], anchor, midnight))).toEqual(["b 9:10-10:10"]);
+  });
+
+  it("moves the tasks after one finished early up into its time", () => {
+    const left = [task("a", 30), task("c", 15)];
+
+    const anchor = planAnchor({ day: "2026-12-11", first: "a", anchor: at(9) }, "a", "2026-12-11", at(9, 5), (from) => layoutTasks(left, [], from, midnight));
+
+    expect(times(layoutTasks(left, [], anchor, midnight))).toEqual(["a 9:00-9:30", "c 9:30-9:45"]);
+  });
+
   it("starts from now on a new day", () => {
     const anchor = planAnchor({ day: "2026-12-10", first: "a", anchor: at(9) }, "a", "2026-12-11", at(8, 3), layout);
 
