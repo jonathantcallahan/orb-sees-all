@@ -29,6 +29,7 @@ import {
   usePomodoro,
   usePomodoroActive,
   usePomodoroFocusDone,
+  usePomodoroSeries,
   usePomodoroSettings,
   usePomodoroStopped,
   type PomodoroPhase,
@@ -380,7 +381,10 @@ function useDayPlan(events: CalendarEvent[], states: Map<string, TaskState>, now
   const busy = busyTimes(events);
   const layout = (from: number) => layoutTasks(tasks, busy, from, midnight.getTime());
   const first = tasks[0]?.id ?? null;
-  const anchor = planAnchor(getSavedPlan(), first, day, now.getTime(), (from) => layout(from).slots);
+  // Paused or stopped, you're not at it: the day keeps moving back to start now.
+  const series = usePomodoroSeries();
+  const timerRunning = !!series && series.clock.pausedAt === null;
+  const anchor = planAnchor(getSavedPlan(), first, day, now.getTime(), (from) => layout(from).slots, timerRunning);
   useEffect(() => savePlan({ day, first, anchor }), [day, first, anchor]);
   return layout(anchor);
 }

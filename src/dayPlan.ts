@@ -4,10 +4,12 @@ import { useMemo, useSyncExternalStore } from "react";
  * Today's tasks on the calendar. Each open task in Today takes its estimate of free time after the
  * one before it, in the order you arranged Today, around your meetings. A task is split around a
  * meeting only when every piece is at least half an hour; otherwise it goes after the meeting. The
- * tasks are laid out from where the first one starts: that stays put while it's first, so changing
- * the order or estimates of the rest moves only them. Once another task comes first (you moved it
- * there, or finished the one before), they start again from now; and when a task's time runs out
- * before it's done, they start again from there, so you can carry on with it. The space left before a
+ * tasks are laid out from where the first one starts. Until the pomodoro timer runs, that's now, so
+ * the day keeps moving back while you're not at it. While it runs, the start stays put as long as the
+ * same task is first, so changing the order or estimates of the rest moves only them. Once another
+ * task comes first (you moved it there, or finished the one before), they start again from now; and
+ * when a task's time runs out before it's done, they start again from there, so you can carry on
+ * with it. The space left before a
  * meeting when the next task, or a half-hour piece of it, doesn't fit there is a dead zone.
  */
 
@@ -109,11 +111,12 @@ export interface SavedPlan {
 const toFiveMinutes = (ms: number) => Math.floor(ms / (5 * MIN)) * 5 * MIN;
 
 /**
- * Where to lay the day's tasks out from: where they were, unless another task is first or it's a new
- * day (then from now, to the five minutes), or a task's last piece has ended with it still open
- * (then from its end, or now if that's long past).
+ * Where to lay the day's tasks out from: now, until the timer runs. While it runs, where they were,
+ * unless another task is first or it's a new day (then from now, to the five minutes), or a task's
+ * last piece has ended with it still open (then from its end, or now if that's long past).
  */
-export function planAnchor(saved: SavedPlan | null, first: string | null, day: string, now: number, layout: (from: number) => TaskSlot[]): number {
+export function planAnchor(saved: SavedPlan | null, first: string | null, day: string, now: number, layout: (from: number) => TaskSlot[], timerRunning = true): number {
+  if (!timerRunning) return now;
   if (!saved || saved.day !== day || saved.first !== first) return toFiveMinutes(now);
   const ran = layout(saved.anchor).find((s) => s.part === s.parts && s.end <= now);
   return ran ? Math.max(ran.end, toFiveMinutes(now)) : saved.anchor;

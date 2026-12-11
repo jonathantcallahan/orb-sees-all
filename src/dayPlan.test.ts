@@ -134,6 +134,12 @@ describe("where today's tasks are laid out from", () => {
     expect(times(layoutTasks(left, [], anchor, midnight).slots)).toEqual(["a 9:00-9:30", "c 9:30-9:45"]);
   });
 
+  it("keeps moving back to start now while the timer isn't running", () => {
+    const anchor = planAnchor({ day: "2026-12-11", first: "a", anchor: at(9) }, "a", "2026-12-11", at(9, 22) + 30_000, layout, false);
+
+    expect(anchor).toBe(at(9, 22) + 30_000);
+  });
+
   it("starts from now on a new day", () => {
     const anchor = planAnchor({ day: "2026-12-10", first: "a", anchor: at(9) }, "a", "2026-12-11", at(8, 3), layout);
 
