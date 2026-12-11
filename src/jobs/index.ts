@@ -21,7 +21,7 @@ import { TITLE_RULE } from "../baseLessons";
 import { asksAboutDocs, googleDocId, parseDocEdit, planSuggestions, type DocEdit } from "../docEdits";
 import { askToRestate, changedParts, codeRequests, connectSession, sentHashes, turnNote, type TurnPart, currentSessionSteps, latestNotes, listSessions, linkSession, parseActions, parseTaskLinks, withChatLinks, withEdit, ORB_NOTE, sendDestination, sendProblem, ticketFailure, type PendingSend, type PlanStep, type SessionLink, type SessionProgress, type StepProgress } from "../sessions";
 import { adhocPrompt, assessPrompt, backlogSuggestionsPrompt, tddDraftPrompt, calendarPrompt, checkBlockerPrompt, checkTaskPrompt, sendReplyPrompt, type CheckTaskInput, readingPrompt, sameWorkPrompt, sessionScanPrompt, shortenTitlesPrompt, selfDmActionsPrompt, selfDmPrompt, selfDmReplyPrompt, watchedEntryPrompt, watchedTopicPrompt, discoveryPrompt, planPrompt, projectPrompt, type PlanPromptInput } from "../prompts";
-import { localDate, shouldRunMorning } from "../scheduler";
+import { localDate, nextLocalDate, shouldRunMorning } from "../scheduler";
 import { actionsFromPlan, openOutcomes, stillWatched, WATCH_CHAT } from "../watched";
 import { afterMissedRead, parseSelfDmState, SELF_DM_TRIES, selfDmEvery, selfDmOldest, selfDmReplies, takeFromPoll, unreadReason, type SelfDmOutcome } from "../selfDm";
 import { AdhocSnapshot, BacklogSuggestions, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, IssueDetail, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker, type NewOpportunity } from "../schema";
@@ -855,6 +855,7 @@ export function refreshCalendar(): Promise<void> {
         onStatus: status,
         prompt: calendarPrompt({
           date: localDate(new Date()),
+          nextDate: nextLocalDate(new Date()),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           // With Projects off there are none to tie meetings to.
           projectNames: projectsOn() ? projects.filter((p) => !p.hidden).map((p) => projectName(p)) : [],

@@ -6,7 +6,7 @@ import { nameFromChannel, projectName } from "./projects";
 import { readingContext } from "./reading";
 import { reminderText, toSlackMentions, windowStart } from "./prompts";
 import { shouldRunMorning } from "./scheduler";
-import { applyTaskState, compareProjects, describePressure, DEFAULT_TASK_STATE, formatMinutes, carriedDoneDays, keepDoneInToday, stillOpen, isFiltering, matchesFilter, type DueFilter, matchesProjectFilter, NO_FILTER, NO_PROJECT_FILTER, orbMood, pressure, splitToday, taskPriority, type EffectivePriority, type TaskFilter, type TaskState, LOAD_SCALE } from "./tasks";
+import { applyTaskState, compareProjects, describePressure, DEFAULT_TASK_STATE, formatMinutes, carriedDoneDays, keepDoneInToday, stillOpen, isFiltering, matchesFilter, type DueFilter, matchesProjectFilter, NO_FILTER, NO_PROJECT_FILTER, orbMood, pressure, splitToday, foldTomorrowOrder, taskPriority, type EffectivePriority, type TaskFilter, type TaskState, LOAD_SCALE } from "./tasks";
 
 const st = ({ done = false, dismissed = false }: { done?: boolean; dismissed?: boolean }): TaskState => ({
   ...DEFAULT_TASK_STATE,
@@ -250,7 +250,46 @@ describe("splitToday", () => {
       since,
     );
     expect(planned.map((p) => [p.id, p.carriedFrom])).toEqual([["carried", "2026-10-20"]]);
-    expect(rest.map((r) => r.id)).toEqual(["old", "moved-out", "later"]);
+    expect(rest.map((r) => r.id)).toEqual(["old", "moved-out"]);
+  });
+
+  it("keeps tasks planned for tomorrow apart until their day, when they join the ones carried over", () => {
+    const tasks = [t("tomorrow", "2026-10-30"), t("today", today), t("carried", "2026-10-28"), t("unplanned", null)];
+
+    const before = splitToday(tasks, today);
+    const after = splitToday(tasks, "2026-10-30");
+
+    expect(before.later.map((p) => p.id)).toEqual(["tomorrow"]);
+    expect(before.planned.map((p) => p.id)).toEqual(["today", "carried"]);
+    expect(after.later).toEqual([]);
+    expect(after.planned.map((p) => [p.id, p.carriedFrom])).toEqual([
+      ["tomorrow", null],
+      ["today", today],
+      ["carried", "2026-10-28"],
+    ]);
+    expect(after.rest.map((r) => r.id)).toEqual(["unplanned"]);
+  });
+});
+
+describe("foldTomorrowOrder", () => {
+  const order = { today: ["a", "moved", "b"], tomorrow: ["moved", "c"], tomorrowOn: "2026-10-30", all: ["x"] };
+
+  it("leaves Tomorrow's order alone until its day", () => {
+    const folded = foldTomorrowOrder(order, "2026-10-29");
+
+    expect(folded).toBe(order);
+  });
+
+  it("puts Tomorrow's tasks after the ones carried over once its day comes", () => {
+    const folded = foldTomorrowOrder(order, "2026-10-30");
+
+    expect(folded).toEqual({ today: ["a", "b", "moved", "c"], tomorrow: [], tomorrowOn: null, all: ["x"] });
+  });
+
+  it("folds in an order whose day has passed while Mochi was closed", () => {
+    const folded = foldTomorrowOrder(order, "2026-11-02");
+
+    expect(folded.today).toEqual(["a", "b", "moved", "c"]);
   });
 });
 

@@ -519,9 +519,20 @@ export const CalendarEvent = z.object({
 });
 export type CalendarEvent = z.infer<typeof CalendarEvent>;
 
+/** A meeting on the next day: only when it is, to work out how much that day holds. */
+export const NextDayEvent = z.object({
+  title: z.string(),
+  start: z.string(),
+  end: z.string(),
+  my_response: z.enum(["accepted", "tentative", "declined", "needs_action"]).nullish(),
+});
+export type NextDayEvent = z.infer<typeof NextDayEvent>;
+
 export const CalendarDay = z.object({
   date: z.string(),
   events: z.array(CalendarEvent),
+  /** The next day's meetings, for Tomorrow's tasks. Missing on days read before this was. */
+  next_day: z.object({ date: z.string(), events: z.array(NextDayEvent) }).nullish(),
 });
 export type CalendarDay = z.infer<typeof CalendarDay>;
 

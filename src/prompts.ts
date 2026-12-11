@@ -548,6 +548,8 @@ ${JSON_ONLY} Shape: {"news": [{"id": string, "headline": string, "detail": strin
 
 export interface CalendarPromptInput {
   date: string;
+  /** The day after, whose meetings are listed with only their times. */
+  nextDate: string;
   timeZone: string;
   projectNames: string[];
 }
@@ -558,6 +560,7 @@ export function calendarPrompt(p: CalendarPromptInput): string {
 1. list_events on the primary calendar for ${p.date}, 00:00 to 23:59 in ${p.timeZone}. Skip events the user declined, all-day events, working-location and out-of-office entries, and focus-time blocks.
 2. For each meeting, work out concrete prep the user should do beforehand. Look at the event description and attachments, and search Slack (slack_search_public_and_private) and Gmail (search_threads) from the last 7 days for the meeting title or its agenda. Prep must be a specific action ("Read the refunds QA doc", "Bring the dev-complete date for asset refunds"); leave prep empty when nothing specific is needed. Don't invent prep. Each prep title is a task title: ${TITLE_RULE}
 3. related_project: the matching name from this list if the meeting is clearly about one of them, else null: ${JSON.stringify(p.projectNames)}
+4. list_events on the primary calendar for ${p.nextDate} too, skipping the same kinds of events, and put them in next_day with only title, start, end and my_response. No prep, summary or searching for these.
 
 - id: the calendar event id. Prep id: "<event id>#<short-kebab-slug>", stable for the same prep item.
 - start and end: ISO 8601 with offset. attendees: display names (not the user), at most 8. link: the event's htmlLink.
@@ -566,7 +569,7 @@ export function calendarPrompt(p: CalendarPromptInput): string {
 - video_link: the URL to join the call: the event's Google Meet link (hangoutLink or conferenceData), or a Zoom, Teams or other meeting URL from the location or description. null when there's no call.
 
 ${READ_ONLY}
-${JSON_ONLY} Shape: {"date": "${p.date}", "events": [{"id": string, "title": string, "start": string, "end": string, "attendees": [string], "link": string|null, "summary": string|null, "my_response": "accepted"|"tentative"|"declined"|"needs_action", "video_link": string|null, "related_project": string|null, "prep": [{"id": string, "title": string, "link": string|null}]}]}`;
+${JSON_ONLY} Shape: {"date": "${p.date}", "events": [{"id": string, "title": string, "start": string, "end": string, "attendees": [string], "link": string|null, "summary": string|null, "my_response": "accepted"|"tentative"|"declined"|"needs_action", "video_link": string|null, "related_project": string|null, "prep": [{"id": string, "title": string, "link": string|null}]}], "next_day": {"date": "${p.nextDate}", "events": [{"title": string, "start": string, "end": string, "my_response": "accepted"|"tentative"|"declined"|"needs_action"}]}}`;
 }
 
 export interface PlanPromptInput {

@@ -1,6 +1,6 @@
 /**
- * Dragging tasks to reorder them, within Today and All tasks or from one to the other (or into
- * Today's Active pomodoro task, while a pomodoro runs), with the motion people expect from native
+ * Dragging tasks to reorder them, within Today, Tomorrow and All tasks or from one to another (or
+ * into Today's Active pomodoro task, while a pomodoro runs), with the motion people expect from native
  * apps:
  * - a press becomes a drag only after a few pixels, so clicks, selection and menus still work;
  * - the card lifts (a copy of its header scales up, tilts a hair and gains a deep shadow) and follows
@@ -14,11 +14,11 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-export type DropZoneId = "today" | "rest" | "pomodoro";
+export type DropZoneId = "today" | "tomorrow" | "rest" | "pomodoro";
 
 /** Every list a card can be in or dropped into. */
-const ZONES: DropZoneId[] = ["pomodoro", "today", "rest"];
-const cardsInAll = (): Record<DropZoneId, Slot[]> => ({ pomodoro: cardsIn("pomodoro"), today: cardsIn("today"), rest: cardsIn("rest") });
+const ZONES: DropZoneId[] = ["pomodoro", "today", "tomorrow", "rest"];
+const cardsInAll = (): Record<DropZoneId, Slot[]> => ({ pomodoro: cardsIn("pomodoro"), today: cardsIn("today"), tomorrow: cardsIn("tomorrow"), rest: cardsIn("rest") });
 
 /**
  * Runs a state change that moves cards and animates every card from where it was to where it lands.
@@ -98,7 +98,7 @@ export function TaskDragProvider({
   const preview = useRef<HTMLDivElement>(null);
   const pointer = useRef({ x: 0, y: 0 });
   const pending = useRef<{ x: number; y: number; id: string; zone: DropZoneId; card: HTMLElement } | null>(null);
-  const slots = useRef<Record<DropZoneId, Slot[]>>({ pomodoro: [], today: [], rest: [] });
+  const slots = useRef<Record<DropZoneId, Slot[]>>({ pomodoro: [], today: [], tomorrow: [], rest: [] });
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
 
@@ -281,7 +281,7 @@ export function TaskDragProvider({
 }
 
 /**
- * Room at the bottom of a list for a card on its way in (Today's box and Active pomodoro task add it
+ * Room at the bottom of a list for a card on its way in (Today's and Tomorrow's boxes and Active pomodoro task add it
  * to their padding in styles.css, each its own; see @property --drop-room).
  * Without `animate` it goes at once: on a drop, the card itself takes its place in the same frame.
  */

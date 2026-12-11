@@ -102,21 +102,24 @@ export function carriedDoneDays(states: Map<string, TaskState>, today: string, d
 }
 
 /**
- * Splits tasks into today's plan and the rest (see inToday): carriedFrom says which earlier day a
+ * Splits tasks into today's plan, the ones planned for a later day (Tomorrow's tasks, which are
+ * in Today once their day comes), and the rest (see inToday): carriedFrom says which earlier day a
  * task was planned for.
  */
 export function splitToday<T extends { todayOn: string | null; done: boolean; doneAt?: string | null }>(
   tasks: T[],
   today: string,
   doneStaysSince: string | null = null,
-): { planned: (T & { carriedFrom: string | null })[]; rest: T[] } {
+): { planned: (T & { carriedFrom: string | null })[]; later: T[]; rest: T[] } {
   const planned: (T & { carriedFrom: string | null })[] = [];
+  const later: T[] = [];
   const rest: T[] = [];
   for (const t of tasks) {
     if (inToday(t, today, doneStaysSince)) planned.push({ ...t, carriedFrom: t.todayOn === today ? null : t.todayOn });
+    else if (t.todayOn && t.todayOn > today) later.push(t);
     else rest.push(t);
   }
-  return { planned, rest };
+  return { planned, later, rest };
 }
 
 /**
@@ -458,6 +461,20 @@ export function applyOrder<T extends { id: string }>(list: T[], saved: string[])
   const arranged = list.filter((t) => pos.has(t.id)).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
   let k = 0;
   return list.map((t) => (pos.has(t.id) ? arranged[k++] : t));
+}
+
+/** The order you arranged Today's and Tomorrow's tasks in, and the day Tomorrow's are for. */
+export interface DayOrder {
+  today: string[];
+  tomorrow: string[];
+  tomorrowOn: string | null;
+}
+
+/** Once Tomorrow's day has come, its tasks follow the ones carried over in Today, in the order you gave them. */
+export function foldTomorrowOrder<T extends DayOrder>(order: T, today: string): T {
+  if (order.tomorrowOn === null || order.tomorrowOn > today) return order;
+  const came = new Set(order.tomorrow);
+  return { ...order, today: [...order.today.filter((id) => !came.has(id)), ...order.tomorrow], tomorrow: [], tomorrowOn: null };
 }
 
 /** `ids` with `id` moved (or added) just before `before`, or to the end. */

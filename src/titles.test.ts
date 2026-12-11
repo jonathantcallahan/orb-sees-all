@@ -8,7 +8,7 @@ describe("short task titles", () => {
     const prompts = [
       adhocPrompt({ userId: "U1", previous: [], previousReplies: [], projectChannels: [], lastRefreshedAt: null, now: new Date(2026, 10, 4) }),
       assessPrompt({ userId: "U1", tasks: [{ id: "m1", title: "x", description: null }] }),
-      calendarPrompt({ date: "2026-11-04", timeZone: "UTC", projectNames: [] }),
+      calendarPrompt({ date: "2026-11-04", nextDate: "2026-11-05", timeZone: "UTC", projectNames: [] }),
       // The DM's tasks are titled when its messages are turned into changes (add_task), not when they're read.
       selfDmActionsPrompt([{ ts: "1793000000.000100", text: "Book the venue #mochi" }], ""),
       watchedEntryPrompt("If X by Friday, do Y", new Date(2026, 10, 4)),

@@ -8,8 +8,8 @@ import { addManualTask, type AdhocStore, type ManualTask, type MergedTask, type 
 import { assessPendingTasks } from "../jobs";
 import type { CalendarDay, ManualAssessment, Priority } from "../schema";
 import { doneStaysSince } from "../todayDone";
-import { applyOrder, applyTaskState, formatMinutes, inToday, isFiltering, taskEstimate, matchesFilter, myBlockingIds, reorder, splitToday, taskPriority, type TaskState, PRIORITY_RANK, type TaskFilter, type TaskSource } from "../tasks";
-import { localDate } from "../scheduler";
+import { applyOrder, applyTaskState, foldTomorrowOrder, inToday, isFiltering, taskEstimate, matchesFilter, myBlockingIds, reorder, splitToday, taskPriority, type DayOrder, type TaskState, PRIORITY_RANK, type TaskFilter, type TaskSource } from "../tasks";
+import { localDate, nextLocalDate } from "../scheduler";
 import { projectName, projectPriority } from "../projects";
 import { CloseIcon, Kbd, Spinner } from "./common";
 import { getSetting, setSetting, setTaskState, type StoredTaskCheck } from "../db";
@@ -24,8 +24,9 @@ import { TaskCard, type CardTask } from "./TaskCard";
 import { DropZone, TaskDragProvider, type DropZoneId, type Flip } from "./taskDrag";
 import { useStuck } from "./useStuck";
 import { rememberFocusTask } from "../focusMode";
-import { publishTodayTasks } from "../dayPlan";
-import { setPomodoroTask, usePomodoroActive, usePomodoroTask } from "../pomodoro";
+import { busyTimes, publishTodayTasks } from "../dayPlan";
+import { DayTotal } from "./DayTotal";
+import { setPomodoroTask, usePomodoroActive, usePomodoroSettings, usePomodoroTask } from "../pomodoro";
 import { useProjectsOn } from "../features";
 
 function Group({
@@ -121,26 +122,29 @@ function Group({
 }
 
 /** The order you've arranged each list in, by task id. Kept in localStorage like the filters. */
-interface TaskOrder {
-  today: string[];
+interface TaskOrder extends DayOrder {
   all: string[];
 }
+type OrderedList = "today" | "tomorrow" | "all";
 const ORDER_KEY = "task-order";
-function useTaskOrder(): [TaskOrder, (list: keyof TaskOrder, ids: string[]) => void] {
+/** The lists' order, with Tomorrow's folded into Today's once its day comes (see foldTomorrowOrder). */
+function useTaskOrder(today: string, tomorrow: string): [TaskOrder, (list: OrderedList, ids: string[]) => void] {
   const [order, setOrder] = useState<TaskOrder>(() => {
+    const empty: TaskOrder = { today: [], tomorrow: [], tomorrowOn: null, all: [] };
     try {
-      return { today: [], all: [], ...JSON.parse(localStorage.getItem(ORDER_KEY) ?? "{}") };
+      return { ...empty, ...JSON.parse(localStorage.getItem(ORDER_KEY) ?? "{}") };
     } catch {
-      return { today: [], all: [] };
+      return empty;
     }
   });
-  const save = (list: keyof TaskOrder, ids: string[]) =>
+  const save = (list: OrderedList, ids: string[]) =>
     setOrder((cur) => {
-      const next = { ...cur, [list]: ids };
+      const base = foldTomorrowOrder(cur, today);
+      const next = list === "tomorrow" ? { ...base, tomorrow: ids, tomorrowOn: tomorrow } : { ...base, [list]: ids };
       localStorage.setItem(ORDER_KEY, JSON.stringify(next));
       return next;
     });
-  return [order, save];
+  return [foldTomorrowOrder(order, today), save];
 }
 
 /** How long a task dropped among finished ones stays put before it moves up to the open ones. */
@@ -276,7 +280,8 @@ export function TaskColumn({
     return list.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i).map(({ t }) => t);
   };
   const today = localDate(new Date());
-  const [order, saveOrder] = useTaskOrder();
+  const tomorrow = nextLocalDate(new Date());
+  const [order, saveOrder] = useTaskOrder(today, tomorrow);
   /** Where a just-dropped task now belongs, until its saved state catches up (so it moves at once). */
   const [pendingZone, setPendingZone] = useState<Record<string, DropZoneId>>({});
   /** An open task just dropped among finished ones in Today: it stays there a moment before moving up. */
@@ -388,13 +393,15 @@ export function TaskColumn({
   const foldedMine = folded[0] as Folded<(typeof rawMine)[number]>[];
   const foldedProjects = folded[1] as Folded<(typeof rawProjects)[number]>[];
   const foldedInbox = folded[2] as Folded<(typeof rawInbox)[number]>[];
-  // A task just dragged into or out of Today shows in its new place right away.
+  // A task just dragged into Today, Tomorrow or All tasks shows in its new place right away.
   const split = <T extends { id: string; todayOn: string | null; done: boolean }>(list: T[]) => {
-    const { planned, rest } = splitToday(list, today, since);
-    const movedIn = rest.filter((t) => pendingZone[t.id] === "today").map((t) => ({ ...t, carriedFrom: null }));
+    const { planned, later, rest } = splitToday(list, today, since);
+    const into = (zone: DropZoneId, from: DropZoneId) => (t: { id: string }) => (pendingZone[t.id] ?? from) === zone;
+    const fresh = <U,>(t: U) => ({ ...t, carriedFrom: null });
     return {
-      planned: [...planned.filter((t) => pendingZone[t.id] !== "rest"), ...movedIn],
-      rest: [...rest.filter((t) => pendingZone[t.id] !== "today"), ...planned.filter((t) => pendingZone[t.id] === "rest")],
+      planned: [...planned.filter(into("today", "today")), ...later.filter(into("today", "tomorrow")).map(fresh), ...rest.filter(into("today", "rest")).map(fresh)],
+      later: [...later.filter(into("tomorrow", "tomorrow")), ...planned.filter(into("tomorrow", "today")), ...rest.filter(into("tomorrow", "rest"))],
+      rest: [...rest.filter(into("rest", "rest")), ...planned.filter(into("rest", "today")), ...later.filter(into("rest", "tomorrow"))],
     };
   };
   // Prep you haven't touched counts as planned for today.
@@ -405,12 +412,13 @@ export function TaskColumn({
   const mine = split(applyTaskState(foldedMine, taskStates));
 
   // Every open task's title, so a double check can spot duplicates.
-  const openList = [...mine.planned, ...mine.rest, ...projectTasks.planned, ...projectTasks.rest, ...inbox.planned, ...inbox.rest, ...prep.planned, ...prep.rest].filter(
+  const everyTask = [mine, projectTasks, inbox, prep].flatMap((g) => [...g.planned, ...g.later, ...g.rest]);
+  const openList = everyTask.filter(
     (t) => !t.done,
   );
   const openTasks = openList.map((t) => ({ id: t.id, title: t.title }));
   // When each was finished today, for the tally after the title (it starts again each day).
-  const finishedToday = doneTimesToday([...mine.planned, ...mine.rest, ...projectTasks.planned, ...projectTasks.rest, ...inbox.planned, ...inbox.rest, ...prep.planned, ...prep.rest], today);
+  const finishedToday = doneTimesToday(everyTask, today);
   // Likely duplicates among open tasks, for each card to offer a merge.
   const duplicates = findDuplicates(openList, notDuplicates);
   const [firstSeen, setFirstSeen] = useState<Record<string, string>>({});
@@ -426,7 +434,13 @@ export function TaskColumn({
   );
   const estimate = (t: CardTask) =>
     taskEstimate(plans.get(t.id)?.plan, t.source === "manual" ? assessments.get(t.id) : "assessment" in t ? t.assessment : null, t.chosenEstimate) ?? 0;
-  const remaining = planned.filter((t) => !t.done).reduce((sum, t) => sum + estimate(t), 0);
+  // Tomorrow's, open tasks first, in the order you arranged them; they're in Today once its day comes.
+  const tomorrowTasks = applyOrder([...prep.later, ...mine.later, ...projectTasks.later, ...inbox.later], order.tomorrow).sort((a, b) => Number(a.done) - Number(b.done));
+  // Each day's total, and how far past what it holds that runs (see dayExcess): today's meetings,
+  // and tomorrow's as the last calendar refresh read them.
+  const pomodoroSettings = usePomodoroSettings();
+  const openMinutes = (list: CardTask[]) => list.filter((t) => !t.done).map(estimate).filter((m) => m > 0);
+  const tomorrowsMeetings = calendar?.next_day?.date === tomorrow ? calendar.next_day.events : null;
   // The calendar lays Today's open tasks out by their estimates, in this order (see dayPlan).
   const todayPlan = filterProject ? null : planned.filter((t) => !t.done && estimate(t) > 0).map((t) => ({ id: t.id, title: t.title, minutes: estimate(t) }));
   const todayPlanKey = JSON.stringify(todayPlan);
@@ -449,7 +463,7 @@ export function TaskColumn({
     if (focusTask) setPomodoroTask(focusTask.id, focusMinutes || null);
   }, [focusTask?.id, focusMinutes]);
   const todayList = focusTask ? planned.filter((t) => t.id !== focusTask.id) : planned;
-  const card = (t: (typeof planned)[number]) => (
+  const card = (t: CardTask) => (
     <TaskCard
       key={t.id}
       task={t}
@@ -483,11 +497,19 @@ export function TaskColumn({
         )}
         <h4 className="section-title today-heading">
           Today's tasks
-          {/* The time the open tasks still need. */}
-          {remaining > 0 && <span className="today-total">{formatMinutes(remaining)}</span>}
+          <DayTotal minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
         </h4>
       </div>
       {todayList.length === 0 ? <p className="muted small">Drag tasks here to plan your day.</p> : todayList.map(card)}
+    </DropZone>
+  );
+  const tomorrowGroup = (
+    <DropZone zone="tomorrow" className={`today-plan tomorrow-plan${tomorrowTasks.length ? "" : " empty"}`}>
+      <h4 className="section-title today-heading">
+        Tomorrow's tasks
+        <DayTotal minutes={openMinutes(tomorrowTasks)} busy={busyTimes(tomorrowsMeetings ?? [])} lengths={pomodoroSettings} meetingsKnown={!!tomorrowsMeetings} />
+      </h4>
+      {tomorrowTasks.length === 0 ? <p className="muted small">Drag tasks here to plan tomorrow.</p> : tomorrowTasks.map(card)}
     </DropZone>
   );
 
@@ -512,7 +534,7 @@ export function TaskColumn({
     getSetting("task_first_seen").then((v) => setFirstSeen(v ? JSON.parse(v) : {}), () => {});
   }, []);
   // A task with no date of its own (from a project or email) is dated from when it first turns up.
-  const undated = [...projectTasks.rest, ...projectTasks.planned, ...inbox.rest, ...inbox.planned]
+  const undated = [...projectTasks.rest, ...projectTasks.planned, ...projectTasks.later, ...inbox.rest, ...inbox.planned, ...inbox.later]
     .filter((t) => !createdAt(t, firstSeen))
     .map((t) => t.id);
   useEffect(() => {
@@ -535,14 +557,16 @@ export function TaskColumn({
     firstSeen,
   );
 
-  // Dropping a task puts it where you let go: in Today or All tasks, before the card it landed above.
-  // Dropping on Today plans it; dropping it in All tasks unplans it. Dropping it on Active pomodoro
+  // Dropping a task puts it where you let go: in Today, Tomorrow or All tasks, before the card it
+  // landed above. Dropping on Today or Tomorrow plans it for that day; dropping it in All tasks
+  // unplans it. Dropping it on Active pomodoro
   // task makes it the task you're focusing on (planning it for today if it wasn't), unless it's
   // finished; dragging it out of there, into either list, takes it off.
   const moveTask = async (id: string, to: DropZoneId, before: string | null, flip: Flip) => {
+    const anyList = [...planned, ...tomorrowTasks, ...allTasks];
     if (to === "pomodoro") {
-      if ([...planned, ...allTasks].find((t) => t.id === id)?.done) return;
-      const dropped = [...planned, ...allTasks].find((t) => t.id === id);
+      if (anyList.find((t) => t.id === id)?.done) return;
+      const dropped = anyList.find((t) => t.id === id);
       const minutes = dropped ? estimate(dropped) || null : null;
       if (planned.some((t) => t.id === id)) return setPomodoroTask(id, minutes);
       // Into Today first, in the same render, so the slot (which shows only Today's tasks) has it.
@@ -553,12 +577,12 @@ export function TaskColumn({
       return;
     }
     if (id === pomodoroTaskId) setPomodoroTask(null);
-    const list = to === "today" ? "today" : "all";
-    const ids = (to === "today" ? planned : allTasks).map((t) => t.id);
+    const list = to === "today" ? "today" : to === "tomorrow" ? "tomorrow" : "all";
+    const ids = (to === "today" ? planned : to === "tomorrow" ? tomorrowTasks : allTasks).map((t) => t.id);
     const next = reorder(ids, id, before);
     saveOrder(list, next);
     // An open task dropped among finished ones in Today lands there, then glides up to the open ones.
-    const task = [...planned, ...allTasks].find((t) => t.id === id);
+    const task = anyList.find((t) => t.id === id);
     if (to === "today" && task && !task.done) {
       const doneAt = next.findIndex((x) => x !== id && planned.find((t) => t.id === x)?.done);
       if (doneAt >= 0 && next.indexOf(id) > doneAt) {
@@ -566,10 +590,10 @@ export function TaskColumn({
         setTimeout(() => flip(() => setHeldAmongDone(null)), SETTLE_BEFORE_SORT_MS);
       }
     }
-    const inToday = planned.some((t) => t.id === id);
-    if ((to === "today") === inToday) return;
+    const from: DropZoneId = planned.some((t) => t.id === id) ? "today" : tomorrowTasks.some((t) => t.id === id) ? "tomorrow" : "rest";
+    if (to === from) return;
     setPendingZone((cur) => ({ ...cur, [id]: to }));
-    await setTaskState(id, { todayOn: to === "today" ? today : null });
+    await setTaskState(id, { todayOn: to === "today" ? today : to === "tomorrow" ? tomorrow : null });
     onChange();
   };
   // The Detail view's chat dock: one task's chat in place of All tasks. Opening it brings the task
@@ -594,7 +618,7 @@ export function TaskColumn({
   // A chat whose task has left the board (dismissed, merged, done elsewhere) has no card to show it,
   // so the dock gives All tasks back rather than staying blank.
   // What's actually shown: All tasks hides some (done ones, by the filters), and a hidden card draws no chat.
-  const ownerShown = !chatOwner || planned.some((t) => t.id === chatOwner.id) || keep(allTasks).some((t) => t.id === chatOwner.id);
+  const ownerShown = !chatOwner || planned.some((t) => t.id === chatOwner.id) || tomorrowTasks.some((t) => t.id === chatOwner.id) || keep(allTasks).some((t) => t.id === chatOwner.id);
   useEffect(() => {
     if (!ownerShown) setChatOwner(null);
   }, [ownerShown]);
@@ -602,7 +626,7 @@ export function TaskColumn({
   useEffect(() => {
     const settled = Object.keys(pendingZone).filter((id) => {
       const on = taskStates.get(id)?.todayOn ?? null;
-      return (pendingZone[id] === "today") === (on === today);
+      return pendingZone[id] === (on === today ? "today" : on && on > today ? "tomorrow" : "rest");
     });
     if (settled.length) setPendingZone((cur) => Object.fromEntries(Object.entries(cur).filter(([id]) => !settled.includes(id))));
   }, [taskStates]);
@@ -647,7 +671,10 @@ export function TaskColumn({
           <section className="column detail-pane today-pane">
             {header}
             {addBox}
-            <div className="task-list">{todayGroup}</div>
+            <div className="task-list">
+              {todayGroup}
+              {tomorrowGroup}
+            </div>
           </section>
           {/* A task's chat, when one is open, takes the place of All tasks (see TaskChatDock). */}
           {chatOwner ? (
@@ -694,6 +721,7 @@ export function TaskColumn({
             </button>
           </div>
           {todayGroup}
+          {tomorrowGroup}
           <Group
             title="All tasks"
             tasks={keep(applyOrder(byPriority([...projectTasks.rest, ...mine.rest]), order.all), { ...filter, sources: [] })}
@@ -706,6 +734,7 @@ export function TaskColumn({
       ) : (
         <>
           {todayGroup}
+          {tomorrowGroup}
           <Group
             title="All tasks"
             titleControls={sortControl}

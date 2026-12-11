@@ -446,6 +446,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-plan.empty { background: none; padding: 0 10px; }
 .today-plan h4 { margin: 0; color: var(--text); display: flex; justify-content: space-between; }
 .today-total { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
+/* How far the day's tasks run past what it holds (see dayExcess). */
+.day-excess { margin-left: 6px; color: var(--red); }
 
 /* Drag and drop into and out of Today */
 .task-card { cursor: grab; }

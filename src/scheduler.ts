@@ -10,6 +10,9 @@ export function localDate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** The day after `d`'s, as localDate gives it. */
+export const nextLocalDate = (d: Date): string => localDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
+
 /**
  * True when the morning refresh is due: it's past the scheduled time today,
  * today counts (weekday, if required), and no full refresh has run today.
