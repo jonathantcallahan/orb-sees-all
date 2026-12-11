@@ -621,8 +621,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
    toward its edges, its name when there's room. The lines are a tile of whole pixels, so each is as
    narrow as the next (a gradient's stops round to different widths). */
 .dead-zone {
-  position: absolute; overflow: hidden; display: flex; align-items: center; justify-content: center;
-  padding: 2px 6px; isolation: isolate; font-size: 10px; line-height: 1.3; color: var(--muted);
+  position: absolute; overflow: hidden; display: flex; padding: 2px 6px; isolation: isolate;
+  font-size: 10px; line-height: 1.3; color: var(--muted);
 }
 .dead-zone::before, .dead-zone.long-break::after {
   content: ""; position: absolute; inset: 0; z-index: -1;
@@ -636,20 +636,13 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
   mask-composite: intersect;
 }
 .dead-zone::before { background: color-mix(in srgb, var(--muted) 55%, transparent); }
-/* Its name in the middle, on a patch of the page. */
-.dead-zone .event-name { min-width: 0; padding: 0 4px; border-radius: 3px; background: var(--bg); }
-/* A long break between focus sessions (see dayPlan): the same lines, in a rainbow. At rest it's
-   toned down toward the gray (--rb, how much of each color is left); pointing at the calendar
-   brings the full colors in over it, as it does the meetings'. */
-.dead-zone.long-break::before, .dead-zone.long-break::after {
-  background: linear-gradient(135deg,
-    color-mix(in srgb, #e5484d var(--rb), var(--muted)), color-mix(in srgb, #f5a524 var(--rb), var(--muted)),
-    color-mix(in srgb, #e6c229 var(--rb), var(--muted)), color-mix(in srgb, #30a46c var(--rb), var(--muted)),
-    color-mix(in srgb, #3e8ee6 var(--rb), var(--muted)), color-mix(in srgb, #8e4ec6 var(--rb), var(--muted)),
-    color-mix(in srgb, #d6409f var(--rb), var(--muted)));
+.dead-zone .event-name { align-self: flex-start; padding: 0 4px; margin-left: -4px; border-radius: 3px; background: var(--bg); }
+/* A long break between focus sessions (see dayPlan): the same gray lines, which turn to a rainbow
+   while you point at the calendar, as the meetings get their colors back. */
+.dead-zone.long-break::after {
+  background: linear-gradient(135deg, #e5484d, #f5a524, #e6c229, #30a46c, #3e8ee6, #8e4ec6, #d6409f);
+  opacity: 0; transition: opacity 0.25s ease;
 }
-.dead-zone.long-break::before { --rb: 35%; opacity: 0.8; }
-.dead-zone.long-break::after { --rb: 100%; opacity: 0; transition: opacity 0.25s ease; }
 .day-grid:hover .dead-zone.long-break::after { opacity: 1; }
 .event-block.current { border-color: var(--red); }
 .day-grid:not(:hover) .event-block.current { border-color: color-mix(in srgb, var(--muted) 45%, var(--border)); }
