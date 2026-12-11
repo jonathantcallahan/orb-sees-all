@@ -8,7 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { busyTimes, getSavedPlan, layoutTasks, planAnchor, savePlan, useTodayTasks, type TaskSlot } from "../dayPlan";
+import { busyTimes, getSavedPlan, layoutTasks, planAnchor, savePlan, useTodayTasks, type DayPlan } from "../dayPlan";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
@@ -221,7 +221,7 @@ function DayGrid({
   const firstHour = Math.ceil(range.startHour);
   const hours = Array.from({ length: range.endHour - firstHour + 1 }, (_, i) => firstHour + i);
   const placed = layoutDay(events, range);
-  const slots = useTaskSlots(events, states, now);
+  const { slots, dead } = useDayPlan(events, states, now);
   const nowTop = nowOffset(now, range);
   const [hover, setHover] = useState<{ ev: CalendarEvent; anchor: DOMRect } | null>(null);
   // Leaving a meeting closes its card a moment later, unless the pointer arrives on the card.
@@ -251,6 +251,16 @@ function DayGrid({
       <div className="events">
         {pomodoroOn && <FocusDone range={range} />}
         {pomodoroActive && <PomodoroBlock range={range} />}
+        {dead.map(([from, to]) => {
+          const place = blockPlace(from, to, range);
+          return (
+            place && (
+              <div key={from} className="dead-zone" title={`${time(from)} – ${time(to)}`} style={{ ...place.style, left: 0, width: "calc(100% - 2px)" }}>
+                {place.style.height >= 17 && <span className="event-name">Pre-meeting dead zone</span>}
+              </div>
+            )
+          );
+        })}
         {slots.map((slot) => {
           const place = blockPlace(slot.start, slot.end, range);
           if (!place) return null;
@@ -353,10 +363,10 @@ function openTaskInList(id: string) {
 }
 
 /**
- * Today's open tasks on the calendar, in the times laid out for them (see dayPlan): from the list as
- * Tasks last showed it, less any finished or dismissed since.
+ * Today's open tasks on the calendar, in the times laid out for them, and the dead zones before
+ * meetings (see dayPlan): from the list as Tasks last showed it, less any finished or dismissed since.
  */
-function useTaskSlots(events: CalendarEvent[], states: Map<string, TaskState>, now: Date): TaskSlot[] {
+function useDayPlan(events: CalendarEvent[], states: Map<string, TaskState>, now: Date): DayPlan {
   const day = localDate(now);
   // With Tasks off there's no list to lay out.
   const tasksOn = useAreaOn("tasks");
@@ -370,7 +380,7 @@ function useTaskSlots(events: CalendarEvent[], states: Map<string, TaskState>, n
   const busy = busyTimes(events);
   const layout = (from: number) => layoutTasks(tasks, busy, from, midnight.getTime());
   const first = tasks[0]?.id ?? null;
-  const anchor = planAnchor(getSavedPlan(), first, day, now.getTime(), layout);
+  const anchor = planAnchor(getSavedPlan(), first, day, now.getTime(), (from) => layout(from).slots);
   useEffect(() => savePlan({ day, first, anchor }), [day, first, anchor]);
   return layout(anchor);
 }

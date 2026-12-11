@@ -7,7 +7,8 @@ import { useMemo, useSyncExternalStore } from "react";
  * tasks are laid out from where the first one starts: that stays put while it's first, so changing
  * the order or estimates of the rest moves only them. Once another task comes first (you moved it
  * there, or finished the one before), they start again from now; and when a task's time runs out
- * before it's done, they start again from there, so you can carry on with it.
+ * before it's done, they start again from there, so you can carry on with it. The space left before a
+ * meeting when the next task, or a half-hour piece of it, doesn't fit there is a dead zone.
  */
 
 export interface PlanTask {
@@ -48,16 +49,24 @@ export function busyTimes(events: { start: string; end: string; my_response?: st
   return merged;
 }
 
+/** Today's tasks laid out: their slots, and the dead zones before meetings that no task fits in (epoch ms). */
+export interface DayPlan {
+  slots: TaskSlot[];
+  dead: [number, number][];
+}
+
 /**
  * Lays `tasks` out one after another from `from`, around `busy`, up to `until`. A task that doesn't
  * fit before `until` is left out, and so is every task after it.
  */
-export function layoutTasks(tasks: PlanTask[], busy: [number, number][], from: number, until: number): TaskSlot[] {
+export function layoutTasks(tasks: PlanTask[], busy: [number, number][], from: number, until: number): DayPlan {
   const slots: TaskSlot[] = [];
+  const dead: [number, number][] = [];
   let t = from;
   for (const task of tasks) {
     let left = task.minutes * MIN;
     const pieces: [number, number][] = [];
+    const skipped: [number, number][] = [];
     while (left > 0 && t < until) {
       const inside = busy.find(([s, e]) => s <= t && t < e);
       if (inside) {
@@ -74,16 +83,20 @@ export function layoutTasks(tasks: PlanTask[], busy: [number, number][], from: n
       }
       // Fill the gap, but leave at least a half-hour piece for after the meeting.
       const piece = Math.min(gapEnd - t, left - MIN_PIECE);
-      if (piece >= MIN_PIECE) {
-        pieces.push([t, t + piece]);
-        left -= piece;
+      const filled = piece >= MIN_PIECE ? piece : 0;
+      if (filled) {
+        pieces.push([t, t + filled]);
+        left -= filled;
       }
+      // What's left before the meeting stays empty.
+      if (gapEnd < until && t + filled < gapEnd) skipped.push([t + filled, gapEnd]);
       t = gapEnd;
     }
     if (left > 0) break;
     pieces.forEach(([start, end], i) => slots.push({ id: task.id, title: task.title, start, end, part: i + 1, parts: pieces.length }));
+    dead.push(...skipped);
   }
-  return slots;
+  return { slots, dead };
 }
 
 /** Where the day's tasks were laid out from, and the task that was first. */
