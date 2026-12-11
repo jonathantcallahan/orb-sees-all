@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { busyTimes, layoutTasks, planAnchor, type PlanTask } from "./dayPlan";
+import { busyTimes, layoutTasks, planDay, type PlanTask } from "./dayPlan";
+import type { PomodoroForPlan } from "./pomodoro";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
 const iso = (h: number, m = 0) => new Date(at(h, m)).toISOString();
@@ -90,59 +91,119 @@ describe("today's tasks on the calendar", () => {
   });
 });
 
-describe("where today's tasks are laid out from", () => {
+describe("today's tasks lined up with the focus session", () => {
   const tasks = [task("a", 30), task("b", 60)];
-  const layout = (from: number) => layoutTasks(tasks, [], from, midnight).slots;
+  const MIN = 60_000;
+  const timer = (t: Partial<PomodoroForPlan>): PomodoroForPlan => ({ spent: {}, task: null, start: null, focusing: false, rest: null, series: null, ...t });
 
-  it("stays put while the same task is first", () => {
-    const anchor = planAnchor({ day: "2026-12-11", first: "a", anchor: at(9) }, "a", "2026-12-11", at(9, 20), layout);
+  it("starts the first task now while no focus session runs", () => {
+    const { slots } = planDay(tasks, [], at(9, 22), midnight, timer({}));
 
-    expect(anchor).toBe(at(9));
+    expect(times(slots)).toEqual(["a 9:22-9:52", "b 9:52-10:52"]);
   });
 
-  it("starts again from now when another task comes first", () => {
-    const anchor = planAnchor({ day: "2026-12-11", first: "b", anchor: at(9) }, "a", "2026-12-11", at(9, 22), layout);
+  it("starts the task you're focusing on where its focus session started", () => {
+    const { slots } = planDay(tasks, [], at(9, 22), midnight, timer({ task: "a", focusing: true, start: at(9, 5) }));
 
-    expect(anchor).toBe(at(9, 20));
+    expect(times(slots)).toEqual(["a 9:05-9:35", "b 9:35-10:35"]);
   });
 
-  it("carries on from the end of a task's time when it ran out before the task was done", () => {
-    const anchor = planAnchor({ day: "2026-12-11", first: "a", anchor: at(9) }, "a", "2026-12-11", at(9, 31), layout);
+  it("puts the task you're focusing on first", () => {
+    const { slots } = planDay(tasks, [], at(9, 22), midnight, timer({ task: "b", focusing: true, start: at(9) }));
 
-    expect(anchor).toBe(at(9, 30));
+    expect(times(slots)).toEqual(["b 9:00-10:00", "a 10:00-10:30"]);
   });
 
-  it("starts from now when the task's time ran out long ago", () => {
-    const anchor = planAnchor({ day: "2026-12-11", first: "a", anchor: at(9) }, "a", "2026-12-11", at(13, 7), layout);
+  it("lines Today's first task up with a focus session that has no task", () => {
+    const { slots } = planDay(tasks, [], at(9, 22), midnight, timer({ focusing: true, start: at(9, 5) }));
 
-    expect(anchor).toBe(at(13, 5));
+    expect(times(slots)).toEqual(["a 9:05-9:35", "b 9:35-10:35"]);
   });
 
-  it("moves the next task up to now when the first is finished early", () => {
-    const rest = [task("b", 60)];
+  it("starts now while you focus on a task that isn't in Today", () => {
+    const { slots } = planDay(tasks, [], at(9, 22), midnight, timer({ task: "x", focusing: true, start: at(9) }));
 
-    const anchor = planAnchor({ day: "2026-12-11", first: "a", anchor: at(9) }, "b", "2026-12-11", at(9, 12), (from) => layoutTasks(rest, [], from, midnight).slots);
-
-    expect(times(layoutTasks(rest, [], anchor, midnight).slots)).toEqual(["b 9:10-10:10"]);
+    expect(times(slots)).toEqual(["a 9:22-9:52", "b 9:52-10:52"]);
   });
 
-  it("moves the tasks after one finished early up into its time", () => {
-    const left = [task("a", 30), task("c", 15)];
+  it("gives each task what's left of its estimate after today's focus on it", () => {
+    const { slots } = planDay(tasks, [], at(9, 22), midnight, timer({ task: "a", spent: { a: 10 * MIN, b: 25 * MIN } }));
 
-    const anchor = planAnchor({ day: "2026-12-11", first: "a", anchor: at(9) }, "a", "2026-12-11", at(9, 5), (from) => layoutTasks(left, [], from, midnight).slots);
-
-    expect(times(layoutTasks(left, [], anchor, midnight).slots)).toEqual(["a 9:00-9:30", "c 9:30-9:45"]);
+    expect(times(slots)).toEqual(["a 9:22-9:42", "b 9:42-10:17"]);
   });
 
-  it("keeps moving back to start now while the timer isn't running", () => {
-    const anchor = planAnchor({ day: "2026-12-11", first: "a", anchor: at(9) }, "a", "2026-12-11", at(9, 22) + 30_000, layout, false);
+  it("gives a task another round once its estimate is used up", () => {
+    const { slots } = planDay(tasks, [], at(9), midnight, timer({ spent: { a: 30 * MIN } }));
 
-    expect(anchor).toBe(at(9, 22) + 30_000);
+    expect(times(slots)).toEqual(["a 9:00-9:30", "b 9:30-10:30"]);
   });
 
-  it("starts from now on a new day", () => {
-    const anchor = planAnchor({ day: "2026-12-10", first: "a", anchor: at(9) }, "a", "2026-12-11", at(8, 3), layout);
+  it("moves the next task up to now when the one you were focusing on is finished early", () => {
+    const { slots } = planDay([task("b", 60)], [], at(9, 12), midnight, timer({ task: "a", focusing: true, start: at(9) }));
 
-    expect(anchor).toBe(at(8));
+    expect(times(slots)).toEqual(["b 9:12-10:12"]);
+  });
+});
+
+describe("today's tasks in the timer's focus sessions", () => {
+  const MIN = 60_000;
+  const series = (session = 0) => ({ series: { session, focusMs: 25 * MIN, breakMs: 5 * MIN, longBreakMs: 15 * MIN } });
+
+  it("leaves a break after each focus session", () => {
+    const { slots, breaks } = layoutTasks([task("a", 30), task("b", 15)], [], at(9), midnight, series());
+
+    expect([times(slots), breaks]).toEqual([["a 9:00-9:30", "b 9:35-9:50"], []]);
+  });
+
+  it("takes a task over 45 minutes in sessions of the usual length", () => {
+    const { slots } = layoutTasks([task("a", 60)], [], at(9), midnight, series());
+
+    expect(times(slots)).toEqual(["a 9:00-9:25", "a 9:30-9:55", "a 10:00-10:10"]);
+  });
+
+  it("takes a long break after the fourth session", () => {
+    const tasks = [task("a", 30), task("b", 15), task("c", 20), task("d", 10), task("e", 15)];
+
+    const { slots, breaks } = layoutTasks(tasks, [], at(9), midnight, series());
+
+    expect([times(slots), spans(breaks)]).toEqual([["a 9:00-9:30", "b 9:35-9:50", "c 9:55-10:15", "d 10:20-10:30", "e 10:45-11:00"], ["10:30-10:45"]]);
+  });
+
+  it("counts the sessions from where the series is", () => {
+    const { slots, breaks } = layoutTasks([task("a", 30), task("b", 15)], [], at(9), midnight, series(3));
+
+    expect([times(slots), spans(breaks)]).toEqual([["a 9:00-9:30", "b 9:45-10:00"], ["9:30-9:45"]]);
+  });
+
+  it("leaves no break after the last task", () => {
+    const { breaks } = layoutTasks([task("a", 30)], [], at(9), midnight, series(3));
+
+    expect(breaks).toEqual([]);
+  });
+
+  it("counts a meeting as a break", () => {
+    const { slots } = layoutTasks([task("a", 30), task("b", 15)], [[at(9, 30), at(10)]], at(9), midnight, series());
+
+    expect(times(slots)).toEqual(["a 9:00-9:30", "b 10:00-10:15"]);
+  });
+
+  it("cuts a long break short at a meeting", () => {
+    const { slots, breaks } = layoutTasks([task("a", 30), task("b", 15)], [[at(9, 40), at(10)]], at(9), midnight, series(3));
+
+    expect([times(slots), spans(breaks)]).toEqual([["a 9:00-9:30", "b 10:00-10:15"], ["9:30-9:40"]]);
+  });
+
+  it("makes the short break before a session that doesn't fit part of the dead zone", () => {
+    const { slots, dead } = layoutTasks([task("a", 30), task("b", 30)], [[at(10), at(11)]], at(9), midnight, series());
+
+    expect([times(slots), spans(dead)]).toEqual([["a 9:00-9:30", "b 11:00-11:30"], ["9:30-10:00"]]);
+  });
+
+  it("starts after the break running, and shows it when it's the long one", () => {
+    const timer: PomodoroForPlan = { spent: {}, task: null, start: at(9, 15), focusing: false, rest: { from: at(9), to: at(9, 15), long: true }, ...series(0) };
+
+    const { slots, breaks } = planDay([task("a", 30)], [], at(9, 5), midnight, timer);
+
+    expect([times(slots), spans(breaks)]).toEqual([["a 9:15-9:45"], ["9:00-9:15"]]);
   });
 });

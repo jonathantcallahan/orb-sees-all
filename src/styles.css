@@ -607,6 +607,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
   mask-composite: intersect;
 }
 .dead-zone .event-name { align-self: flex-start; padding: 0 4px; margin-left: -4px; border-radius: 3px; background: var(--bg); }
+/* A long break between focus sessions (see dayPlan): the same lines, in a rainbow. */
+.dead-zone.long-break::before { background: linear-gradient(135deg, #e5484d, #f5a524, #e6c229, #30a46c, #3e8ee6, #8e4ec6, #d6409f); }
 .event-block.current { border-color: var(--red); }
 .day-grid:not(:hover) .event-block.current { border-color: color-mix(in srgb, var(--muted) 45%, var(--border)); }
 /* Lines never squeeze each other; what doesn't fit is left out (see DayGrid). */

@@ -1,16 +1,15 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { SESSIONS, taskSessions, type PlanBreak, type PlanSeries, type PomodoroForPlan } from "./pomodoro";
 
 /**
- * Today's tasks on the calendar. Each open task in Today takes its estimate of free time after the
- * one before it, in the order you arranged Today, around your meetings. A task is split around a
- * meeting only when every piece is at least half an hour; otherwise it goes after the meeting. The
- * tasks are laid out from where the first one starts. Until the pomodoro timer runs, that's now, so
- * the day keeps moving back while you're not at it. While it runs, the start stays put as long as the
- * same task is first, so changing the order or estimates of the rest moves only them. Once another
- * task comes first (you moved it there, or finished the one before), they start again from now; and
- * when a task's time runs out before it's done, they start again from there, so you can carry on
- * with it. The space left before a
- * meeting when the next task, or a half-hour piece of it, doesn't fit there is a dead zone.
+ * Today's tasks on the calendar. Each open task in Today takes what's left of its estimate of free
+ * time after the one before it, in the order you arranged Today, around your meetings. With the
+ * pomodoro timer on, a task takes it in focus sessions as the timer sizes them, each followed by a
+ * break; a meeting counts as one. A focus session is split around a meeting only when every piece is
+ * at least half an hour; otherwise it goes after the meeting. The space left before a meeting when
+ * the next session, or a half-hour piece of it, doesn't fit there is a dead zone. The first task is
+ * the one you're focusing on, and it starts where its focus session started; until one runs, it
+ * starts now, so the day keeps moving back while you're not at it.
  */
 
 export interface PlanTask {
@@ -51,81 +50,118 @@ export function busyTimes(events: { start: string; end: string; my_response?: st
   return merged;
 }
 
-/** Today's tasks laid out: their slots, and the dead zones before meetings that no task fits in (epoch ms). */
+/**
+ * Today's tasks laid out: their slots, the dead zones before meetings that no task fits in, and the
+ * long breaks between focus sessions (epoch ms). A short break is just the space between two slots.
+ */
 export interface DayPlan {
   slots: TaskSlot[];
   dead: [number, number][];
+  breaks: [number, number][];
+}
+
+export interface LayoutOptions {
+  /** The timer's series, to lay each task out in its focus sessions with a break after each. Without it, each in one stretch. */
+  series?: PlanSeries | null;
+  /** Focus done today on each task, in ms: each takes what's left of its estimate. */
+  spent?: Record<string, number>;
+  /** A break running before the first session. */
+  rest?: PlanBreak | null;
 }
 
 /**
- * Lays `tasks` out one after another from `from`, around `busy`, up to `until`. A task that doesn't
- * fit before `until` is left out, and so is every task after it.
+ * Lays \`tasks\` out one after another from \`from\`, around \`busy\`, up to \`until\`. A task that doesn't
+ * fit before \`until\` is left out, and so is every task after it.
  */
-export function layoutTasks(tasks: PlanTask[], busy: [number, number][], from: number, until: number): DayPlan {
+export function layoutTasks(tasks: PlanTask[], busy: [number, number][], from: number, until: number, { series = null, spent = {}, rest = null }: LayoutOptions = {}): DayPlan {
   const slots: TaskSlot[] = [];
   const dead: [number, number][] = [];
+  const breaks: [number, number][] = rest?.long && rest.to > rest.from ? [[rest.from, rest.to]] : [];
   let t = from;
+  let session = series?.session ?? 0;
+  // The break owed before the next focus session: none before the first.
+  let owed: { ms: number; long: boolean } | null = null;
   for (const task of tasks) {
-    let left = task.minutes * MIN;
     const pieces: [number, number][] = [];
     const skipped: [number, number][] = [];
-    while (left > 0 && t < until) {
-      const inside = busy.find(([s, e]) => s <= t && t < e);
-      if (inside) {
-        t = inside[1];
-        continue;
+    const rested: [number, number][] = [];
+    let at = t;
+    let k = session;
+    let left = 0;
+    for (const length of taskSessions(task.minutes * MIN, spent[task.id] ?? 0, series?.focusMs ?? null)) {
+      left = length;
+      let rest = owed;
+      // A short break before a session that then doesn't fit is part of the dead zone after it.
+      let deadFrom: number | null = null;
+      while (left > 0 && at < until) {
+        const inside = busy.find(([s, e]) => s <= at && at < e);
+        if (inside) {
+          at = inside[1];
+          rest = null;
+          deadFrom = null;
+          continue;
+        }
+        const next = busy.find(([s]) => s > at);
+        const gapEnd = Math.min(next ? next[0] : until, until);
+        if (rest) {
+          if (rest.long) rested.push([at, Math.min(at + rest.ms, gapEnd)]);
+          else deadFrom = at;
+          at += rest.ms;
+          rest = null;
+          continue;
+        }
+        if (left <= gapEnd - at) {
+          pieces.push([at, at + left]);
+          at += left;
+          left = 0;
+          break;
+        }
+        // Fill the gap, but leave at least a half-hour piece for after the meeting.
+        const piece = Math.min(gapEnd - at, left - MIN_PIECE);
+        const filled = piece >= MIN_PIECE ? piece : 0;
+        if (filled) {
+          pieces.push([at, at + filled]);
+          left -= filled;
+        }
+        // What's left before the meeting stays empty.
+        const empty = filled ? at + filled : (deadFrom ?? at);
+        if (gapEnd < until && empty < gapEnd) skipped.push([empty, gapEnd]);
+        deadFrom = null;
+        at = gapEnd;
       }
-      const next = busy.find(([s]) => s > t);
-      const gapEnd = Math.min(next ? next[0] : until, until);
-      if (left <= gapEnd - t) {
-        pieces.push([t, t + left]);
-        t += left;
-        left = 0;
-        break;
+      if (left > 0) break;
+      if (series) {
+        owed = k === SESSIONS - 1 ? { ms: series.longBreakMs, long: true } : { ms: series.breakMs, long: false };
+        k = (k + 1) % SESSIONS;
       }
-      // Fill the gap, but leave at least a half-hour piece for after the meeting.
-      const piece = Math.min(gapEnd - t, left - MIN_PIECE);
-      const filled = piece >= MIN_PIECE ? piece : 0;
-      if (filled) {
-        pieces.push([t, t + filled]);
-        left -= filled;
-      }
-      // What's left before the meeting stays empty.
-      if (gapEnd < until && t + filled < gapEnd) skipped.push([t + filled, gapEnd]);
-      t = gapEnd;
     }
     if (left > 0) break;
     pieces.forEach(([start, end], i) => slots.push({ id: task.id, title: task.title, start, end, part: i + 1, parts: pieces.length }));
     dead.push(...skipped);
+    breaks.push(...rested.filter(([s, e]) => e > s));
+    t = at;
+    session = k;
   }
-  return { slots, dead };
+  return { slots, dead, breaks };
 }
-
-/** Where the day's tasks were laid out from, and the task that was first. */
-export interface SavedPlan {
-  day: string;
-  first: string | null;
-  anchor: number;
-}
-
-const toFiveMinutes = (ms: number) => Math.floor(ms / (5 * MIN)) * 5 * MIN;
 
 /**
- * Where to lay the day's tasks out from: now, until the timer runs. While it runs, where they were,
- * unless another task is first or it's a new day (then from now, to the five minutes), or a task's
- * last piece has ended with it still open (then from its end, or now if that's long past).
+ * Today's tasks laid out by the timer: the task you're focusing on first (or Today's first, with no
+ * task set), each for what's left of its estimate after today's focus on it (the time the timer
+ * counts down from), from when the focus session running began or when the break running ends, or
+ * from now while neither runs.
  */
-export function planAnchor(saved: SavedPlan | null, first: string | null, day: string, now: number, layout: (from: number) => TaskSlot[], timerRunning = true): number {
-  if (!timerRunning) return now;
-  if (!saved || saved.day !== day || saved.first !== first) return toFiveMinutes(now);
-  const ran = layout(saved.anchor).find((s) => s.part === s.parts && s.end <= now);
-  return ran ? Math.max(ran.end, toFiveMinutes(now)) : saved.anchor;
+export function planDay(tasks: PlanTask[], busy: [number, number][], now: number, until: number, timer: PomodoroForPlan): DayPlan {
+  const focused = tasks.find((t) => t.id === timer.task);
+  const ordered = focused ? [focused, ...tasks.filter((t) => t !== focused)] : tasks;
+  // Focusing on a task that isn't in Today (or one you've just finished), they wait for you to start one.
+  const aligned = timer.start !== null && (!timer.focusing || !!focused || timer.task === null);
+  return layoutTasks(ordered, busy, aligned ? timer.start! : now, until, { series: timer.series, spent: timer.spent, rest: aligned ? timer.rest : null });
 }
 
 // ---- shared between the Tasks list, which knows Today's order and estimates, and the calendar
 
 const TASKS_KEY = "today-plan-tasks";
-const PLAN_KEY = "today-plan";
 const listeners = new Set<() => void>();
 
 function read(key: string): string | null {
@@ -144,7 +180,6 @@ function write(key: string, value: string) {
 }
 
 let published = read(TASKS_KEY) ?? "";
-let savedPlan = read(PLAN_KEY);
 
 /** Today's open tasks as the Tasks list last showed them, kept so the calendar has them whichever area is open. */
 export function publishTodayTasks(day: string, tasks: PlanTask[]) {
@@ -171,19 +206,4 @@ export function useTodayTasks(day: string): PlanTask[] {
       return [];
     }
   }, [raw, day]);
-}
-
-export function getSavedPlan(): SavedPlan | null {
-  try {
-    return savedPlan ? (JSON.parse(savedPlan) as SavedPlan) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function savePlan(plan: SavedPlan) {
-  const next = JSON.stringify(plan);
-  if (next === savedPlan) return;
-  savedPlan = next;
-  write(PLAN_KEY, next);
 }

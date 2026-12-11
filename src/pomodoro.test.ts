@@ -9,7 +9,7 @@ describe("the pomodoro timer", () => {
   it("takes a break after every focus session, four times, then starts over", () => {
     const clock = startClock(T0);
     const at = (min: number) => pomodoroAt(clock, settings, T0 + min * MIN);
-    expect([0, 25, 30, 55, 60, 85, 90, 115, 120].map((m) => [at(m).session, at(m).phase])).toEqual([
+    expect([0, 25, 30, 55, 60, 85, 90, 115, 130].map((m) => [at(m).session, at(m).phase])).toEqual([
       [0, "focus"],
       [0, "break"],
       [1, "focus"],
@@ -22,6 +22,12 @@ describe("the pomodoro timer", () => {
     ]);
     expect(at(10)).toMatchObject({ index: 0, lengthMs: 25 * MIN, remainingMs: 15 * MIN });
     expect(at(27)).toMatchObject({ index: 1, lengthMs: 5 * MIN, remainingMs: 3 * MIN });
+  });
+
+  it("makes the last break of a series a long one, of 15 minutes", () => {
+    const t = pomodoroAt(startClock(T0), settings, T0 + 115 * MIN);
+
+    expect(t).toMatchObject({ index: 7, phase: "break", lengthMs: 15 * MIN });
   });
 
   it("knows when the current block began and when it ends", () => {
@@ -411,6 +417,40 @@ describe("focus sessions sized for the task you're focusing on", () => {
     afterEach(() => {
       vi.useRealTimers();
       vi.unstubAllGlobals();
+    });
+
+    it("give the calendar the focus session running as where Today's first task starts", async () => {
+      const p = await startedAtNoon();
+
+      const plan = p.pomodoroForPlan(noon + 10 * MIN);
+
+      expect(plan).toMatchObject({ start: noon, focusing: true, rest: null, series: { session: 0, focusMs: 25 * MIN, breakMs: 5 * MIN, longBreakMs: 15 * MIN } });
+    });
+
+    it("give the calendar now as where Today's first task starts while the timer is paused", async () => {
+      const p = await startedAtNoon();
+      vi.setSystemTime(noon + 10 * MIN);
+      p.togglePomodoroPause();
+
+      const plan = p.pomodoroForPlan(noon + 20 * MIN);
+
+      expect(plan).toMatchObject({ start: null, focusing: true });
+    });
+
+    it("give the calendar the end of the break running as where the next session starts", async () => {
+      const p = await startedAtNoon();
+
+      const plan = p.pomodoroForPlan(noon + 27 * MIN);
+
+      expect(plan).toMatchObject({ start: noon + 30 * MIN, focusing: false, rest: { from: noon + 25 * MIN, to: noon + 30 * MIN, long: false }, series: { session: 1 } });
+    });
+
+    it("give the calendar the long break, and a new series after it", async () => {
+      const p = await startedAtNoon();
+
+      const plan = p.pomodoroForPlan(noon + 120 * MIN);
+
+      expect(plan).toMatchObject({ start: noon + 130 * MIN, rest: { from: noon + 115 * MIN, to: noon + 130 * MIN, long: true }, series: { session: 0 } });
     });
 
     it("start the focus session over at the task's time left when it becomes the one you're focusing on", async () => {

@@ -8,7 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { busyTimes, getSavedPlan, layoutTasks, planAnchor, savePlan, useTodayTasks, type DayPlan } from "../dayPlan";
+import { busyTimes, planDay, useTodayTasks, type DayPlan } from "../dayPlan";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
@@ -29,7 +29,7 @@ import {
   usePomodoro,
   usePomodoroActive,
   usePomodoroFocusDone,
-  usePomodoroSeries,
+  usePomodoroForPlan,
   usePomodoroSettings,
   usePomodoroStopped,
   type PomodoroPhase,
@@ -222,7 +222,7 @@ function DayGrid({
   const firstHour = Math.ceil(range.startHour);
   const hours = Array.from({ length: range.endHour - firstHour + 1 }, (_, i) => firstHour + i);
   const placed = layoutDay(events, range);
-  const { slots, dead } = useDayPlan(events, states, now);
+  const { slots, dead, breaks } = useDayPlan(events, states, now);
   const nowTop = nowOffset(now, range);
   const [hover, setHover] = useState<{ ev: CalendarEvent; anchor: DOMRect } | null>(null);
   // Leaving a meeting closes its card a moment later, unless the pointer arrives on the card.
@@ -258,6 +258,16 @@ function DayGrid({
             place && (
               <div key={from} className="dead-zone" title={`${time(from)} – ${time(to)}`} style={{ ...place.style, left: 0, width: "calc(100% - 2px)" }}>
                 {place.style.height >= 17 && <span className="event-name">Pre-meeting dead zone</span>}
+              </div>
+            )
+          );
+        })}
+        {breaks.map(([from, to]) => {
+          const place = blockPlace(from, to, range);
+          return (
+            place && (
+              <div key={from} className="dead-zone long-break" title={`${time(from)} – ${time(to)}`} style={{ ...place.style, left: 0, width: "calc(100% - 2px)" }}>
+                {place.style.height >= 17 && <span className="event-name">Break</span>}
               </div>
             )
           );
@@ -378,15 +388,8 @@ function useDayPlan(events: CalendarEvent[], states: Map<string, TaskState>, now
   });
   const midnight = new Date(now);
   midnight.setHours(24, 0, 0, 0);
-  const busy = busyTimes(events);
-  const layout = (from: number) => layoutTasks(tasks, busy, from, midnight.getTime());
-  const first = tasks[0]?.id ?? null;
-  // Paused or stopped, you're not at it: the day keeps moving back to start now.
-  const series = usePomodoroSeries();
-  const timerRunning = !!series && series.clock.pausedAt === null;
-  const anchor = planAnchor(getSavedPlan(), first, day, now.getTime(), (from) => layout(from).slots, timerRunning);
-  useEffect(() => savePlan({ day, first, anchor }), [day, first, anchor]);
-  return layout(anchor);
+  const timer = usePomodoroForPlan(now.getTime());
+  return planDay(tasks, busyTimes(events), now.getTime(), midnight.getTime(), timer);
 }
 
 /** Minutes from the top of the calendar to time \`t\`, kept on today (the day it shows). */

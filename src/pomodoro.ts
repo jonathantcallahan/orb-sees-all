@@ -2,8 +2,8 @@
  * The pomodoro timer, turned on in Settings: it sits above the calendar, and its current block is
  * drawn on the calendar too.
  *
- * A series is four focus sessions, each followed by a break, and repeats until you stop it or its day
- * ends: each day the timer waits, stopped, for you to start it. The timer is a clock rather than a
+ * A series is four focus sessions, each followed by a break (the last a long one, of 15 minutes), and
+ * repeats until you stop it or its day ends: each day the timer waits, stopped, for you to start it. The timer is a clock rather than a
  * countdown: it keeps when the series started and how long it's been paused, and works out where in
  * the series it is from the time now. So it carries on across reloads and relaunches without anything
  * ticking in the background, and goes from block to block on its own.
@@ -19,14 +19,14 @@
  *
  * Kept in localStorage, like the theme and the orb's look, so it shows from the first frame.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 export type PomodoroPhase = "focus" | "break";
 
 /** How many focus sessions a series has (the timer's square has a quarter for each). */
 export const SESSIONS = 4;
 
-/** The blocks of one series, in order: a focus session, then a break, four times. Then it starts over. */
+/** The blocks of one series, in order: a focus session, then a break, four times (the last break a long one). Then it starts over. */
 export const SERIES: PomodoroPhase[] = Array.from({ length: SESSIONS }, () => ["focus", "break"] as PomodoroPhase[]).flat();
 
 export interface PomodoroSettings {
@@ -38,6 +38,9 @@ export interface PomodoroSettings {
 }
 
 export const POMODORO_DEFAULTS: PomodoroSettings = { on: false, focusMin: 25, breakMin: 5 };
+
+/** How long the break that ends a series is, in minutes (or a break's usual length, when longer). */
+export const LONG_BREAK_MIN = 15;
 
 /** The longest a session or break can be set to, in minutes. */
 export const POMODORO_MAX_MIN = 180;
@@ -78,14 +81,33 @@ const MIN = 60_000;
 const ONE_SESSION_MS = 45 * MIN;
 
 /**
+ * What's left of a task's estimate after the focus done on it. Once its estimate is used up and it
+ * still isn't done, it's another round of it.
+ */
+export function taskLeftMs(estimateMs: number, spentMs: number): number {
+  const left = estimateMs - (spentMs % estimateMs);
+  return left < MIN ? estimateMs : left;
+}
+
+/**
  * How long a focus session on a task is: what's left of its estimate, or for a task over 45
- * minutes, the usual length (what's left, when less). Once its estimate is used up and it still
- * isn't done, it's another round of it, as the calendar gives it.
+ * minutes, the usual length (what's left, when less).
  */
 export function taskFocusMs(estimateMs: number, spentMs: number, focusMs: number): number {
-  let left = estimateMs - (spentMs % estimateMs);
-  if (left < MIN) left = estimateMs;
+  const left = taskLeftMs(estimateMs, spentMs);
   return estimateMs > ONE_SESSION_MS ? Math.min(focusMs, left) : left;
+}
+
+/**
+ * The focus sessions a task still takes, as the timer sizes them (see taskFocusMs), in ms; with no
+ * usual length (the timer off), what's left of it in one.
+ */
+export function taskSessions(estimateMs: number, spentMs: number, focusMs: number | null): number[] {
+  let left = taskLeftMs(estimateMs, spentMs);
+  if (focusMs === null || estimateMs <= ONE_SESSION_MS) return [left];
+  const sessions: number[] = [];
+  for (; left >= MIN; left -= Math.min(focusMs, left)) sessions.push(Math.min(focusMs, left));
+  return sessions;
 }
 
 /** The most pauses kept apart; older ones are long before the current block. */
@@ -110,7 +132,11 @@ export interface PomodoroNow {
   end: number;
 }
 
-const phaseMs = (phase: PomodoroPhase, s: PomodoroSettings) => (phase === "focus" ? s.focusMin : s.breakMin) * 60_000;
+const isLongBreak = (index: number) => index === SERIES.length - 1;
+
+/** How long block \`index\` of the series is, before any sizing for a task. */
+const blockMs = (index: number, s: PomodoroSettings) =>
+  (SERIES[index] === "focus" ? s.focusMin : isLongBreak(index) ? Math.max(s.breakMin, LONG_BREAK_MIN) : s.breakMin) * MIN;
 
 /** One block of a series: which (from the clock's start, and in SERIES), when it begins in running time (pauses not counted), and how long it is. */
 interface Block {
@@ -130,7 +156,7 @@ function* blocks(clock: PomodoroClock, settings: PomodoroSettings): Generator<Bl
     const index = n % SERIES.length;
     const phase = SERIES[index];
     const sized = phase === "focus" && !!plan && n >= plan.fromBlock;
-    const lengthMs = sized ? Math.max(taskFocusMs(plan.estimateMs, spent, phaseMs("focus", settings)), MIN) : phaseMs(phase, settings);
+    const lengthMs = sized ? Math.max(taskFocusMs(plan.estimateMs, spent, blockMs(index, settings)), MIN) : blockMs(index, settings);
     yield { n, index, phase, startMs, lengthMs };
     if (sized) spent += lengthMs;
     startMs += lengthMs;
@@ -229,7 +255,7 @@ const withPlan = (clock: PomodoroClock, plan: FocusPlan | null): PomodoroClock =
  * With a plan, its focus sessions from this block on are sized for its task.
  */
 function clockAtBlock(index: number, settings: PomodoroSettings, now: number, plan: FocusPlan | null = null, intoMs = 0): PomodoroClock {
-  const before = SERIES.slice(0, index).reduce((sum, p) => sum + phaseMs(p, settings), 0);
+  const before = SERIES.slice(0, index).reduce((sum, _, i) => sum + blockMs(i, settings), 0);
   return withPlan({ ...startClock(now - intoMs - before), since: now }, plan && { ...plan, fromBlock: index });
 }
 
@@ -550,6 +576,67 @@ export function usePomodoroFocusDone(): [number, number][] {
     return () => clearInterval(id);
   }, [s.clock]);
   return today([...s.done, ...(s.clock ? focusDone(s.clock, s.settings, Math.max(now, s.clock.startedAt)) : [])]);
+}
+
+/** The series as the calendar lays Today's tasks out in it: a break after each focus session. */
+export interface PlanSeries {
+  /** Which focus session of the series comes first, from 0: the long break comes after the last. */
+  session: number;
+  focusMs: number;
+  breakMs: number;
+  longBreakMs: number;
+}
+
+/** A break before the first focus session: [from, to] (epoch ms), and whether it's the long one. */
+export interface PlanBreak {
+  from: number;
+  to: number;
+  long: boolean;
+}
+
+/** What the calendar lays Today's tasks out by (see dayPlan). */
+export interface PomodoroForPlan {
+  /** Focus done today on each task, in ms, up to the start of the session running. */
+  spent: Record<string, number>;
+  /** The task you're focusing on, while a series runs or is paused. */
+  task: string | null;
+  /**
+   * When the first focus session starts, while it's set: the one running, when it began; after a
+   * break, when the break ends (paused, when it would if carried on now). Otherwise it's now.
+   */
+  start: number | null;
+  /** Whether that first session is one you're in (running or paused), rather than after a break. */
+  focusing: boolean;
+  /** The break running or paused, before it. */
+  rest: PlanBreak | null;
+  /** The series, while the timer's on. */
+  series: PlanSeries | null;
+}
+
+function forPlan(s: Stored, now: number): PomodoroForPlan {
+  const off = { spent: s.spent, task: null, start: null, focusing: false, rest: null };
+  if (!s.settings.on) return { ...off, series: null };
+  const lengths = { focusMs: s.settings.focusMin * MIN, breakMs: blockMs(1, s.settings), longBreakMs: blockMs(SERIES.length - 1, s.settings) };
+  if (!s.clock) return { ...off, series: { session: 0, ...lengths } };
+  const t = pomodoroAt(s.clock, s.settings, Math.max(now, s.clock.startedAt));
+  const focusing = t.phase === "focus";
+  const running = focusing && !t.paused;
+  return {
+    spent: spentWith(s, now, !running),
+    task: s.task,
+    start: running ? t.start : focusing ? null : t.end,
+    focusing,
+    rest: focusing ? null : { from: t.start, to: t.end, long: isLongBreak(t.index) },
+    series: { session: focusing ? t.session : (t.session + 1) % SESSIONS, ...lengths },
+  };
+}
+
+/** The timer as the calendar lays Today's tasks out by it, at \`now\`. */
+export const pomodoroForPlan = (now: number) => forPlan(current(), now);
+
+export function usePomodoroForPlan(now: number): PomodoroForPlan {
+  const s = useSyncExternalStore(subscribe, current);
+  return useMemo(() => forPlan(s, now), [s, now]);
 }
 
 /** A series and its lengths: where the timer is at any moment follows from them (see pomodoroAt). */
