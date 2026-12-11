@@ -1778,7 +1778,7 @@ export function stopTaskSession(taskId: string) {
 }
 
 /** What a chat is called in Claude Code, from what its key is about in Mochi's data (see sessionNames.ts). */
-async function sessionNameFor(key: string): Promise<string> {
+async function sessionNameFor(key: string): Promise<string | null> {
   const [index, projects, epics, sprints, children, adhoc, config, watched] = await Promise.all([
     loadTaskIndex().catch(() => []),
     db.listProjects(),
@@ -1942,8 +1942,8 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
           signal: stopper.signal,
           prompt: asked,
           // Named every turn, so it reads as what it's about where Claude Desktop lists it, and a
-          // renamed task renames its chat.
-          name: await sessionNameFor(taskId).catch(() => undefined),
+          // renamed task renames its chat. One whose task is gone keeps the name it had.
+          name: (await sessionNameFor(taskId).catch(() => null)) ?? undefined,
           // A TDD chat also reads meetings, which the draft drew on.
           // The Dashboard's chats read its sources as its runs do: Sentry, and BigQuery through U-Know.
           tools: draftPath

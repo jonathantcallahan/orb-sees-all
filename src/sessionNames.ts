@@ -39,7 +39,11 @@ const words = (slug: string) => {
 /** A Jira key in a link (".../browse/CPS-8751"), if there is one. */
 const keyIn = (text: string) => text.match(/\b[A-Z][A-Z0-9]+-\d+\b/)?.[0] ?? null;
 
-export function chatSessionName(key: string, look: ChatNameLookup): string {
+/**
+ * The chat's name, or null when Mochi can't say what it's about any more (its task finished and
+ * went, its project was removed): a chat keeps the name it had then, rather than taking a vaguer one.
+ */
+export function chatSessionName(key: string, look: ChatNameLookup): string | null {
   const sprint = sprintChatSubject(key);
   if (sprint?.kind === "issue" || sprint?.kind === "epic") {
     const k = sprint.kind === "issue" ? sprint.issue : sprint.epic;
@@ -53,25 +57,28 @@ export function chatSessionName(key: string, look: ChatNameLookup): string {
     const id = key.slice(CHART_CHAT.length);
     return mochi(`${look.chart(id) ?? words(id)} chart`);
   }
-  if (key.startsWith(PROJECT_CHAT)) return mochi(look.project(key.slice(PROJECT_CHAT.length)) ?? "a project");
+  if (key.startsWith(PROJECT_CHAT)) {
+    const project = look.project(key.slice(PROJECT_CHAT.length));
+    return project ? mochi(project) : null;
+  }
   if (key.startsWith(WATCH_CHAT)) {
     const topic = look.watched(key.slice(WATCH_CHAT.length));
-    return mochi(topic ? `Watching ${topic}` : "a watched topic");
+    return topic ? mochi(`Watching ${topic}`) : null;
   }
   if (key.startsWith(TDD_CHAT)) {
     const project = look.project(key.slice(TDD_CHAT.length));
-    return mochi(project ? `TDD draft for ${project}` : "TDD draft");
+    return project ? mochi(`TDD draft for ${project}`) : null;
   }
   // The Mochi chat itself (global:<when it started>).
   if (/^global:\d+$/.test(key)) return "Mochi chat";
   if (key.startsWith("update:")) {
     const about = look.update(key) ?? keyIn(key);
-    return mochi(about ? `Update: ${about}` : "an update");
+    return about ? mochi(`Update: ${about}`) : null;
   }
   const title = look.task(key) ?? look.update(key);
   if (title) return mochi(title);
   // A meeting's prep item ("<event id>#<slug>") names itself.
   const hash = key.lastIndexOf("#");
   if (hash > 0) return mochi(words(key.slice(hash + 1)));
-  return mochi("a task");
+  return null;
 }
