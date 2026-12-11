@@ -256,23 +256,11 @@ function DayGrid({
         {pomodoroActive && <PomodoroBlock range={range} />}
         {dead.map(([from, to]) => {
           const place = blockPlace(from, to, range);
-          return (
-            place && (
-              <div key={from} className="dead-zone" title={`${time(from)} – ${time(to)}`} style={{ ...place.style, left: 0, width: "calc(100% - 2px)" }}>
-                {place.style.height >= 17 && <span className="event-name">Pre-meeting dead zone</span>}
-              </div>
-            )
-          );
+          return place && <DeadZone key={from} name="Pre-meeting dead zone" when={`${time(from)} – ${time(to)}`} style={place.style} />;
         })}
         {breaks.map(([from, to]) => {
           const place = blockPlace(from, to, range);
-          return (
-            place && (
-              <div key={from} className="dead-zone long-break" title={`${time(from)} – ${time(to)}`} style={{ ...place.style, left: 0, width: "calc(100% - 2px)" }}>
-                {place.style.height >= 17 && <span className="event-name">Break</span>}
-              </div>
-            )
-          );
+          return place && <DeadZone key={from} name="Break" when={`${time(from)} – ${time(to)}`} style={place.style} long />;
         })}
         {slots.map((slot) => {
           const place = blockPlace(slot.start, slot.end, range);
@@ -431,6 +419,31 @@ function minutesInDay(t: number, range: DayRange): number {
 }
 
 /** Where a block from \`from\` to \`to\` sits on the calendar, in px, or null when it isn't on today. */
+/**
+ * A dead zone before a meeting, or a long break, on the calendar: its lines, and its name at the
+ * top left when there's room. It tells the lines where the name ends, so they fade out around it
+ * (see .dead-zone).
+ */
+function DeadZone({ name, when, style, long = false }: { name: string; when: string; style: { top: number; height: number }; long?: boolean }) {
+  const zone = useRef<HTMLDivElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  const named = style.height >= 17;
+  useLayoutEffect(() => {
+    const el = label.current;
+    zone.current?.style.setProperty("--title-end", el ? `${el.offsetLeft + el.offsetWidth}px` : "");
+    zone.current?.style.setProperty("--title-bottom", el ? `${el.offsetTop + el.offsetHeight}px` : "");
+  }, [named, name]);
+  return (
+    <div ref={zone} className={`dead-zone${long ? " long-break" : ""}`} title={when} style={{ ...style, left: 0, width: "calc(100% - 2px)" }}>
+      {named && (
+        <span ref={label} className="event-name">
+          {name}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function blockPlace(from: number, to: number, range: DayRange) {
   const top = minutesInDay(from, range);
   const bottom = minutesInDay(to, range);

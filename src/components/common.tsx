@@ -51,7 +51,7 @@ export function ExternalLink({
 /** A keyboard shortcut as a small hint, e.g. ⌘D ("Ctrl" and the letter on Windows). */
 export function Kbd({ keys, outlined }: { keys: string; outlined?: boolean }) {
   return (
-    <kbd className={`kbd${outlined ? " outlined" : ""}${keys === "␣" ? " space" : ""}`} aria-hidden>
+    <kbd className={`kbd${outlined ? " outlined" : ""}${keys === "␣" ? " space" : keys === "↵" ? " return" : ""}`} aria-hidden>
       {keys}
     </kbd>
   );
