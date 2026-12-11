@@ -4,11 +4,11 @@ import { showDetailTab } from "../viewMode";
 import { useAreaOn } from "../features";
 import { createPortal } from "react-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { busyTimes, planDay, useTodayTasks, type DayPlan } from "../dayPlan";
+import { busyTimes, planDay, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
@@ -277,33 +277,7 @@ function DayGrid({
         {slots.map((slot) => {
           const place = blockPlace(slot.start, slot.end, range);
           if (!place) return null;
-          const past = slot.end < now.getTime();
-          const when = `${time(slot.start)} – ${time(slot.end)}${slot.parts > 1 ? `, part ${slot.part} of ${slot.parts}` : ""}`;
-          // Too short to hold its title, a block carries it on its top edge instead.
-          const short = place.style.height < TASK_TITLE_MIN_PX;
-          const open = () => openTaskInList(slot.id);
-          return (
-            <Fragment key={`${slot.id}:${slot.part}`}>
-              <div
-                role="link"
-                tabIndex={0}
-                aria-label={short ? slot.title : undefined}
-                className={`event-block task-block${past ? " past" : ""}`}
-                title={when}
-                style={{ ...place.style, left: 0, width: "calc(100% - 2px)" }}
-                onClick={open}
-                onKeyDown={(e) => e.key === "Enter" && open()}
-              >
-                {!short && <span className="event-name">{slot.title}</span>}
-                {place.style.height >= 34 && <span className="event-when">{time(slot.start)}</span>}
-              </div>
-              {short && (
-                <span className={`task-edge-title${past ? " past" : ""}`} aria-hidden title={when} style={{ top: place.style.top }} onClick={open}>
-                  {slot.title}
-                </span>
-              )}
-            </Fragment>
-          );
+          return <TaskBlock key={`${slot.id}:${slot.part}`} slot={slot} place={place.style} past={slot.end < now.getTime()} />;
         })}
         {placed.map(({ event: ev, top, height, column, columns }) => {
           const past = new Date(ev.end) < now;
@@ -379,6 +353,50 @@ function DayGrid({
 }
 
 type DayRange = { startHour: number; endHour: number };
+
+/**
+ * A task's block on the calendar (see useDayPlan). Too short to hold its title, it carries it on its
+ * top edge instead, the edge broken around it, as a fieldset's is around its legend.
+ */
+function TaskBlock({ slot, place, past }: { slot: TaskSlot; place: { top: number; height: number }; past: boolean }) {
+  const short = place.height < TASK_TITLE_MIN_PX;
+  const label = useRef<HTMLSpanElement>(null);
+  // How wide the title on the edge is, for the break in the edge behind it.
+  const [gap, setGap] = useState(0);
+  useLayoutEffect(() => {
+    const el = label.current;
+    if (!el) return;
+    const measure = () => setGap(el.offsetWidth);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [short]);
+  const when = `${time(slot.start)} – ${time(slot.end)}${slot.parts > 1 ? `, part ${slot.part} of ${slot.parts}` : ""}`;
+  const open = () => openTaskInList(slot.id);
+  return (
+    <>
+      <div
+        role="link"
+        tabIndex={0}
+        aria-label={short ? slot.title : undefined}
+        className={`event-block task-block${past ? " past" : ""}${short ? " edge-titled" : ""}`}
+        title={when}
+        style={{ ...place, left: 0, width: "calc(100% - 2px)", ...(short ? { "--edge-gap": `${gap}px` } : {}) }}
+        onClick={open}
+        onKeyDown={(e) => e.key === "Enter" && open()}
+      >
+        {!short && <span className="event-name">{slot.title}</span>}
+        {place.height >= 34 && <span className="event-when">{time(slot.start)}</span>}
+      </div>
+      {short && (
+        <span ref={label} className={`task-edge-title${past ? " past" : ""}`} aria-hidden title={when} style={{ top: place.top }} onClick={open}>
+          {slot.title}
+        </span>
+      )}
+    </>
+  );
+}
 
 /** Opens a task in Tasks, as a meeting's prep items do. */
 function openTaskInList(id: string) {
