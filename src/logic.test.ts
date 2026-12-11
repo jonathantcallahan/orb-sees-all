@@ -806,9 +806,10 @@ describe("task estimates", () => {
     expect(taskEstimate({ steps: [{ minutes: 10 }, { minutes: 20 }] }, { estimate_minutes: 120 }, 45)).toBe(45);
     expect(taskEstimate(null, { estimate_minutes: 240 }, 5)).toBe(5);
   });
-  it("offers 5, 15, 30 and 45 minutes and 1.5, 2 and 3 hours to pick from", () => {
+  it("offers 5, 10, 15, 30 and 45 minutes and 1.5, 2 and 3 hours to pick from", () => {
     expect(ESTIMATE_CHOICES).toEqual([
       { minutes: 5, label: "5 mins" },
+      { minutes: 10, label: "10 mins" },
       { minutes: 15, label: "15 mins" },
       { minutes: 30, label: "30 mins" },
       { minutes: 45, label: "45 mins" },

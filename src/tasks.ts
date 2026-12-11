@@ -470,6 +470,7 @@ export function reorder(ids: string[], id: string, before: string | null): strin
 /** The time estimates you can pick for a task, in minutes. */
 export const ESTIMATE_CHOICES: { minutes: number; label: string }[] = [
   { minutes: 5, label: "5 mins" },
+  { minutes: 10, label: "10 mins" },
   { minutes: 15, label: "15 mins" },
   { minutes: 30, label: "30 mins" },
   { minutes: 45, label: "45 mins" },
