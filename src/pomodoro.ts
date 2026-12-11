@@ -562,10 +562,10 @@ export function usePomodoroTask(): string | null {
 
 /**
  * Focus sessions finished today, for the calendar: those of series set aside and those the running
- * one has finished (the one it's in is drawn as the current block). Kept up to date each second
- * while a series runs.
+ * one has finished (the one it's in is drawn as the current block), and with \`inProgress\` the part
+ * done of the one it's in. Kept up to date each second while a series runs.
  */
-export function usePomodoroFocusDone(): [number, number][] {
+export function usePomodoroFocusDone(inProgress = false): [number, number][] {
   const s = useSyncExternalStore(subscribe, current);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -575,7 +575,7 @@ export function usePomodoroFocusDone(): [number, number][] {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [s.clock]);
-  return today([...s.done, ...(s.clock ? focusDone(s.clock, s.settings, Math.max(now, s.clock.startedAt)) : [])]);
+  return today([...s.done, ...(s.clock ? focusDone(s.clock, s.settings, Math.max(now, s.clock.startedAt), inProgress) : [])]);
 }
 
 /** The series as the calendar lays Today's tasks out in it: a break after each focus session. */
