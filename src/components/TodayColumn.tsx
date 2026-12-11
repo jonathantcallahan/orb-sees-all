@@ -4,7 +4,7 @@ import { showDetailTab } from "../viewMode";
 import { useAreaOn } from "../features";
 import { createPortal } from "react-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
@@ -41,6 +41,8 @@ import {
  * shows both its lines, the title and then its time with the prep count, with room around them.
  */
 const PX_PER_MIN = 2.9;
+/** The shortest a task's block can be, in px, and still hold its title (a line, its padding and borders). */
+const TASK_TITLE_MIN_PX = 20;
 /** Space kept clear above and below each event, so blocks don't touch hour lines or each other. */
 const EVENT_INSET_BOTTOM = 2;
 /** The hour line is a 1px rule drawn below its mark, so the top gap counts it to match the bottom. */
@@ -276,20 +278,31 @@ function DayGrid({
           const place = blockPlace(slot.start, slot.end, range);
           if (!place) return null;
           const past = slot.end < now.getTime();
+          const when = `${time(slot.start)} – ${time(slot.end)}${slot.parts > 1 ? `, part ${slot.part} of ${slot.parts}` : ""}`;
+          // Too short to hold its title, a block carries it on its top edge instead.
+          const short = place.style.height < TASK_TITLE_MIN_PX;
+          const open = () => openTaskInList(slot.id);
           return (
-            <div
-              key={`${slot.id}:${slot.part}`}
-              role="link"
-              tabIndex={0}
-              className={`event-block task-block${past ? " past" : ""}`}
-              title={`${time(slot.start)} – ${time(slot.end)}${slot.parts > 1 ? `, part ${slot.part} of ${slot.parts}` : ""}`}
-              style={{ ...place.style, left: 0, width: "calc(100% - 2px)" }}
-              onClick={() => openTaskInList(slot.id)}
-              onKeyDown={(e) => e.key === "Enter" && openTaskInList(slot.id)}
-            >
-              <span className="event-name">{slot.title}</span>
-              {place.style.height >= 34 && <span className="event-when">{time(slot.start)}</span>}
-            </div>
+            <Fragment key={`${slot.id}:${slot.part}`}>
+              <div
+                role="link"
+                tabIndex={0}
+                aria-label={short ? slot.title : undefined}
+                className={`event-block task-block${past ? " past" : ""}`}
+                title={when}
+                style={{ ...place.style, left: 0, width: "calc(100% - 2px)" }}
+                onClick={open}
+                onKeyDown={(e) => e.key === "Enter" && open()}
+              >
+                {!short && <span className="event-name">{slot.title}</span>}
+                {place.style.height >= 34 && <span className="event-when">{time(slot.start)}</span>}
+              </div>
+              {short && (
+                <span className={`task-edge-title${past ? " past" : ""}`} aria-hidden title={when} style={{ top: place.style.top }} onClick={open}>
+                  {slot.title}
+                </span>
+              )}
+            </Fragment>
           );
         })}
         {placed.map(({ event: ev, top, height, column, columns }) => {
