@@ -531,6 +531,20 @@ describe("the chat's order during a turn", () => {
     expect(v.shown.map((m) => m.text)).toEqual(["one", "reply one"]);
     expect(v.reply).toBe("carrying on");
   });
+  // Orb's own message isn't shown (see withoutOrbNotes), so nothing marks where its turn's reply begins.
+  it("shows a reply to a turn Orb started once while it streams, though the transcript has it too", async () => {
+    const { chatView } = await import("./sessions");
+    const v = chatView([u("one"), a("reply one"), a("carrying on")], { base: 2, text: null }, { working: true, live: "carrying on", held: null });
+    expect(v.shown.map((m) => m.text)).toEqual(["one", "reply one"]);
+    expect(v.reply).toBe("carrying on");
+  });
+  it("lets a turn Orb started go once the transcript has its reply", async () => {
+    const { chatView } = await import("./sessions");
+    const v = chatView([u("one"), a("reply one"), a("carrying on")], { base: 2, text: null }, { working: false, live: null, held: "carrying on" });
+    expect(v.shown.map((m) => m.text)).toEqual(["one", "reply one", "carrying on"]);
+    expect(v.reply).toBeNull();
+    expect(v.done).toBe(true);
+  });
 });
 
 describe("where a message goes", () => {

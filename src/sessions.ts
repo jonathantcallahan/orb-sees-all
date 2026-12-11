@@ -944,9 +944,12 @@ export function chatView(
   if (!turn) return { shown: messages, reply: opts.live, done: false };
   const tail = messages.slice(turn.base);
   const at = tail.findIndex((m) => m.role === "user");
-  const prior = [...messages.slice(0, turn.base), ...(at >= 0 ? tail.slice(0, at) : tail)];
+  // Where the turn's reply begins: after your message, or, in a turn Orb started with a note the
+  // chat doesn't show (see withoutOrbNotes), where the turn began.
+  const start = at >= 0 ? at + 1 : turn.text === null ? 0 : tail.length;
+  const prior = [...messages.slice(0, turn.base), ...tail.slice(0, at >= 0 ? at : start)];
   const yours = at >= 0 ? [tail[at]] : turn.text ? [{ role: "user" as const, text: turn.text }] : [];
-  const after = at >= 0 ? tail.slice(at + 1) : [];
+  const after = tail.slice(start);
   const answered = after.some((m) => m.role === "assistant");
   if (opts.working || opts.live) return { shown: [...prior, ...yours], reply: opts.live ?? opts.held, done: false };
   if (answered) return { shown: [...prior, ...yours, ...after], reply: null, done: true };
