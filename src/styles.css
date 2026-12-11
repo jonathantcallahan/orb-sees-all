@@ -1069,7 +1069,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .tally .opal stop:nth-child(3) { stop-color: light-dark(#5bb98a, #c4f2d6); }
 .tally .opal stop:nth-child(4) { stop-color: light-dark(#c9a23e, #f7e6b0); }
 .tally .opal stop:nth-child(5) { stop-color: light-dark(#8d72d9, #d3c6f7); }
-.title-line .lost-focus { align-self: center; }
+/* Lost focus reads as a title, like Tasks before it, a little apart from the tasks' tally. */
+.title-line .lost-focus { margin-left: 10px; padding: 0; border: none; border-radius: 0; background: none; font: inherit; font-size: 13px; color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .tally path.tally-new { animation: none; stroke-dashoffset: 0; } }
 .projects-column > .column-header { flex-wrap: wrap; row-gap: 4px; }
 

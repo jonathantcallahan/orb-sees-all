@@ -56,8 +56,8 @@ function Tally({ count, label, scraggly = false, opal = [] }: { count: number; l
 }
 
 /**
- * The tallies after the Tasks column's title: a mark for each task finished today, then a red,
- * rougher one for each time you lost focus, and Lost focus to add one. A task finished in a focus
+ * The tallies after the Tasks column's title: a mark for each task finished today, then Lost focus,
+ * a second title that adds a mark to its own tally, a red, rougher one, each time you click it. A task finished in a focus
  * session you hadn't lost focus in shimmers like an opal. Nothing of a tally on a day with none yet.
  */
 export function TallyMarks({ done }: { done: number[] }) {
@@ -67,10 +67,10 @@ export function TallyMarks({ done }: { done: number[] }) {
   return (
     <>
       <Tally count={done.length} label={`${done.length} ${done.length === 1 ? "task" : "tasks"} done today`} opal={opal} />
-      <Tally count={lost.length} label={`Lost focus ${lost.length === 1 ? "once" : `${lost.length} times`} today`} scraggly />
-      <button type="button" className="link-button more-link lost-focus" onClick={() => loseFocus()}>
+      <button type="button" className="lost-focus" onClick={() => loseFocus()}>
         Lost focus
       </button>
+      <Tally count={lost.length} label={`Lost focus ${lost.length === 1 ? "once" : `${lost.length} times`} today`} scraggly />
     </>
   );
 }
