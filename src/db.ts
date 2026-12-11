@@ -706,6 +706,7 @@ type Store =
   | "refined_descriptions"
   | "priority_overrides"
   | "due_overrides"
+  | "estimate_overrides"
   | "session_links"
   | "task_checks"
   | "blocker_checks"
@@ -793,6 +794,15 @@ export const getDueOverrides = () => getRows<{ due: string | null }>("due_overri
 
 /** Sets a task's due date by hand (YYYY-MM-DD), or with null says it has none. */
 export const setDueOverride = (taskId: string, due: string | null) => putRow("due_overrides", taskId, { due });
+
+/** Time estimates you picked, in minutes, by task id. They win over the plan's and the refresh's. */
+export const getEstimateOverrides = () => getRows<number>("estimate_overrides");
+
+/** Sets a task's time estimate by hand, in minutes, or with null goes back to the plan's or the refresh's. */
+export async function setEstimateOverride(taskId: string, minutes: number | null) {
+  if (minutes) await putRow("estimate_overrides", taskId, minutes);
+  else await deleteRow("estimate_overrides", taskId);
+}
 
 /** What you've seen of each task, project and watched topic (see unread.ts), by its id. */
 export const getSeen = () => getRows<string[]>("seen");
@@ -1073,7 +1083,7 @@ export const getMergedFrom = () => getRows<MergedTask[]>("merged_from");
 /**
  * Merges task `dropId` into `keepId` (both canonical ids): drop becomes another source of keep, so
  * it folds into keep's card everywhere. Keep's own data stands; anything it lacks that drop had (a
- * priority you set, a session, an edited or refined description, a plan, a Today slot) carries over,
+ * priority or estimate you set, a session, an edited or refined description, a plan, a Today slot) carries over,
  * copied rather than moved, so separating them again leaves drop as it was. `dropTitle` is kept with
  * the merge, for the card's "Merged in" note.
  */
@@ -1086,7 +1096,7 @@ export async function mergeTasks(keepId: string, dropId: string, dropTitle: stri
   await conn.execute(
     `INSERT OR IGNORE INTO task_data (store, task_id, value, updated_at)
      SELECT store, $1, value, $3 FROM task_data
-     WHERE task_id = $2 AND store IN ('priority_overrides', 'due_overrides', 'session_links', 'description_overrides', 'refined_descriptions', 'project_overrides')`,
+     WHERE task_id = $2 AND store IN ('priority_overrides', 'due_overrides', 'estimate_overrides', 'session_links', 'description_overrides', 'refined_descriptions', 'project_overrides')`,
     [keepId, dropId, nowIso()],
   );
   await conn.execute(

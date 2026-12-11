@@ -31,6 +31,8 @@ export interface AppData {
   priorityOverrides: Record<string, Priority>;
   /** Due dates you set by hand, by task id (see setDueOverride). */
   dueOverrides: Record<string, { due: string | null }>;
+  /** Time estimates you picked, in minutes, by task id (see setEstimateOverride). */
+  estimateOverrides: Record<string, number>;
   /** Projects you moved tasks to, by task id (see setTaskProject). */
   projectOverrides: Record<string, string>;
   /** Other ids for the same tasks, mapped to their canonical ids. */
@@ -52,7 +54,7 @@ export interface AppData {
 }
 
 async function loadAll(): Promise<AppData> {
-  const [projects, adhoc, manual, calendar, taskStates, plans, assessments, reading, reminders, blockerChecks, descriptionOverrides, taskChecks, sessionLinks, priorityOverrides, taskAliases, refinedDescriptions, notDuplicates, lastFullRefresh, taskBriefs, watched, mergedFrom, projectOverrides, dueOverrides, seen, unreadStarted] = await Promise.all([
+  const [projects, adhoc, manual, calendar, taskStates, plans, assessments, reading, reminders, blockerChecks, descriptionOverrides, taskChecks, sessionLinks, priorityOverrides, taskAliases, refinedDescriptions, notDuplicates, lastFullRefresh, taskBriefs, watched, mergedFrom, projectOverrides, dueOverrides, estimateOverrides, seen, unreadStarted] = await Promise.all([
     db.listProjects(),
     db.getAdhoc(),
     db.listManualTasks(),
@@ -76,13 +78,14 @@ async function loadAll(): Promise<AppData> {
     db.getMergedFrom(),
     db.getProjectOverrides(),
     db.getDueOverrides(),
+    db.getEstimateOverrides(),
     db.getSeen(),
     db.getSetting("unread_started"),
   ]);
   // Meeting prep is only in its own day's calendar: a finished one stays in Today until you move it
   // out, so the days such tasks were planned for are read too.
   const earlierDays = await db.getCalendarDays(carriedDoneDays(taskStates, localDate(new Date()), doneStaysSince()));
-  return { projects, adhoc, manual, calendar, earlierDays, taskStates, plans, assessments, reading, reminders, blockerChecks, descriptionOverrides, taskChecks, sessionLinks, priorityOverrides, dueOverrides, projectOverrides, taskAliases, refinedDescriptions, notDuplicates, lastFullRefresh, taskBriefs, watched, mergedFrom, seen, unreadStarted: !!unreadStarted };
+  return { projects, adhoc, manual, calendar, earlierDays, taskStates, plans, assessments, reading, reminders, blockerChecks, descriptionOverrides, taskChecks, sessionLinks, priorityOverrides, dueOverrides, estimateOverrides, projectOverrides, taskAliases, refinedDescriptions, notDuplicates, lastFullRefresh, taskBriefs, watched, mergedFrom, seen, unreadStarted: !!unreadStarted };
 }
 
 /** Everything the dashboard shows, reloaded whenever a job finishes or `reload` is called. */

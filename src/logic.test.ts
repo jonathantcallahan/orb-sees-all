@@ -800,8 +800,23 @@ describe("task briefs", () => {
   });
 });
 
-import { statusForBlockedSteps, taskEstimate } from "./tasks";
+import { ESTIMATE_CHOICES, statusForBlockedSteps, taskEstimate } from "./tasks";
 describe("task estimates", () => {
+  it("keeps the estimate you picked over the plan's and what a later refresh estimates", () => {
+    expect(taskEstimate({ steps: [{ minutes: 10 }, { minutes: 20 }] }, { estimate_minutes: 120 }, 45)).toBe(45);
+    expect(taskEstimate(null, { estimate_minutes: 240 }, 5)).toBe(5);
+  });
+  it("offers 5, 15, 30 and 45 minutes and 1.5, 2 and 3 hours to pick from", () => {
+    expect(ESTIMATE_CHOICES).toEqual([
+      { minutes: 5, label: "5 mins" },
+      { minutes: 15, label: "15 mins" },
+      { minutes: 30, label: "30 mins" },
+      { minutes: 45, label: "45 mins" },
+      { minutes: 90, label: "1.5 hrs" },
+      { minutes: 120, label: "2 hrs" },
+      { minutes: 180, label: "3 hrs" },
+    ]);
+  });
   it("adds up the plan's per-step minutes once every step has one", () => {
     expect(taskEstimate({ steps: [{ minutes: 0 }, { minutes: 15 }, { minutes: 5 }] }, { estimate_minutes: 120 })).toBe(20);
   });

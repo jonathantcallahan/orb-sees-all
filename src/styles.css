@@ -1256,6 +1256,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 /* A priority you set by hand gets a thin outline; an unrated task offers "Priority" on hover. */
 .badge.priority.manual, .p-badge.manual { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent); }
 .badge.priority.unset, .p-badge.unset { color: var(--muted); }
+/* The estimate looks the same whether you picked it or not, its text in line with the badges'; a task without one offers "Estimate" on hover. */
+.estimate.menu-badge { border-radius: 6px; line-height: 16px; padding: 1px 0; }
 
 /* Task title with the Claude icon right after it; the title truncates, the icon stays. */
 .task-title-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }

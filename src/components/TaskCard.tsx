@@ -4,10 +4,10 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode,
 import { createPortal } from "react-dom";
 import { MOD } from "../platform";
 import { adoptAsTaskNote, claudeSessionUrl, GET_STARTED, resumeSessionUrl, sessionPrompt, taskChatPrompt } from "../openInClaude";
-import { clearAssessment, clearTaskCheck, hideMergedNote, markCorrectionApplied, markNotDuplicate, mergeTasks, separateTasks, setDueOverride, setPriorityOverride, saveDescriptionOverride, setTaskState, updateManualTask, type MergedTask, type StoredPlan, type StoredTaskCheck } from "../db";
+import { clearAssessment, clearTaskCheck, hideMergedNote, markCorrectionApplied, markNotDuplicate, mergeTasks, separateTasks, setDueOverride, setEstimateOverride, setPriorityOverride, saveDescriptionOverride, setTaskState, updateManualTask, type MergedTask, type StoredPlan, type StoredTaskCheck } from "../db";
 import { assessPendingTasks, checkTask, continueTaskSession, planTask, recheckSessionSteps, sendHandoff, startTaskChat, stopTaskSession, STOPPED_BY_YOU } from "../jobs";
 import type { Assessment, Automation, FollowUp, ManualAssessment, Priority, ProjectPriority } from "../schema";
-import { ago, formatMinutes, sinceWhen, statusForBlockedSteps, taskEstimate, taskPriority, type EffectivePriority, type TaskStatus } from "../tasks";
+import { ago, ESTIMATE_CHOICES, formatMinutes, sinceWhen, statusForBlockedSteps, taskEstimate, taskPriority, type EffectivePriority, type TaskStatus } from "../tasks";
 import { useChatAsks, useJobStatus, useNoAutoMode } from "../useAppData";
 import { AskRow } from "./AskRow";
 import { chatPieces } from "../chatLinks";
@@ -33,6 +33,8 @@ export interface CardTask {
   brief?: string | null;
   link?: string | null;
   due?: string | null;
+  /** The time estimate you picked, in minutes, which wins over the plan's and the refresh's. */
+  chosenEstimate?: number | null;
   requester?: string | null;
   follow_up?: FollowUp | null;
   source: "manual" | "slack" | "email" | "project" | "meeting" | "watched";
@@ -352,6 +354,41 @@ function PriorityBadge({
         ))}
         <option disabled>──────</option>
         <option value={AUTO}>Automatic{automatic ? ` (${PRIORITY_LABEL[automatic]})` : ""}</option>
+      </select>
+    </span>
+  );
+}
+
+/**
+ * The time estimate, with a menu laid over it to pick one by hand. Your pick wins over the plan's and
+ * the refresh's, whatever they estimate later; Automatic goes back to theirs. A task without one
+ * offers "Estimate" on hover.
+ */
+function EstimateBadge({ task, minutes, automatic, onChange }: { task: CardTask; minutes: number | null; automatic: number | null; onChange: () => void }) {
+  const focus = usePointerFocus();
+  const chosen = task.chosenEstimate ?? null;
+  return (
+    <span
+      className={`estimate menu-badge${minutes == null ? " hover-only" : ""}${focus.pointer ? " pointer-focus" : ""}`}
+      title={chosen ? "Your own hands-on time, as you set it" : "Your own hands-on time, estimated from the plan's steps (Claude's work isn't counted)"}
+    >
+      {minutes != null ? formatMinutes(minutes) : "Estimate"}
+      <select
+        value={chosen ?? AUTO}
+        aria-label="Time estimate"
+        {...focus.props}
+        onChange={async (e) => {
+          await setEstimateOverride(task.id, e.target.value === AUTO ? null : Number(e.target.value));
+          onChange();
+        }}
+      >
+        {ESTIMATE_CHOICES.map((c) => (
+          <option key={c.minutes} value={c.minutes}>
+            {c.label}
+          </option>
+        ))}
+        <option disabled>──────</option>
+        <option value={AUTO}>Automatic{automatic != null ? ` (${formatMinutes(automatic)})` : ""}</option>
       </select>
     </span>
   );
@@ -2393,13 +2430,11 @@ export function TaskCard({
     </button>
   );
 
-  const estimateMinutes = taskEstimate(plan?.plan, assessment);
-  // Your hands-on time: always the first badge, whatever the list is sorted by. Folded, it slides in
-  // on hover with the rest.
-  const estimate = estimateMinutes != null && (
-    <span className="estimate" title="Your own hands-on time, estimated from the plan's steps (Claude's work isn't counted)">
-      {formatMinutes(estimateMinutes)}
-    </span>
+  // Your hands-on time: always the first badge, whatever the list is sorted by, with a menu to pick
+  // it yourself. Folded, it slides in on hover with the rest. A watched topic has none.
+  const automaticEstimate = taskEstimate(plan?.plan, assessment);
+  const estimate = !watch && (
+    <EstimateBadge task={task} minutes={taskEstimate(plan?.plan, assessment, task.chosenEstimate)} automatic={automaticEstimate} onChange={onChange} />
   );
   // Human until you set the status yourself, which answers it until the session asks for something new.
   const waitingFor = humanKey(waitingStep?.title, toSend.map((m) => m.key));

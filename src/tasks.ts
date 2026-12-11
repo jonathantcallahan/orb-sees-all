@@ -467,11 +467,28 @@ export function reorder(ids: string[], id: string, before: string | null): strin
   return at < 0 ? [...rest, id] : [...rest.slice(0, at), id, ...rest.slice(at)];
 }
 
+/** The time estimates you can pick for a task, in minutes. */
+export const ESTIMATE_CHOICES: { minutes: number; label: string }[] = [
+  { minutes: 5, label: "5 mins" },
+  { minutes: 15, label: "15 mins" },
+  { minutes: 30, label: "30 mins" },
+  { minutes: 45, label: "45 mins" },
+  { minutes: 90, label: "1.5 hrs" },
+  { minutes: 120, label: "2 hrs" },
+  { minutes: 180, label: "3 hrs" },
+];
+
 /**
- * A task's estimate: the user's own hands-on minutes. A plan's, step by step after its research,
- * when every step has one; otherwise the first assessment's; null when there's neither.
+ * A task's estimate: the user's own hands-on minutes. The one they picked, if they did; otherwise a
+ * plan's, step by step after its research, when every step has one; otherwise the first
+ * assessment's; null when there's none of these.
  */
-export function taskEstimate(plan: { steps: { minutes?: number | null }[] } | null | undefined, assessment: { estimate_minutes?: number | null } | null | undefined): number | null {
+export function taskEstimate(
+  plan: { steps: { minutes?: number | null }[] } | null | undefined,
+  assessment: { estimate_minutes?: number | null } | null | undefined,
+  chosen?: number | null,
+): number | null {
+  if (chosen) return chosen;
   if (plan?.steps.length && plan.steps.every((st) => typeof st.minutes === "number")) return plan.steps.reduce((sum, st) => sum + (st.minutes ?? 0), 0);
   return assessment?.estimate_minutes ?? null;
 }

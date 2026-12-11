@@ -162,6 +162,7 @@ export function TaskColumn({
   sessionLinks,
   priorityOverrides,
   dueOverrides = {},
+  estimateOverrides = {},
   unread,
   onSeen,
   projectOverrides = {},
@@ -208,6 +209,8 @@ export function TaskColumn({
   priorityOverrides: Record<string, Priority>;
   /** Due dates the user set by hand, by task id: they win over the ones refreshes found. */
   dueOverrides?: Record<string, { due: string | null }>;
+  /** Time estimates you picked, in minutes, by task id: they win over the plan's and the refresh's. */
+  estimateOverrides?: Record<string, number>;
   /** Tasks with something new you haven't opened (see unread.ts), and how opening one marks it seen. */
   unread?: Set<string>;
   onSeen?: (id: string) => void;
@@ -290,6 +293,8 @@ export function TaskColumn({
     const set = dueOverrides[canonicalId(id, taskAliases)] ?? dueOverrides[id];
     return set ? set.due : (found ?? null);
   };
+  // The time estimate you picked, if you did.
+  const estimateFor = (id: string) => estimateOverrides[canonicalId(id, taskAliases)] ?? estimateOverrides[id] ?? null;
 
   // The project a task was moved to (see setTaskProject), if it's still on the board.
   const movedTo = (id: string) => {
@@ -303,7 +308,7 @@ export function TaskColumn({
   const rawInbox = adhoc.tasks
     .map((t) => {
       const to = movedTo(t.id);
-      return { ...t, ...(to ? projectFields(to) : {}), due: dueFor(t.id, t.due), description: editedDescription(t.id) ?? t.description, recommended: isRecommended(t.id) };
+      return { ...t, ...(to ? projectFields(to) : {}), due: dueFor(t.id, t.due), chosenEstimate: estimateFor(t.id), description: editedDescription(t.id) ?? t.description, recommended: isRecommended(t.id) };
     })
     .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 
@@ -317,6 +322,7 @@ export function TaskColumn({
         source: "project" as const,
         ...projectFields(movedTo(t.id) ?? p),
         due: dueFor(t.id, t.due),
+        chosenEstimate: estimateFor(t.id),
         description: editedDescription(t.id) ?? t.description,
         blocking: blocking.has(t.id),
         recommended: isRecommended(t.id),
@@ -333,6 +339,7 @@ export function TaskColumn({
       description: t.description || refinedDescriptions[canonicalId(t.id, taskAliases)] || null,
       brief: taskBriefs[t.id] ?? null,
       due: dueFor(t.id, null),
+      chosenEstimate: estimateFor(t.id),
       source: "manual" as const,
       recommended: isRecommended(t.id),
     }));
@@ -363,6 +370,7 @@ export function TaskColumn({
             link: p.link ?? null,
             description: `To prepare for "${ev.title}" ${earlier ? `on ${dayOf(ev.start)} ` : ""}at ${time(ev.start)}${ev.summary ? `: ${ev.summary}` : "."}`,
             due: dueFor(p.id, day.date),
+            chosenEstimate: estimateFor(p.id),
             source: "meeting" as const,
             recommended: isRecommended(p.id),
           })),
@@ -416,7 +424,7 @@ export function TaskColumn({
     (a, b) => Number(doneish(a)) - Number(doneish(b)),
   );
   const estimate = (t: (typeof planned)[number]) =>
-    taskEstimate(plans.get(t.id)?.plan, t.source === "manual" ? assessments.get(t.id) : "assessment" in t ? t.assessment : null) ?? 0;
+    taskEstimate(plans.get(t.id)?.plan, t.source === "manual" ? assessments.get(t.id) : "assessment" in t ? t.assessment : null, t.chosenEstimate) ?? 0;
   const remaining = planned.filter((t) => !t.done).reduce((sum, t) => sum + estimate(t), 0);
   // While a pomodoro runs, the task you're focusing on (dragged into Active pomodoro task) shows
   // there instead of in Today's tasks; once it's done, or no longer planned for today, it goes back.

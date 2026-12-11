@@ -568,6 +568,7 @@ export default function App() {
           sessionLinks={data.sessionLinks}
           priorityOverrides={data.priorityOverrides}
           dueOverrides={data.dueOverrides}
+          estimateOverrides={data.estimateOverrides}
           unread={unread}
           onSeen={markSeen}
           projectOverrides={data.projectOverrides}
