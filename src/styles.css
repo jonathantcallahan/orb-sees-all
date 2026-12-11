@@ -583,6 +583,10 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .day-grid:not(:hover) .event-block:not(.rsvp-needs_action) { border-color: color-mix(in srgb, var(--muted) 22%, var(--border)); }
 .event-block:hover { text-decoration: none; color: var(--text); background: color-mix(in srgb, var(--ev-tint) 26%, var(--surface)); }
 .event-block.past { opacity: 0.5; }
+/* Today's tasks in the free time between meetings (see dayPlan), fainter than the meetings. */
+.event-block.task-block { opacity: 0.5; }
+.event-block.task-block:hover { opacity: 0.75; }
+.event-block.task-block.past { opacity: 0.3; }
 .event-block.current { border-color: var(--red); }
 .day-grid:not(:hover) .event-block.current { border-color: color-mix(in srgb, var(--muted) 45%, var(--border)); }
 /* Lines never squeeze each other; what doesn't fit is left out (see DayGrid). */

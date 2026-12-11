@@ -8,6 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
+import { busyTimes, getSavedPlan, layoutTasks, planAnchor, savePlan, useTodayTasks, type TaskSlot } from "../dayPlan";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
@@ -44,7 +45,7 @@ const EVENT_INSET_BOTTOM = 2;
 /** The hour line is a 1px rule drawn below its mark, so the top gap counts it to match the bottom. */
 const EVENT_INSET_TOP = EVENT_INSET_BOTTOM + 1;
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const time = (when: string | number) => new Date(when).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 /** "meet.google.com" from a call link, tolerating a malformed URL from the model. */
 const hostOf = (url: string) => {
   try {
@@ -220,6 +221,7 @@ function DayGrid({
   const firstHour = Math.ceil(range.startHour);
   const hours = Array.from({ length: range.endHour - firstHour + 1 }, (_, i) => firstHour + i);
   const placed = layoutDay(events, range);
+  const slots = useTaskSlots(events, states, now);
   const nowTop = nowOffset(now, range);
   const [hover, setHover] = useState<{ ev: CalendarEvent; anchor: DOMRect } | null>(null);
   // Leaving a meeting closes its card a moment later, unless the pointer arrives on the card.
@@ -249,6 +251,26 @@ function DayGrid({
       <div className="events">
         {pomodoroOn && <FocusDone range={range} />}
         {pomodoroActive && <PomodoroBlock range={range} />}
+        {slots.map((slot) => {
+          const place = blockPlace(slot.start, slot.end, range);
+          if (!place) return null;
+          const past = slot.end < now.getTime();
+          return (
+            <div
+              key={`${slot.id}:${slot.part}`}
+              role="link"
+              tabIndex={0}
+              className={`event-block task-block${past ? " past" : ""}`}
+              title={`${time(slot.start)} – ${time(slot.end)}${slot.parts > 1 ? `, part ${slot.part} of ${slot.parts}` : ""}`}
+              style={{ ...place.style, left: 0, width: "calc(100% - 2px)" }}
+              onClick={() => openTaskInList(slot.id)}
+              onKeyDown={(e) => e.key === "Enter" && openTaskInList(slot.id)}
+            >
+              <span className="event-name">{slot.title}</span>
+              {place.style.height >= 34 && <span className="event-when">{time(slot.start)}</span>}
+            </div>
+          );
+        })}
         {placed.map(({ event: ev, top, height, column, columns }) => {
           const past = new Date(ev.end) < now;
           const current = !past && new Date(ev.start) <= now;
@@ -323,6 +345,35 @@ function DayGrid({
 }
 
 type DayRange = { startHour: number; endHour: number };
+
+/** Opens a task in Tasks, as a meeting's prep items do. */
+function openTaskInList(id: string) {
+  revealTask(id);
+  showDetailTab("tasks");
+}
+
+/**
+ * Today's open tasks on the calendar, in the times laid out for them (see dayPlan): from the list as
+ * Tasks last showed it, less any finished or dismissed since.
+ */
+function useTaskSlots(events: CalendarEvent[], states: Map<string, TaskState>, now: Date): TaskSlot[] {
+  const day = localDate(now);
+  // With Tasks off there's no list to lay out.
+  const tasksOn = useAreaOn("tasks");
+  const tasks = useTodayTasks(day).filter((t) => {
+    if (!tasksOn) return false;
+    const st = stateOf(states, t.id);
+    return !st.done && !st.dismissed;
+  });
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  const busy = busyTimes(events);
+  const layout = (from: number) => layoutTasks(tasks, busy, from, midnight.getTime());
+  const first = tasks[0]?.id ?? null;
+  const anchor = planAnchor(getSavedPlan(), first, day, now.getTime(), layout);
+  useEffect(() => savePlan({ day, first, anchor }), [day, first, anchor]);
+  return layout(anchor);
+}
 
 /** Minutes from the top of the calendar to time \`t\`, kept on today (the day it shows). */
 function minutesInDay(t: number, range: DayRange): number {

@@ -24,6 +24,7 @@ import { TaskCard, type CardTask } from "./TaskCard";
 import { DropZone, TaskDragProvider, type DropZoneId, type Flip } from "./taskDrag";
 import { useStuck } from "./useStuck";
 import { rememberFocusTask } from "../focusMode";
+import { publishTodayTasks } from "../dayPlan";
 import { setPomodoroTask, usePomodoroActive, usePomodoroTask } from "../pomodoro";
 import { useProjectsOn } from "../features";
 
@@ -426,6 +427,12 @@ export function TaskColumn({
   const estimate = (t: (typeof planned)[number]) =>
     taskEstimate(plans.get(t.id)?.plan, t.source === "manual" ? assessments.get(t.id) : "assessment" in t ? t.assessment : null, t.chosenEstimate) ?? 0;
   const remaining = planned.filter((t) => !t.done).reduce((sum, t) => sum + estimate(t), 0);
+  // The calendar lays Today's open tasks out by their estimates, in this order (see dayPlan).
+  const todayPlan = filterProject ? null : planned.filter((t) => !t.done && estimate(t) > 0).map((t) => ({ id: t.id, title: t.title, minutes: estimate(t) }));
+  const todayPlanKey = JSON.stringify(todayPlan);
+  useEffect(() => {
+    if (todayPlan) publishTodayTasks(today, todayPlan);
+  }, [today, todayPlanKey]);
   // While a pomodoro runs, the task you're focusing on (dragged into Active pomodoro task) shows
   // there instead of in Today's tasks; once it's done, or no longer planned for today, it goes back.
   const pomodoroActive = usePomodoroActive();
