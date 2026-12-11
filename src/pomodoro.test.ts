@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { blockDone, clampMinutes, focusDone, formatRemaining, fromEarlierDay, pauseClock, pomodoroAt, restartBlockClock, resumeClock, seriesAt, startClock, switchPhaseClock } from "./pomodoro";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { blockDone, clampMinutes, focusDone, formatRemaining, fromEarlierDay, pauseClock, pomodoroAt, restartBlockClock, resumeClock, seriesAt, startClock, switchPhaseClock, taskFocusMs } from "./pomodoro";
 
 const settings = { on: true, focusMin: 25, breakMin: 5 };
 const MIN = 60_000;
@@ -355,5 +355,101 @@ describe("starting the timer each day", () => {
       vi.useRealTimers();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("focus sessions sized for the task you're focusing on", () => {
+  it("are what's left of a task of 45 minutes or less", () => {
+    expect(taskFocusMs(15 * MIN, 0, 25 * MIN)).toBe(15 * MIN);
+    expect(taskFocusMs(45 * MIN, 10 * MIN, 25 * MIN)).toBe(35 * MIN);
+  });
+
+  it("are the usual length for a longer task, or what's left when that's less", () => {
+    expect(taskFocusMs(60 * MIN, 0, 25 * MIN)).toBe(25 * MIN);
+    expect(taskFocusMs(60 * MIN, 50 * MIN, 25 * MIN)).toBe(10 * MIN);
+  });
+
+  it("start another round of a task whose estimate is used up", () => {
+    expect(taskFocusMs(15 * MIN, 15 * MIN, 25 * MIN)).toBe(15 * MIN);
+  });
+
+  it("run an hour-long task as 25, 25 and 10 minutes of focus, with breaks between", () => {
+    const clock = { ...startClock(T0), plan: { task: "a", estimateMs: 60 * MIN, spentMs: 0, fromBlock: 0 } };
+
+    const blocks = [0, 25, 30, 55, 60].map((m) => pomodoroAt(clock, settings, T0 + m * MIN)).map((t) => [t.phase, t.lengthMs / MIN]);
+
+    expect(blocks).toEqual([
+      ["focus", 25],
+      ["break", 5],
+      ["focus", 25],
+      ["break", 5],
+      ["focus", 10],
+    ]);
+  });
+
+  it("count the focus done on the task before the series", () => {
+    const clock = { ...startClock(T0), plan: { task: "a", estimateMs: 30 * MIN, spentMs: 20 * MIN, fromBlock: 0 } };
+
+    expect(pomodoroAt(clock, settings, T0).lengthMs).toBe(10 * MIN);
+  });
+
+  describe("in the running timer", () => {
+    const store = new Map<string, string>();
+    const noon = new Date(2026, 10, 10, 12).getTime();
+    const clockAt = (now: number) => pomodoroAt(JSON.parse(store.get("pomodoro-clock-2")!), settings, now);
+    const startedAtNoon = async () => {
+      store.clear();
+      vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+      vi.useFakeTimers();
+      vi.setSystemTime(noon);
+      vi.resetModules();
+      const p = await import("./pomodoro");
+      p.setPomodoroSettings({ on: true, focusMin: 25, breakMin: 5 });
+      p.restartPomodoro();
+      return p;
+    };
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    it("start the focus session over at the task's time left when it becomes the one you're focusing on", async () => {
+      const p = await startedAtNoon();
+      vi.setSystemTime(noon + 10 * MIN);
+
+      p.setPomodoroTask("manual:a", 30);
+
+      expect(clockAt(noon + 10 * MIN)).toMatchObject({ phase: "focus", remainingMs: 30 * MIN });
+    });
+
+    it("take the focus already done on the task off its session when its estimate changes", async () => {
+      const p = await startedAtNoon();
+      p.setPomodoroTask("manual:a", 30);
+      vi.setSystemTime(noon + 20 * MIN);
+
+      p.setPomodoroTask("manual:a", 45);
+
+      expect(clockAt(noon + 20 * MIN)).toMatchObject({ phase: "focus", remainingMs: 25 * MIN });
+    });
+
+    it("let a break carry on, and size the next session for the task", async () => {
+      const p = await startedAtNoon();
+      vi.setSystemTime(noon + 27 * MIN);
+
+      p.setPomodoroTask("manual:a", 15);
+
+      expect(clockAt(noon + 27 * MIN)).toMatchObject({ phase: "break", remainingMs: 3 * MIN });
+      expect(clockAt(noon + 30 * MIN)).toMatchObject({ phase: "focus", lengthMs: 15 * MIN });
+    });
+
+    it("keep the focus done on a task when the timer stops, for the next time", async () => {
+      const p = await startedAtNoon();
+      p.setPomodoroTask("manual:a", 30);
+      vi.setSystemTime(noon + 12 * MIN);
+
+      p.stopPomodoro();
+
+      expect(JSON.parse(store.get("pomodoro-spent")!).ms).toEqual({ "manual:a": 12 * MIN });
+    });
   });
 });

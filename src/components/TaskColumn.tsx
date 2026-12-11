@@ -424,7 +424,7 @@ export function TaskColumn({
   const planned = applyOrder([...prep.planned, ...mine.planned, ...projectTasks.planned, ...inbox.planned], order.today).sort(
     (a, b) => Number(doneish(a)) - Number(doneish(b)),
   );
-  const estimate = (t: (typeof planned)[number]) =>
+  const estimate = (t: CardTask) =>
     taskEstimate(plans.get(t.id)?.plan, t.source === "manual" ? assessments.get(t.id) : "assessment" in t ? t.assessment : null, t.chosenEstimate) ?? 0;
   const remaining = planned.filter((t) => !t.done).reduce((sum, t) => sum + estimate(t), 0);
   // The calendar lays Today's open tasks out by their estimates, in this order (see dayPlan).
@@ -443,6 +443,11 @@ export function TaskColumn({
   useEffect(() => {
     if (focusTask) rememberFocusTask(focusTask.id, focusTask.title);
   }, [focusTask?.id, focusTask?.title]);
+  // The timer sizes its focus sessions for the task's estimate, kept up to date as it changes.
+  const focusMinutes = focusTask ? estimate(focusTask) : 0;
+  useEffect(() => {
+    if (focusTask) setPomodoroTask(focusTask.id, focusMinutes || null);
+  }, [focusTask?.id, focusMinutes]);
   const todayList = focusTask ? planned.filter((t) => t.id !== focusTask.id) : planned;
   const card = (t: (typeof planned)[number]) => (
     <TaskCard
@@ -537,10 +542,12 @@ export function TaskColumn({
   const moveTask = async (id: string, to: DropZoneId, before: string | null, flip: Flip) => {
     if (to === "pomodoro") {
       if ([...planned, ...allTasks].find((t) => t.id === id)?.done) return;
-      if (planned.some((t) => t.id === id)) return setPomodoroTask(id);
+      const dropped = [...planned, ...allTasks].find((t) => t.id === id);
+      const minutes = dropped ? estimate(dropped) || null : null;
+      if (planned.some((t) => t.id === id)) return setPomodoroTask(id, minutes);
       // Into Today first, in the same render, so the slot (which shows only Today's tasks) has it.
       setPendingZone((cur) => ({ ...cur, [id]: "today" }));
-      setPomodoroTask(id);
+      setPomodoroTask(id, minutes);
       await setTaskState(id, { todayOn: today });
       onChange();
       return;
