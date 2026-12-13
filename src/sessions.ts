@@ -457,9 +457,14 @@ export function stepsNeedRecheck(progress: Pick<SessionProgress, "steps" | "user
  * thing you've said (\`heard\` is how many of your messages the conversation has; Orb's own notes don't
  * count). Otherwise the session's restatement, a little different again, sets off another re-check and
  * another ask, and the session is sent one after another.
+ *
+ * Not while the chat waits on you, by the re-check's `states`: still talking the plan through, or a
+ * step waiting on your answer. Asked then, the session only asks again what it just asked; your reply
+ * tells it the re-checked list anyway (see runTaskSession).
  */
-export function askToRestate(shown: string, own: string, link: Pick<SessionLink, "alignAsked" | "alignAskedHeard"> | undefined, heard: number): boolean {
-  return !!shown && shown !== own && shown !== link?.alignAsked && (link?.alignAskedHeard ?? -1) < heard;
+export function askToRestate(shown: string, own: string, link: Pick<SessionLink, "alignAsked" | "alignAskedHeard"> | undefined, heard: number, states: (StepProgress | undefined)[]): boolean {
+  const waitsOnYou = planNotStarted(states) || states.some((s) => s?.state === "waiting");
+  return !!shown && !waitsOnYou && shown !== own && shown !== link?.alignAsked && (link?.alignAskedHeard ?? -1) < heard;
 }
 
 /**

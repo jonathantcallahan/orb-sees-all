@@ -2250,17 +2250,18 @@ export function recheckSessionSteps(
       // reordered since it last wrote its plan): the session restates it, so its step numbers match
       // the card's from here on. Otherwise it goes on reporting, and handing over, against its own
       // list, and a report or a sent message lands on the wrong step. Once per list, and once for
-      // each thing you've said (see askToRestate), so a session isn't asked again and again.
+      // each thing you've said, and not while it waits on you (see askToRestate), so a session isn't
+      // asked again and again.
       const line = (st: { title: string; by: string | null }) => `${st.by === "you" ? "[Me] " : ""}${st.title}`;
       const shown = plan.map(line).join("\n");
       const link = (await db.getSessionLinks())[taskId];
       const heard = progress.userMessages ?? 0;
-      if (plan.length && askToRestate(shown, sessionSteps.map(line).join("\n"), link, heard)) {
+      if (plan.length && askToRestate(shown, sessionSteps.map(line).join("\n"), link, heard, plan.map((_, i) => states[i + 1]))) {
         await db.updateSessionLink(taskId, { alignAsked: shown, alignAskedHeard: heard });
         const list = plan.map((st, i) => `${i + 1}. ${line(st)} (${states[i + 1]?.state ?? "not started"})`).join("\n");
         void continueTaskSession(
           taskId,
-          `${ORB_NOTE} I re-checked your steps against our conversation, and my planner now shows this list:\n${list}\nRestate it as your plan, an [orb] plan block with these steps in this order, and from now on number every report and hand-off against it. Hand over again, with its new step number, anything still waiting for the user to send or create. Then carry on where you left off without redoing finished work; if we're still talking the plan through, keep talking it through.)`,
+          `${ORB_NOTE} I re-checked your steps against our conversation, and my planner now shows this list:\n${list}\nRestate it as your plan, an [orb] plan block with these steps in this order, and from now on number every report and hand-off against it. Hand over again, with its new step number, anything still waiting for the user to send or create. Then carry on where you left off without redoing finished work.)`,
         ).catch(() => {});
       }
       return { value: undefined, costUsd };

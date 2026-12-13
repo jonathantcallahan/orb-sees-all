@@ -248,14 +248,25 @@ describe("re-checked steps", () => {
     const { askToRestate } = await import("./sessions");
 
     const asked = { alignAsked: "A\nB", alignAskedHeard: 2 };
+    const going = [{ state: "started" as const }];
 
     expect([
-      askToRestate("A\nB\nC", "A\nB", undefined, 2),
-      askToRestate("B\nC", "A\nB\nC", asked, 2),
-      askToRestate("B\nC", "A\nB\nC", asked, 3),
-      askToRestate("A\nB", "X", { alignAsked: "A\nB", alignAskedHeard: 1 }, 3),
-      askToRestate("A\nB", "A\nB", undefined, 3),
+      askToRestate("A\nB\nC", "A\nB", undefined, 2, going),
+      askToRestate("B\nC", "A\nB\nC", asked, 2, going),
+      askToRestate("B\nC", "A\nB\nC", asked, 3, going),
+      askToRestate("A\nB", "X", { alignAsked: "A\nB", alignAskedHeard: 1 }, 3, going),
+      askToRestate("A\nB", "A\nB", undefined, 3, going),
     ]).toEqual([true, false, true, false, false]);
+  });
+
+  // Its next turn would only ask again what it just asked; your reply tells it the re-checked list.
+  it("don't ask the session to restate them while it waits on you", async () => {
+    const { askToRestate } = await import("./sessions");
+
+    expect([
+      askToRestate("A\nB", "X\nY", undefined, 1, [undefined, undefined]),
+      askToRestate("A\nB", "X\nY", undefined, 1, [{ state: "done" }, { state: "waiting", note: "pick one" }]),
+    ]).toEqual([false, false]);
   });
 
   it("spots a later step moving while an earlier one isn't done", async () => {
