@@ -5,7 +5,7 @@ import { claudeSessionUrl, sessionPrompt, taskChatPrompt } from "./openInClaude"
 import { nameFromChannel, projectName } from "./projects";
 import { readingContext } from "./reading";
 import { reminderText, toSlackMentions, windowStart } from "./prompts";
-import { shouldRunMorning } from "./scheduler";
+import { localDate, nextWorkday, shouldRunMorning } from "./scheduler";
 import { applyTaskState, compareProjects, describePressure, DEFAULT_TASK_STATE, formatMinutes, carriedDoneDays, keepDoneInToday, stillOpen, isFiltering, matchesFilter, type DueFilter, matchesProjectFilter, NO_FILTER, NO_PROJECT_FILTER, orbMood, pressure, splitToday, foldTomorrowOrder, taskPriority, type EffectivePriority, type TaskFilter, type TaskState, LOAD_SCALE } from "./tasks";
 
 const st = ({ done = false, dismissed = false }: { done?: boolean; dismissed?: boolean }): TaskState => ({
@@ -36,6 +36,26 @@ describe("shouldRunMorning", () => {
   it("skips weekends unless told otherwise", () => {
     expect(shouldRunMorning(at(9, 0, 31), schedule, null)).toBe(false);
     expect(shouldRunMorning(at(9, 0, 31), { ...schedule, weekdaysOnly: false }, null)).toBe(true);
+  });
+});
+
+describe("nextWorkday", () => {
+  const next = (y: number, m: number, d: number) => localDate(nextWorkday(new Date(y, m - 1, d, 16, 30)));
+
+  it("is tomorrow from Monday to Thursday", () => {
+    expect([next(2026, 12, 7), next(2026, 12, 10)]).toEqual(["2026-12-08", "2026-12-11"]);
+  });
+
+  it("is Monday from a Friday, Saturday or Sunday", () => {
+    expect([next(2026, 12, 11), next(2026, 12, 12), next(2026, 12, 13)]).toEqual(["2026-12-14", "2026-12-14", "2026-12-14"]);
+  });
+
+  it("rolls over the end of a month and a year", () => {
+    expect([next(2026, 12, 31), next(2027, 1, 29)]).toEqual(["2027-01-01", "2027-02-01"]);
+  });
+
+  it("is Monday across a daylight saving change on the weekend", () => {
+    expect(next(2026, 3, 6)).toBe("2026-03-09");
   });
 });
 
@@ -268,6 +288,19 @@ describe("splitToday", () => {
       ["carried", "2026-10-28"],
     ]);
     expect(after.rest.map((r) => r.id)).toEqual(["unplanned"]);
+  });
+
+  it("keeps tasks planned for Monday out of Today over the weekend", () => {
+    const tasks = [t("monday", "2026-12-14"), t("carried", "2026-12-11")];
+
+    const sunday = splitToday(tasks, "2026-12-13");
+    const monday = splitToday(tasks, "2026-12-14");
+
+    expect(sunday.later.map((p) => p.id)).toEqual(["monday"]);
+    expect(monday.planned.map((p) => [p.id, p.carriedFrom])).toEqual([
+      ["monday", null],
+      ["carried", "2026-12-11"],
+    ]);
   });
 });
 

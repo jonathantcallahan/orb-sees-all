@@ -10,8 +10,11 @@ export function localDate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** The day after `d`'s, as localDate gives it. */
-export const nextLocalDate = (d: Date): string => localDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
+/** The workday after `d`'s day, at its midnight: Monday from a Friday, Saturday or Sunday. */
+export function nextWorkday(d: Date): Date {
+  const skip = d.getDay() === 5 ? 3 : d.getDay() === 6 ? 2 : 1;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + skip);
+}
 
 /**
  * True when the morning refresh is due: it's past the scheduled time today,

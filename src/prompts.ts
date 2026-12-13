@@ -548,7 +548,7 @@ ${JSON_ONLY} Shape: {"news": [{"id": string, "headline": string, "detail": strin
 
 export interface CalendarPromptInput {
   date: string;
-  /** The day after, whose meetings are listed with only their times. */
+  /** The next workday (Monday after a Friday), whose meetings are listed with only their times. */
   nextDate: string;
   timeZone: string;
   projectNames: string[];

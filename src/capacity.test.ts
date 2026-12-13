@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { busyMinutes, dayExcess, restMinutes } from "./capacity";
 import { busyTimes } from "./dayPlan";
-import { nextLocalDate } from "./scheduler";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
 const timer = { focusMin: 25, breakMin: 5 };
@@ -79,15 +78,5 @@ describe("a day's excess", () => {
     const excess = dayExcess([], [[at(8), at(17)]], timer);
 
     expect(excess).toBe(0);
-  });
-});
-
-describe("tomorrow's date", () => {
-  it("rolls over the end of a month and a year", () => {
-    expect(nextLocalDate(new Date(2026, 11, 31, 23, 30))).toBe("2027-01-01");
-  });
-
-  it("is the next day across a daylight saving change", () => {
-    expect(nextLocalDate(new Date(2026, 2, 8, 0, 30))).toBe("2026-03-09");
   });
 });

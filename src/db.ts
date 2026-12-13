@@ -2,7 +2,7 @@ import { withUpdate, type WatchedOutcome, type WatchedStatus, type WatchedTopic,
 import type { SessionLink } from "./sessions";
 import type { SessionScanDecision } from "./sessionScan";
 import Database from "@tauri-apps/plugin-sql";
-import type { AdhocTask, EpicChildren, IssueDetail, SprintEpics, BlockerCheck, CalendarDay, TaskCheck, ManualAssessment, Priority, NewsItem, PathToShip, ProfilePerson, ProjectKind, ProjectPriority, ProjectProfile, ProjectSnapshot, QuickReply, Requirement, RequirementProgress, RequirementsRead, TaskPlan } from "./schema";
+import type { AdhocTask, EpicChildren, IssueDetail, SprintEpics, BlockerCheck, CalendarDay, NextDayEvent, TaskCheck, ManualAssessment, Priority, NewsItem, PathToShip, ProfilePerson, ProjectKind, ProjectPriority, ProjectProfile, ProjectSnapshot, QuickReply, Requirement, RequirementProgress, RequirementsRead, TaskPlan } from "./schema";
 import { withMovedUpdates } from "./inboxMoves";
 import { avatarIndex, foldProfile, newProjectId, projectName, recordedPeople, withRequirementsRead, type DiscoveryPlan, type ProjectChannel, type ProjectEpicLink, type SharedChannel } from "./projects";
 import type { ProjectTracking } from "./jobs/tracking";
@@ -1154,6 +1154,19 @@ export async function getCalendarDays(dates: string[]): Promise<CalendarDay[]> {
   const params = dates.map((_, i) => "$" + (i + 1)).join(", ");
   const rows = await (await db()).select<{ data: string }[]>(`SELECT data FROM calendar_days WHERE date IN (${params}) ORDER BY date`, dates);
   return rows.map((r) => JSON.parse(r.data) as CalendarDay);
+}
+
+/**
+ * The meetings the latest refresh before `date` read for it as the next workday (see
+ * CalendarDay.next_day): Friday's read of Monday's lasts the weekend. Null when none did.
+ */
+export async function getNextDayMeetings(date: string): Promise<NextDayEvent[] | null> {
+  const rows = await (await db()).select<{ data: string }[]>("SELECT data FROM calendar_days WHERE date < $1 ORDER BY date DESC LIMIT 7", [date]);
+  for (const r of rows) {
+    const next = (JSON.parse(r.data) as CalendarDay).next_day;
+    if (next?.date === date) return next.events;
+  }
+  return null;
 }
 
 export async function saveCalendarDay(day: CalendarDay) {

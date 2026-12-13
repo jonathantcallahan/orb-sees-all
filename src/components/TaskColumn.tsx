@@ -6,10 +6,10 @@ import { appKey } from "../appKeys";
 import { isWindows } from "../platform";
 import { addManualTask, type AdhocStore, type ManualTask, type MergedTask, type Project, type StoredPlan } from "../db";
 import { assessPendingTasks } from "../jobs";
-import type { CalendarDay, ManualAssessment, Priority } from "../schema";
+import type { CalendarDay, ManualAssessment, NextDayEvent, Priority } from "../schema";
 import { doneStaysSince } from "../todayDone";
 import { applyOrder, applyTaskState, foldTomorrowOrder, inToday, isFiltering, taskEstimate, matchesFilter, myBlockingIds, reorder, splitToday, taskPriority, type DayOrder, type TaskState, PRIORITY_RANK, type TaskFilter, type TaskSource } from "../tasks";
-import { localDate, nextLocalDate } from "../scheduler";
+import { localDate, nextWorkday } from "../scheduler";
 import { projectName, projectPriority } from "../projects";
 import { CloseIcon, Kbd, Spinner } from "./common";
 import { getSetting, setSetting, setTaskState, type StoredTaskCheck } from "../db";
@@ -155,6 +155,7 @@ export function TaskColumn({
   manual,
   calendar,
   earlierDays = [],
+  nextDayMeetings = null,
   projects,
   filterProject,
   onClearFilter,
@@ -194,6 +195,8 @@ export function TaskColumn({
   calendar: CalendarDay | null;
   /** Earlier days' calendars, for their finished prep that's still in Today. */
   earlierDays?: CalendarDay[];
+  /** The next workday's meetings, as a calendar refresh last read them, or null before one has. */
+  nextDayMeetings?: NextDayEvent[] | null;
   /** Visible projects; their open tasks for the user show here with a project badge. */
   projects: Project[];
   /** When set, only this project's tasks are shown. */
@@ -280,7 +283,10 @@ export function TaskColumn({
     return list.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i).map(({ t }) => t);
   };
   const today = localDate(new Date());
-  const tomorrow = nextLocalDate(new Date());
+  // Tomorrow's tasks are the next workday's: Monday's, from Friday to Sunday.
+  const nextDay = nextWorkday(new Date());
+  const tomorrow = localDate(nextDay);
+  const nextDayName = nextDay.getDay() === 1 ? "Monday" : "tomorrow";
   const [order, saveOrder] = useTaskOrder(today, tomorrow);
   /** Where a just-dropped task now belongs, until its saved state catches up (so it moves at once). */
   const [pendingZone, setPendingZone] = useState<Record<string, DropZoneId>>({});
@@ -437,10 +443,10 @@ export function TaskColumn({
   // Tomorrow's, open tasks first, in the order you arranged them; they're in Today once its day comes.
   const tomorrowTasks = applyOrder([...prep.later, ...mine.later, ...projectTasks.later, ...inbox.later], order.tomorrow).sort((a, b) => Number(a.done) - Number(b.done));
   // Each day's total, and how far past what it holds that runs (see dayExcess): today's meetings,
-  // and tomorrow's as the last calendar refresh read them.
+  // and the next workday's as a calendar refresh last read them.
   const pomodoroSettings = usePomodoroSettings();
   const openMinutes = (list: CardTask[]) => list.filter((t) => !t.done).map(estimate).filter((m) => m > 0);
-  const tomorrowsMeetings = calendar?.next_day?.date === tomorrow ? calendar.next_day.events : null;
+  const tomorrowsMeetings = nextDayMeetings;
   // The calendar lays Today's open tasks out by their estimates, in this order (see dayPlan).
   const todayPlan = filterProject ? null : planned.filter((t) => !t.done && estimate(t) > 0).map((t) => ({ id: t.id, title: t.title, minutes: estimate(t) }));
   const todayPlanKey = JSON.stringify(todayPlan);
@@ -506,10 +512,10 @@ export function TaskColumn({
   const tomorrowGroup = (
     <DropZone zone="tomorrow" className={`today-plan tomorrow-plan${tomorrowTasks.length ? "" : " empty"}`}>
       <h4 className="section-title today-heading">
-        Tomorrow's tasks
+        {nextDayName === "Monday" ? "Monday's tasks" : "Tomorrow's tasks"}
         <DayTotal minutes={openMinutes(tomorrowTasks)} busy={busyTimes(tomorrowsMeetings ?? [])} lengths={pomodoroSettings} meetingsKnown={!!tomorrowsMeetings} />
       </h4>
-      {tomorrowTasks.length === 0 ? <p className="muted small">Drag tasks here to plan tomorrow.</p> : tomorrowTasks.map(card)}
+      {tomorrowTasks.length === 0 ? <p className="muted small">Drag tasks here to plan {nextDayName}.</p> : tomorrowTasks.map(card)}
     </DropZone>
   );
 

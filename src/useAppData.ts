@@ -7,8 +7,8 @@ import { dataVersion, jobStatus, queue } from "./jobs";
 import { asksFor, noAutoMode, subscribeAsks } from "./chatAsks";
 import type { ChatAsk } from "./claude";
 import { enqueueStep, isChatJob, stepMs, type FeedItem } from "./statusFeed";
-import { localDate } from "./scheduler";
-import type { CalendarDay, ManualAssessment } from "./schema";
+import { localDate, nextWorkday } from "./scheduler";
+import type { CalendarDay, ManualAssessment, NextDayEvent } from "./schema";
 import { carriedDoneDays, type TaskState } from "./tasks";
 import { doneStaysSince } from "./todayDone";
 
@@ -19,6 +19,8 @@ export interface AppData {
   calendar: { day: CalendarDay; refreshed_at: string } | null;
   /** Earlier days' calendars, for their finished meeting prep that's still in Today (see carriedDoneDays). */
   earlierDays: CalendarDay[];
+  /** The next workday's meetings, for Tomorrow's tasks (see getNextDayMeetings). */
+  nextDayMeetings: NextDayEvent[] | null;
   taskStates: Map<string, TaskState>;
   plans: Map<string, db.StoredPlan>;
   assessments: Map<string, ManualAssessment>;
@@ -85,7 +87,8 @@ async function loadAll(): Promise<AppData> {
   // Meeting prep is only in its own day's calendar: a finished one stays in Today until you move it
   // out, so the days such tasks were planned for are read too.
   const earlierDays = await db.getCalendarDays(carriedDoneDays(taskStates, localDate(new Date()), doneStaysSince()));
-  return { projects, adhoc, manual, calendar, earlierDays, taskStates, plans, assessments, reading, reminders, blockerChecks, descriptionOverrides, taskChecks, sessionLinks, priorityOverrides, dueOverrides, estimateOverrides, projectOverrides, taskAliases, refinedDescriptions, notDuplicates, lastFullRefresh, taskBriefs, watched, mergedFrom, seen, unreadStarted: !!unreadStarted };
+  const nextDayMeetings = await db.getNextDayMeetings(localDate(nextWorkday(new Date())));
+  return { projects, adhoc, manual, calendar, earlierDays, nextDayMeetings, taskStates, plans, assessments, reading, reminders, blockerChecks, descriptionOverrides, taskChecks, sessionLinks, priorityOverrides, dueOverrides, estimateOverrides, projectOverrides, taskAliases, refinedDescriptions, notDuplicates, lastFullRefresh, taskBriefs, watched, mergedFrom, seen, unreadStarted: !!unreadStarted };
 }
 
 /** Everything the dashboard shows, reloaded whenever a job finishes or `reload` is called. */

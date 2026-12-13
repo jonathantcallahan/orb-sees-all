@@ -556,6 +556,7 @@ export default function App() {
           manual={data.manual}
           calendar={data.calendar?.day ?? null}
           earlierDays={data.earlierDays}
+          nextDayMeetings={data.nextDayMeetings}
           projects={projects}
           filterProject={null}
           onClearFilter={() => {}}
