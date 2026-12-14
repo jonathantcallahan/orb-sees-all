@@ -508,7 +508,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 }
 .today-plan h4.pomodoro-title { color: var(--muted); font-weight: 400; font-size: 10px; line-height: 12px; }
 .current-focus-now { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.current-focus-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 300; }
+.current-focus-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 200; }
 /* Before it, a little icon spelling what kind of time it is in a 2x2 grid of letters: MEET, TASK,
    REST or FREE (see FocusKind), cut out of a solid tile in the timestamps' gray. */
 .focus-kind {
