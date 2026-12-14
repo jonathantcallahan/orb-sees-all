@@ -529,8 +529,8 @@ function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running:
 }
 
 /**
- * The pomodoro timer's controls, at the right of Today's tasks' title: the kind of block it's in (see
- * PhaseSelect); its time left is on Current focus's line (see CurrentFocus). Pointing at it shows a
+ * The pomodoro timer's controls, on Current focus's line just before its countdown (see CurrentFocus):
+ * the kind of block it's in (see PhaseSelect). Pointing at it shows a
  * small menu below the pointer, like Refresh's: Restart series (from the first focus session), then
  * under a line Pause (Resume while paused), Restart timer (the block it's in, from its full length),
  * Stop and Full screen (see FocusMode) as a row of icons.
@@ -594,7 +594,8 @@ export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
 
 /**
  * Current focus, under Today's tasks' title while the timer is on: what the calendar has now (see
- * nowOnCalendar), a meeting, a task's block, a break or a dead zone, and at the right a countdown.
+ * nowOnCalendar), a meeting, a task's block, a break or a dead zone, and at the right the timer's
+ * controls (see PomodoroTimer), then a countdown.
  * During a meeting it counts down to the meeting's end; otherwise, while a series runs (or is
  * paused), the pomodoro timer's time left; stopped, to the end of what the calendar has. It follows
  * the calendar, which lays Today's tasks out in their order, so nothing is dragged into it.
@@ -620,6 +621,7 @@ export function CurrentFocus({ events, states }: { events: CalendarEvent[]; stat
         ) : (
           <span className="current-focus-name muted">Nothing on the calendar now</span>
         )}
+        <PomodoroTimer events={events} />
         {countdown && (
           <span className="pomodoro-time timestamp" role="timer" aria-label={`${name ?? "Nothing on the calendar"}, ${countdown} left${paused ? ", paused" : ""}`}>
             {countdown}
