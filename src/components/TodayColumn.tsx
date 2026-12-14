@@ -250,7 +250,7 @@ function DayGrid({
         </div>
       ))}
       <div className="events">
-        {pomodoroActive && <PomodoroBlock range={range} dead={dead} />}
+        {pomodoroActive && <PomodoroBlock range={range} cuts={[...dead, ...busyTimes(events)]} />}
         {dead.map(([from, to]) => {
           const place = blockPlace(from, to, range);
           return place && <DeadZone key={from} name="Pre-meeting dead zone" when={`${time(from)} – ${time(to)}`} style={place.style} />;
@@ -453,16 +453,16 @@ function blockPlace(from: number, to: number, range: DayRange) {
  * meetings: no title, just a field of small dots (see PomodoroField), steady down to now and
  * pulsing after, so it doesn't read as a meeting. Hidden while paused; carried on, its start has
  * moved later by the pause rather than the block stretching over it. A block running past midnight
- * runs off its bottom. None is drawn over a dead zone before a meeting (\`dead\`), which shows only
- * its lines.
+ * runs off its bottom. None is drawn over a dead zone before a meeting, which shows only its lines,
+ * or under a meeting (\`cuts\`, both), where it would show past the meeting's right edge.
  */
-function PomodoroBlock({ range, dead }: { range: DayRange; dead: [number, number][] }) {
+function PomodoroBlock({ range, cuts }: { range: DayRange; cuts: [number, number][] }) {
   // The timer ticks every second; only the block redraws for it, not the calendar around it.
   const block = usePomodoro();
   if (!block || block.paused) return null;
   return (
     <>
-      {spanWithout([block.start, block.end], dead).map(([from, to]) => {
+      {spanWithout([block.start, block.end], cuts).map(([from, to]) => {
         const place = blockPlace(from, to, range);
         return (
           place && (
