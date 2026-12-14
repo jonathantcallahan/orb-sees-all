@@ -2301,6 +2301,15 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
    add one under them), and the open one's details on the right. */
 .backlog-split { grid-template-columns: minmax(0, min(480px, 50%)) minmax(0, 1fr); }
 .backlog-head { height: auto; min-height: 26px; }
+/* The Backlog area: its list and details, and under them, across the window's lower third, an
+   opportunity's fill-in chat (see BacklogChat). With the chat open the panes above end clear of the
+   fog, so they keep no room for it. */
+.backlog-area { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.backlog-area > .backlog-split { flex: 1; min-height: 0; }
+.backlog-area:has(> .backlog-chat-dock) > .backlog-split > .column.detail-pane,
+.backlog-area:has(> .backlog-chat-dock) .backlog-list { padding-bottom: 16px; }
+.backlog-chat-dock { flex: 0 0 max(33.333vh, 280px); min-height: 0; display: flex; overflow: hidden; border-top: 1px solid var(--border); }
+.backlog-chat-button { align-self: center; }
 .backlog-tools { display: flex; align-items: center; gap: 6px; }
 /* The filters by product area and each answer, on their own row under the search. */
 .backlog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

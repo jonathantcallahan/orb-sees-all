@@ -41,6 +41,7 @@ import { sizeFieldSetting, SIZES_READ } from "../sizes";
 import { jiraConnection } from "../jira";
 import { changeIssue, createInSprint, readEpicChildren, readIssueDetail, readIssuesByKey, readSprintEpics } from "../jiraEpics";
 import { issueDescription, statusInSprint, type BacklogItem } from "../backlog";
+import { backlogChatContext, backlogChatKey, backlogChatPrompt, backlogOfChat, fillBacklogItem, leftNote, mergeFills, fillSummary, type FillFields, type Filled, type Left } from "../backlogChat";
 import { JobQueue } from "./queue";
 import { byRecency, collectTracking, epicItem, projectRepos, recheckGithubItem, type TrackedItem } from "./tracking";
 
@@ -691,6 +692,22 @@ export async function addOpportunityToSprint(id: string, project: string, which:
       }),
     !jira,
   );
+}
+
+/**
+ * Fills in an opportunity's fields as a chat gave them, each with its source (see fillBacklogItem):
+ * what it filled and what it left, and why. Saved, and shown in the Backlog area at once.
+ */
+export async function fillOpportunity(id: string, fields: FillFields): Promise<{ filled: Filled[]; left: Left[] }> {
+  const [items, scoring, lists] = await Promise.all([db.getBacklog(), db.getBacklogScoring(), db.getBacklogLists()]);
+  const item = items[id];
+  if (!item) throw new Error("That opportunity is gone");
+  const { item: next, filled, left } = fillBacklogItem(item, fields, { scoring, areas: lists.areas });
+  if (filled.length) {
+    await db.saveBacklogItem(next);
+    backlogListeners.forEach((l) => l(next));
+  }
+  return { filled, left };
 }
 
 /** The Epics area's reads with an issue as a change left it (see sprintWithChange); those that can't be are read again. */
@@ -1780,7 +1797,7 @@ export function stopTaskSession(taskId: string) {
 
 /** What a chat is called in Claude Code, from what its key is about in Mochi's data (see sessionNames.ts). */
 async function sessionNameFor(key: string): Promise<string | null> {
-  const [index, projects, epics, sprints, children, adhoc, config, watched] = await Promise.all([
+  const [index, projects, epics, sprints, children, adhoc, config, watched, backlog] = await Promise.all([
     loadTaskIndex().catch(() => []),
     db.listProjects(),
     db.listProjectEpics(),
@@ -1789,6 +1806,7 @@ async function sessionNameFor(key: string): Promise<string | null> {
     db.getAdhoc(),
     db.getDashboardConfig(),
     db.listWatchedTopics(),
+    db.getBacklog().catch(() => ({}) as Record<string, BacklogItem>),
   ]);
   const issues = new Map<string, string>();
   for (const e of epics) if (e.title) issues.set(e.epic_key, e.title);
@@ -1806,6 +1824,7 @@ async function sessionNameFor(key: string): Promise<string | null> {
     watched: (id) => watched.find((t) => t.id === id)?.topic ?? null,
     chart: (id) => config?.sections.flatMap((sec) => sec.metrics).find((m) => m.id === id)?.label ?? null,
     update: (k) => replies.get(k) ?? null,
+    opportunity: (id) => backlog[id]?.title.trim() || null,
   };
   return chatSessionName(key, look);
 }
@@ -1825,6 +1844,9 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
       }
       const link = (await db.getSessionLinks())[taskId];
       await db.updateSessionLink(taskId, { lastError: null });
+      // An opportunity's fill-in chat (see backlogChat.ts), and how many blocks it had written before this turn.
+      const backlogFor = backlogOfChat(taskId);
+      let backlogBlocksBefore = 0;
       try {
         const global = taskId.startsWith("global:");
         // A project's chat: the Mochi chat, centered on that project (see projectChat.ts).
@@ -1834,7 +1856,7 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
         const tddFor = taskId.startsWith(TDD_CHAT) ? taskId.slice(TDD_CHAT.length) : null;
         const draftPath = tddFor ? await tddDraftFile(tddFor) : null;
         /** A task's own chat, with a plan to keep current (not the Mochi chat, a watched topic, or a chat about something else). */
-        const taskChat = !global && !watched && !link?.topic;
+        const taskChat = !global && !watched && !backlogFor && !link?.topic;
         // Once the plan has moved on from the opening prompt's (the session restated it, or Orb
         // re-checked it), the session sees the list the card shows, with where each step stands, so
         // its step numbers match it.
@@ -1880,7 +1902,9 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
                   .join("\n\n")
               : watched
                 ? WATCH_CHAT_CONTEXT
-                : draftPath
+                : backlogFor
+                  ? await backlogContextFor(backlogFor)
+                  : draftPath
                   ? tddChatNote(draftPath)
                   : [
                     taskChat ? await taskChangesNote(taskId, own, link) : "",
@@ -1928,7 +1952,8 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
         // Asked for a doc: say plainly how, every time. A session that once decided it can't make
         // docs (it can't call Drive itself) keeps saying so from its own history otherwise.
         // What the chat had already written, so only this turn's changes to its task are made after it.
-        const blocksBefore = taskChat ? (await chatBlocks(taskId).catch(() => [])).length : 0;
+        const blocksBefore = taskChat || backlogFor ? (await chatBlocks(taskId).catch(() => [])).length : 0;
+        backlogBlocksBefore = blocksBefore;
         // Not in a TDD draft's chat, where "doc" and "ticket" mean the draft and the tickets it cites,
         // and the doc is created from the planner.
         const reminders = draftPath
@@ -1983,6 +2008,10 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
         await db.updateSessionLink(taskId, { sent: sentHashes(parts) });
         // The changes it made to its task this turn (its description, title, project, links, notes).
         if (taskChat) await applyChatChanges(taskId, blocksBefore).catch(() => {});
+        // What it filled in on its opportunity; anything it wrote that wasn't, it's told, so it says so.
+        const left = backlogFor ? await applyBacklogFills(taskId, backlogFor, blocksBefore).catch(() => []) : [];
+        // Not after a turn that was itself such a note, so the two never go back and forth.
+        if (left.length && !prompt.startsWith(ORB_NOTE)) void continueTaskSession(taskId, leftNote(left)).catch(() => {});
         // Code it asked to read: added for its next turns, and it's told so it carries on. That turn
         // waits for this one to finish (see continueTaskSession), so it isn't awaited here.
         const note = await addRequestedCode(taskId).catch(() => null);
@@ -1992,6 +2021,8 @@ function runTaskSession(taskId: string, prompt: string, byUser: boolean): Promis
         const stopped = (e as Error).message === "Stopped";
         // A TDD chat stopped partway keeps the edits it made before it stopped.
         if (taskId.startsWith(TDD_CHAT)) await keepTddDraftEdits(taskId.slice(TDD_CHAT.length)).catch(() => {});
+        // A fill-in chat closed partway keeps what it had filled in by then.
+        if (backlogFor) await applyBacklogFills(taskId, backlogFor, backlogBlocksBefore).catch(() => {});
         await db.updateSessionLink(taskId, { lastError: stopped ? STOPPED_BY_YOU : (e as Error).message });
         throw e;
       }
@@ -2033,6 +2064,27 @@ async function applyChatChanges(taskId: string, before: number): Promise<void> {
   }
   const { applyTaskChatChanges } = await import("../globalActions");
   await applyTaskChatChanges(taskId, parseActions(fresh));
+}
+
+/** An opportunity as its fill-in chat is told it each turn: its fields now, their answers, and its insights. */
+async function backlogContextFor(id: string): Promise<string> {
+  const [items, scoring, lists, insights] = await Promise.all([db.getBacklog(), db.getBacklogScoring(), db.getBacklogLists(), db.getInsights()]);
+  const item = items[id];
+  return item ? backlogChatContext(item, { scoring, areas: lists.areas }, Object.values(insights)) : "That opportunity isn't in my backlog any more: don't fill anything in.";
+}
+
+/**
+ * A fill-in chat's fill-ins in the turn just ended (its blocks after the first `before`), made on its
+ * opportunity as one change, a field written twice taking the later value. What came of each block is
+ * kept on the chat's link, as a task chat's changes are; what wasn't filled in comes back.
+ */
+async function applyBacklogFills(chatKey: string, id: string, before: number): Promise<Left[]> {
+  const fresh = parseActions((await chatBlocks(chatKey)).slice(before)).filter((c) => c.action?.type === "update_backlog_item");
+  if (!fresh.length) return [];
+  const { filled, left } = await fillOpportunity(id, mergeFills(fresh.map((c) => c.action), id));
+  const result = fillSummary(filled, left);
+  await db.updateSessionLink(chatKey, (link) => ({ applied: { ...(link.applied ?? {}), ...Object.fromEntries(fresh.map((c) => [c.key, { summary: "Filled in the opportunity's fields", result }])) } }));
+  return left;
 }
 
 /**
@@ -2291,6 +2343,26 @@ export async function startChatSession(key: string, prompt: string, onTurn: () =
   bump();
   runTaskSession(key, prompt, true).then(onTurn, onTurn);
 }
+
+/**
+ * Opens an opportunity's fill-in chat (see backlogChat.ts), the first time with Mochi's look for what's
+ * known about it; resolves once it's linked, while that turn runs on.
+ */
+export async function startBacklogChat(id: string, title: string, onTurn: () => void): Promise<void> {
+  const key = backlogChatKey(id);
+  if (backlogChatsStarting.has(key)) return;
+  backlogChatsStarting.add(key);
+  try {
+    // A conversation to reopen, or its first turn under way. One closed before it got going starts again.
+    if ((await db.getSessionLinks())[key]?.sessionId || queue.has(`session:${key}`)) return;
+    await startChatSession(key, backlogChatPrompt(key, { id, title }), onTurn);
+  } finally {
+    backlogChatsStarting.delete(key);
+  }
+}
+
+/** Fill-in chats being started, so opening one twice at once starts it once. */
+const backlogChatsStarting = new Set<string>();
 
 /** The global chat's current conversation, kept across restarts until New chat starts another. */
 export async function globalChatKey(fresh = false): Promise<string> {

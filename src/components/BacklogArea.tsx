@@ -31,7 +31,8 @@ import { insightCounts, insightMatches, insightsFor, linked, newInsight, type In
 import { jiraConnection } from "../jira";
 import { appKey } from "../appKeys";
 import { isWindows } from "../platform";
-import { addOpportunityToSprint, backlogItemChanged, dataVersion, insightsAdded, sprintAddKey } from "../jobs";
+import { addOpportunityToSprint, backlogItemChanged, dataVersion, insightsAdded, sprintAddKey, stopTaskSession } from "../jobs";
+import { backlogChatKey } from "../backlogChat";
 import { cloudJiraLink } from "../projects";
 import { showDetailTab } from "../viewMode";
 import { CloseIcon, ExternalLink, FoldLabel, HoverTip, InlineText, Kbd, Reveal, TshirtIcon, WarningIcon } from "./common";
@@ -42,6 +43,7 @@ import { EPICS_PROJECT_SETTING, SPRINT_LABEL, sprintsToAddTo } from "../sprintEp
 import { useAreaOn } from "../features";
 import { useRunningJobs } from "../useAppData";
 import type { SprintChoice } from "../schema";
+import { BacklogChat } from "./BacklogChat";
 
 /** What's shown, how it's sorted and which one is open, remembered between launches. */
 const FILTER_KEY = "backlog:filter";
@@ -52,6 +54,8 @@ const WORK_TYPE_KEY = "backlog:workType";
 const ANSWERS_KEY = "backlog:answers";
 const SORT_KEY = "backlog:sort";
 const OPEN_KEY = "backlog:open";
+/** The opportunity whose fill-in chat is open, if any. */
+const CHAT_KEY = "backlog:chat";
 /** The insight open in the Insights area. */
 export const INSIGHT_OPEN_KEY = "insights:open";
 
@@ -124,9 +128,10 @@ export function useBacklogData() {
     setData((d) => d && { ...d, items: d.items.map((i) => (i.id === item.id ? item : i)) });
     db.saveBacklogItem(item).catch(() => {});
   };
-  const addItem = (item: BacklogItem) => {
+  /** Resolves once it's saved. */
+  const addItem = (item: BacklogItem): Promise<void> => {
     setData((d) => d && { ...d, items: [item, ...d.items] });
-    db.saveBacklogItem(item).catch(() => {});
+    return db.saveBacklogItem(item);
   };
   const saveInsight = (insight: Insight) => {
     setData((d) => d && { ...d, insights: d.insights.map((i) => (i.id === insight.id ? insight : i)) });
@@ -161,7 +166,8 @@ const STATUS_LOOK: Record<string, string> = { Done: "done", "On roadmap": "in_pr
  * insights support it and its score. Clicking one shows everything about it on the right, to change: its
  * status, product area and answers, the user problem it solves, its notes, and the insights that
  * support it. A new one is added from the box at the top, and stays at the top until
- * the area is opened again.
+ * the area is opened again. Adding one opens its fill-in chat across the lower third, where Mochi fills
+ * in what it finds a source for and asks about the rest; Chat in its details opens it again.
  */
 export function BacklogArea() {
   const store = useBacklogData();
@@ -173,6 +179,7 @@ export function BacklogArea() {
   const [answers, setAnswers] = useState<AnswerFilters>(() => remembered(ANSWERS_KEY, isAnswerFilters) ?? {});
   const [sort, setSort] = useState<BacklogSort>(() => remembered(SORT_KEY, isSort) ?? DEFAULT_SORT);
   const [open, setOpen] = useState<string | null>(() => remembered(OPEN_KEY, isText));
+  const [chat, setChat] = useState<string | null>(() => remembered(CHAT_KEY, isText));
   // Added since the area opened: kept at the top, whatever the sort and filter, so they don't jump away.
   const [added, setAdded] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
@@ -197,6 +204,17 @@ export function BacklogArea() {
     setOpen(id);
     remember(OPEN_KEY, id);
   };
+  const chatAbout = (id: string | null) => {
+    setChat(id);
+    remember(CHAT_KEY, id);
+  };
+  const chatItem = chat ? byId.get(chat) : undefined;
+  // Closing the chat ends its turn under way, keeping what it filled in by then. One that another
+  // opportunity's chat takes the place of carries on out of sight.
+  const closeChat = () => {
+    if (chat) stopTaskSession(backlogChatKey(chat));
+    chatAbout(null);
+  };
   const filterAnswer = (field: ScoredField, value: string) => {
     const next = { ...answers };
     if (value === "all") delete next[field];
@@ -215,9 +233,10 @@ export function BacklogArea() {
   };
   const add = (title: string) => {
     const item = { ...newBacklogItem(data.items, new Date(), newId("b")), title };
-    store.addItem(item);
     setAdded([item.id, ...added]);
     select(item.id);
+    // Once it's saved, so the chat's first turn finds it.
+    store.addItem(item).then(() => chatAbout(item.id), () => {});
   };
 
   const filters = [
@@ -228,6 +247,7 @@ export function BacklogArea() {
   const sorts = SORTS.map((s) => ({ value: s.sort.key, text: s.label, label: s.label }));
 
   return (
+    <div className="backlog-area">
     <div className="detail-split backlog-split">
       <section className="column detail-pane backlog-list-pane">
         <header className="column-header backlog-head">
@@ -298,12 +318,16 @@ export function BacklogArea() {
             onSave={store.saveItem}
             onSaveInsight={store.saveInsight}
             onAddInsight={store.addInsight}
+            chatting={chat === selected.id}
+            onChat={() => (chat === selected.id ? closeChat() : chatAbout(selected.id))}
             onClose={() => select(null)}
           />
         ) : (
           <p className="muted small chat-dock-empty">Click an opportunity to see its details and the insights that support it</p>
         )}
       </section>
+    </div>
+    {chatItem && <BacklogChat key={chatItem.id} id={chatItem.id} title={chatItem.title} onClose={closeChat} />}
     </div>
   );
 }
@@ -797,6 +821,8 @@ function OpportunityDetail({
   onSave,
   onSaveInsight,
   onAddInsight,
+  chatting,
+  onChat,
   onClose,
 }: {
   item: BacklogItem;
@@ -807,6 +833,9 @@ function OpportunityDetail({
   onSave: (item: BacklogItem) => void;
   onSaveInsight: (insight: Insight) => void;
   onAddInsight: (insight: Insight) => void;
+  /** Whether its fill-in chat is open; Chat opens it, or closes it. */
+  chatting: boolean;
+  onChat: () => void;
   onClose: () => void;
 }) {
   const set = (change: Partial<BacklogItem>) => onSave({ ...item, ...change });
@@ -827,6 +856,14 @@ function OpportunityDetail({
         <Field label="Title" value={item.title} onSave={(title) => set({ title })} className="backlog-title-field" placeholder="What's the opportunity?" />
         <AddToSprint item={item} site={site} onError={setSprintError} />
         <StatusPick status={item.status} onChange={(status) => set({ status })} />
+        <button
+          className={`project-chat-button backlog-chat-button${chatting ? " on" : ""}`}
+          aria-pressed={chatting}
+          aria-label={chatting ? `Close the chat filling in ${item.title}` : `Chat with Mochi to fill in ${item.title}`}
+          onClick={onChat}
+        >
+          Chat
+        </button>
         <button className="icon-button" title="Close" aria-label={`Close ${item.title}`} onClick={onClose}>
           <CloseIcon />
         </button>

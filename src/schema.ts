@@ -695,6 +695,20 @@ export const GlobalAction = z.discriminatedUnion("type", [
     what: z.enum(["all", "project", "briefing", "calendar", "tasks"]),
     project_id: z.string().nullish(),
   }),
+  /**
+   * Fills in a backlog opportunity's fields, each by its name in backlogChat.ts's FILL_FIELDS with its
+   * value and where it comes from. One with no source, or not one of its answers, stays as it was (see
+   * fillBacklogItem), so a value given bare is read and then left out rather than failing the block.
+   */
+  z.object({
+    type: z.literal("update_backlog_item"),
+    id: z.string().nullish(),
+    /** What it's called, for its card. */
+    title: z.string().nullish(),
+    fields: z
+      .record(z.string(), z.union([z.string(), z.object({ value: z.string().nullish(), source: z.string().nullish() })]).nullish())
+      .default({}),
+  }),
 ]);
 export type GlobalAction = z.infer<typeof GlobalAction>;
 

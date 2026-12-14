@@ -92,11 +92,14 @@ describe("remembered preferences", () => {
 
 describe("one list of changes for the chat and #mochi messages", () => {
   it("documents every change the planner can apply, the new ones included", async () => {
-    const { globalActionDocs } = await import("./openInClaude");
+    const { globalActionDocs, OWN_CHAT_ACTIONS } = await import("./openInClaude");
     const { GlobalAction } = await import("./schema");
-    const types = GlobalAction.options.map((o) => o.shape.type.value);
-    expect(types).toContain("watch_topic");
-    expect(types).toContain("add_task_context");
+    const all = GlobalAction.options.map((o) => o.shape.type.value);
+    expect(all).toContain("watch_topic");
+    expect(all).toContain("add_task_context");
+    // Those a chat makes about its own subject aren't the Mochi chat's to propose.
+    const types = all.filter((t) => !OWN_CHAT_ACTIONS.has(t));
+    for (const t of OWN_CHAT_ACTIONS) expect(globalActionDocs(true)).not.toContain(`"type": "${t}"`);
     // With Watched topics on, every change; off (the default), all but watching a topic.
     for (const t of types) expect(globalActionDocs(true)).toContain(`"type": "${t}"`);
     for (const t of types.filter((t) => t !== "watch_topic")) expect(globalActionDocs(false)).toContain(`"type": "${t}"`);

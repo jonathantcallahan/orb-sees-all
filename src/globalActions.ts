@@ -9,11 +9,12 @@ import { epicsOn, projectsOn, tasksOn, updatesOn, watchedTopicsOn } from "./feat
 import { PROJECT_ACTIONS, TASK_ACTIONS } from "./openInClaude";
 import * as db from "./db";
 import { setStandingNotes } from "./claude";
-import { assessPendingTasks, changeJiraIssue, checkBlocker, continueTaskSession, linkProjectDoc, refreshAdhoc, refreshAll, refreshCalendar, refreshProject, refreshReading, watchFromText } from "./jobs";
+import { assessPendingTasks, changeJiraIssue, checkBlocker, continueTaskSession, fillOpportunity, linkProjectDoc, refreshAdhoc, refreshAll, refreshCalendar, refreshProject, refreshReading, watchFromText } from "./jobs";
 import { epicKeyFrom, primaryChannel, projectContext, projectName } from "./projects";
 import { blockerKey } from "./tasks";
 import { setUserProfile } from "./prompts";
 import type { GlobalAction } from "./schema";
+import { fillSummary } from "./backlogChat";
 import { localDate } from "./scheduler";
 
 const quiet = (p: Promise<unknown>) => void p.catch(() => {});
@@ -279,6 +280,10 @@ export function describeAction(a: GlobalAction, project: Names, channel: Names, 
       return a.what === "project" && a.project_id
         ? `Refresh "${project(a.project_id)}"`
         : { all: "Refresh everything", project: "Refresh the project", briefing: "Rebuild the daily briefing", calendar: "Refresh the calendar", tasks: "Refresh tasks and inbox" }[a.what];
+    case "update_backlog_item": {
+      const fields = Object.keys(a.fields);
+      return `Fill in ${fields.length ? fields.join(", ") : "nothing"} on the opportunity${a.title ? ` "${a.title}"` : ""}`;
+    }
   }
 }
 
@@ -566,6 +571,11 @@ async function apply(a: GlobalAction): Promise<string> {
       }[a.what];
       quiet(run());
       return "Started.";
+    }
+    case "update_backlog_item": {
+      if (!a.id) throw new Error("It doesn't say which opportunity");
+      const { filled, left } = await fillOpportunity(a.id, a.fields);
+      return fillSummary(filled, left);
     }
   }
 }

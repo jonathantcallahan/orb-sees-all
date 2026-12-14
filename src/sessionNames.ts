@@ -1,3 +1,4 @@
+import { backlogOfChat } from "./backlogChat";
 import { CHART_CHAT, DASHBOARD_CHAT } from "./dashboardChat";
 import { PROJECT_CHAT } from "./projectChat";
 import { sprintChatSubject } from "./sprintChat";
@@ -18,6 +19,8 @@ export interface ChatNameLookup {
   chart(id: string): string | null;
   /** An update or inbox message moved into a chat, by its key. */
   update(key: string): string | null;
+  /** A backlog opportunity's title, by its id. */
+  opportunity?(id: string): string | null;
 }
 
 /** How long a name may be; Claude Desktop shows about this much. */
@@ -64,6 +67,11 @@ export function chatSessionName(key: string, look: ChatNameLookup): string | nul
   if (key.startsWith(WATCH_CHAT)) {
     const topic = look.watched(key.slice(WATCH_CHAT.length));
     return topic ? mochi(`Watching ${topic}`) : null;
+  }
+  const opportunity = backlogOfChat(key);
+  if (opportunity) {
+    const title = look.opportunity?.(opportunity);
+    return title ? mochi(`Backlog: ${title}`) : null;
   }
   if (key.startsWith(TDD_CHAT)) {
     const project = look.project(key.slice(TDD_CHAT.length));
