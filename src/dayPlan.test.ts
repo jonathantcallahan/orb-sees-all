@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyTimes, DEAD_ZONE_FOCUS, focusNow, pastDayEnd, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
+import { breakEventNow, busyTimes, DEAD_ZONE_FOCUS, focusNow, isBreakEvent, meetingNow, pastDayEnd, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
 import type { PomodoroForPlan, PomodoroNow } from "./pomodoro";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
@@ -321,5 +321,32 @@ describe("how long Today's tasks run past the end of the day", () => {
 
   it("is nothing with no tasks", () => {
     expect(pastDayEnd({ slots: [] }, at(17))).toBe(0);
+  });
+});
+
+describe("a lunch on the calendar", () => {
+  const lunch = { title: "Team lunch", start: new Date(at(12)).toISOString(), end: new Date(at(13)).toISOString() };
+  const empty = { slots: [], dead: [], breaks: [] };
+
+  it("is a break, by the word lunch in its title", () => {
+    expect([isBreakEvent({ title: "Lunch" }), isBreakEvent({ title: "Lunch & learn" }), isBreakEvent({ title: "Launch review" })]).toEqual([true, true, false]);
+  });
+
+  it("isn't a meeting under way", () => {
+    expect(meetingNow([lunch], at(12, 30))).toBeNull();
+  });
+
+  it("is the break under way", () => {
+    expect(breakEventNow([lunch], at(12, 30))).toEqual({ title: "Team lunch", until: at(13) });
+  });
+
+  it("is on the calendar as a break with its title", () => {
+    expect(nowOnCalendar(empty, [lunch], null, at(12, 30))).toEqual({ kind: "break", long: true, title: "Team lunch", until: at(13) });
+  });
+
+  it("shows in Current focus by its title, counting down to its end whatever the timer", () => {
+    const timer = { index: 0, session: 0, phase: "focus" as const, lengthMs: 25 * 60_000, remainingMs: 7 * 60_000, paused: true, start: at(12), end: at(12, 25) };
+
+    expect(focusNow({ kind: "break", long: true, title: "Team lunch", until: at(13) }, timer, at(12, 30))).toEqual({ name: "Team lunch", left: 30 * 60_000, paused: false });
   });
 });

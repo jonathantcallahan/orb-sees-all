@@ -645,7 +645,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 }
 .event-block.task-block:hover + .task-edge-title, .task-edge-title:hover { color: color-mix(in srgb, var(--text) 75%, var(--bg)); }
 .task-edge-title.past { color: color-mix(in srgb, var(--text) 30%, var(--bg)); }
-/* The space before a meeting that no task fits in, and a long break (see dayPlan): just a meeting's
+/* The space before a meeting that no task fits in, a long break, and a break on the calendar (lunch;
+   see dayPlan): just a meeting's
    outline, as it is at rest, and its name the size of a meeting's when there's room, all fainter than
    a meeting, with no time under the name (where it starts moves with the tasks laid out before it). */
 .dead-zone {

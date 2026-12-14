@@ -163,7 +163,7 @@ export function planDay(tasks: PlanTask[], busy: [number, number][], now: number
 export type NowOnCalendar =
   | { kind: "meeting"; title: string; until: number }
   | { kind: "task"; id: string; title: string; until: number }
-  | { kind: "break"; long: boolean; until: number }
+  | { kind: "break"; long: boolean; until: number; /** A break on the calendar's own title (see isBreakEvent). */ title?: string }
   | { kind: "dead"; until: number };
 
 /** The parts of \`span\` outside every one of \`cuts\` (epoch ms), in order. */
@@ -185,23 +185,38 @@ type SlotTimes = Pick<TaskSlot, "id" | "title" | "start" | "end">;
 /** What the calendar lays out, as far as what's on it at a moment goes (see nowOnCalendar). */
 type PlanTimes = { slots: SlotTimes[]; dead: [number, number][]; breaks: [number, number][] };
 
-/** The meeting you haven't declined under way at \`now\` (the latest to start, if they overlap), and when it ends. */
-export function meetingNow(events: MeetingTimes[], now: number): { title: string; until: number } | null {
-  const meeting = events
-    .filter((ev) => ev.my_response !== "declined" && new Date(ev.start).getTime() <= now && now < new Date(ev.end).getTime())
+/**
+ * Whether an event on the calendar is a break rather than a meeting: one with "lunch" in its title.
+ * It still keeps tasks out of its time, but it's drawn and shown as a break.
+ */
+export const isBreakEvent = (ev: { title: string }): boolean => /\blunch\b/i.test(ev.title);
+
+/** The event you haven't declined under way at \`now\`, a break or a meeting (the latest to start, if they overlap), and when it ends. */
+function eventNow(events: MeetingTimes[], now: number, breaks: boolean): { title: string; until: number } | null {
+  const ev = events
+    .filter((ev) => ev.my_response !== "declined" && isBreakEvent(ev) === breaks && new Date(ev.start).getTime() <= now && now < new Date(ev.end).getTime())
     .sort((a, b) => new Date(b.start).getTime() - new Date(a.start).getTime())[0];
-  return meeting ? { title: meeting.title, until: new Date(meeting.end).getTime() } : null;
+  return ev ? { title: ev.title, until: new Date(ev.end).getTime() } : null;
 }
+
+/** The meeting you haven't declined under way at \`now\` (the latest to start, if they overlap), and when it ends; a break on the calendar (lunch) isn't one. */
+export const meetingNow = (events: MeetingTimes[], now: number) => eventNow(events, now, false);
+
+/** The break on the calendar (lunch; see isBreakEvent) you haven't declined under way at \`now\`, and when it ends. */
+export const breakEventNow = (events: MeetingTimes[], now: number) => eventNow(events, now, true);
 
 /**
  * What the calendar has at \`now\`: a meeting you haven't declined (the latest to start, if they
- * overlap), else a task's block, else the break between focus sessions running (\`rest\`, or a long
- * one laid out), else a dead zone before a meeting; null for nothing.
+ * overlap), else a break on the calendar (lunch, with its title), else a task's block, else the break
+ * between focus sessions running (\`rest\`, or a long one laid out), else a dead zone before a
+ * meeting; null for nothing.
  */
 export function nowOnCalendar(plan: PlanTimes, events: MeetingTimes[], rest: PlanBreak | null, now: number): NowOnCalendar | null {
   const during = (from: number, to: number) => from <= now && now < to;
   const meeting = meetingNow(events, now);
   if (meeting) return { kind: "meeting", ...meeting };
+  const lunch = breakEventNow(events, now);
+  if (lunch) return { kind: "break", long: true, ...lunch };
   const slot = plan.slots.find((s) => during(s.start, s.end));
   if (slot) return { kind: "task", id: slot.id, title: slot.title, until: slot.end };
   if (rest && during(rest.from, rest.to)) return { kind: "break", long: rest.long, until: rest.to };
@@ -225,14 +240,16 @@ export const DEAD_ZONE_FOCUS = "Admin tasks, message responses, organization";
 
 /**
  * What Current focus shows for what the calendar has (\`at\`), with the pomodoro timer (\`timer\`, null
- * when stopped) at \`now\`: its name; how long is left, in ms (during a meeting, to its end; otherwise,
- * while a series runs or is paused, the timer's time left; stopped, to the end of what the calendar
- * has; none in a dead zone); and whether the timer is paused (never during a meeting).
+ * when stopped) at \`now\`: its name; how long is left, in ms (during a meeting or a break on the
+ * calendar, to its end; otherwise, while a series runs or is paused, the timer's time left; stopped,
+ * to the end of what the calendar has; none in a dead zone); and whether the timer is paused (never
+ * during an event).
  */
 export function focusNow(at: NowOnCalendar | null, timer: PomodoroNow | null, now: number): { name: string | null; left: number | null; paused: boolean } {
-  const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.long ? "Long break" : "Break") : DEAD_ZONE_FOCUS;
-  const left = at?.kind === "dead" ? null : at?.kind === "meeting" ? at.until - now : timer ? timer.remainingMs : at ? at.until - now : null;
-  return { name, left, paused: at?.kind !== "meeting" && !!timer?.paused };
+  const event = at?.kind === "meeting" || (at?.kind === "break" && !!at.title);
+  const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.title ?? (at.long ? "Long break" : "Break")) : DEAD_ZONE_FOCUS;
+  const left = at?.kind === "dead" ? null : event ? at!.until - now : timer ? timer.remainingMs : at ? at.until - now : null;
+  return { name, left, paused: !event && !!timer?.paused };
 }
 
 /** The calendar as the floating orb needs it to show Current focus by its own clock (see FloatingFocus). */

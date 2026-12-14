@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { busyTimes, focusCalendar, focusNow, meetingNow, nowOnCalendar, planDay, spanWithout, trackCalendar, useKeptBlocks, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
+import { breakEventNow, busyTimes, focusCalendar, focusNow, isBreakEvent, meetingNow, nowOnCalendar, planDay, spanWithout, trackCalendar, useKeptBlocks, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
 import { FocusKind } from "./FocusKind";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
@@ -222,7 +222,9 @@ function DayGrid({
   // Every whole hour from the start on, midnight at the bottom included.
   const firstHour = Math.ceil(range.startHour);
   const hours = Array.from({ length: range.endHour - firstHour + 1 }, (_, i) => firstHour + i);
-  const placed = layoutDay(events, range);
+  // Breaks on the calendar (lunch) are drawn as breaks, not meetings.
+  const placed = layoutDay(events.filter((ev) => !isBreakEvent(ev)), range);
+  const lunches = events.filter((ev) => isBreakEvent(ev) && ev.my_response !== "declined");
   const { slots, dead, breaks } = useDayPlan(events, states, now);
   // Tasks finished in their block keep it, ended when they were done (see followCalendar).
   const kept = useKeptBlocks(localDate(now)).filter((k) => stateOf(states, k.id).done);
@@ -261,6 +263,10 @@ function DayGrid({
         {breaks.map(([from, to]) => {
           const place = blockPlace(from, to, range);
           return place && <DeadZone key={from} name="Break" when={`${time(from)} – ${time(to)}`} style={place.style} />;
+        })}
+        {lunches.map((ev) => {
+          const place = blockPlace(new Date(ev.start).getTime(), new Date(ev.end).getTime(), range);
+          return place && <DeadZone key={ev.id} name={ev.title} when={`${time(ev.start)} – ${time(ev.end)}`} style={place.style} />;
         })}
         {kept.map((k) => {
           const place = blockPlace(k.start, k.end, range);
@@ -435,7 +441,7 @@ function minutesInDay(t: number, range: DayRange): number {
 }
 
 /** Where a block from \`from\` to \`to\` sits on the calendar, in px, or null when it isn't on today. */
-/** A dead zone before a meeting, or a long break, on the calendar: a faint outline, with its name at the top left when there's room (see .dead-zone). */
+/** A dead zone before a meeting, a long break or a break on the calendar (lunch), drawn on it: a faint outline, with its name at the top left when there's room (see .dead-zone). */
 function DeadZone({ name, when, style }: { name: string; when: string; style: { top: number; height: number } }) {
   return (
     <div className="dead-zone" title={when} style={{ ...style, left: 0, width: "calc(100% - 2px)" }}>
@@ -524,7 +530,8 @@ function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running:
  * under a line Pause (Resume while paused), Restart timer (the block it's in, from its full length),
  * Stop and Full screen (see FocusMode) as a row of icons.
  * Stopped, it reads Stopped, and only Start works in its menu. During a meeting (one of \`events\`
- * you haven't declined) it reads In a meeting, and has no menu.
+ * you haven't declined) it reads In a meeting, and during a break on the calendar (lunch; see
+ * isBreakEvent) On a break, with no menu.
  */
 export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
   // Ticking every second here, not in the column, so only the timer redraws.
@@ -532,6 +539,7 @@ export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
   const stopped = usePomodoroStopped();
   const now = useNow();
   const meeting = meetingNow(events, now.getTime());
+  const lunch = !meeting && breakEventNow(events, now.getTime());
   const row = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   // The menu opens below where the pointer comes onto the timer, kept inside the column (which clips
@@ -546,10 +554,10 @@ export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
     card.style.left = `${left - box.left}px`;
   };
   if (!timer && !stopped) return null;
-  if (meeting)
+  if (meeting || lunch)
     return (
       <div className="pomodoro in-meeting">
-        <span className="pomodoro-phase">In a meeting</span>
+        <span className="pomodoro-phase">{meeting ? "In a meeting" : "On a break"}</span>
       </div>
     );
   const play = !timer ? "Start" : timer.paused ? "Resume" : "Pause";
