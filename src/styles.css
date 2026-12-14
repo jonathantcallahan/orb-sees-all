@@ -501,11 +501,11 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 @property --drop-room { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .today-plan, .today-plan.empty { padding-bottom: calc(10px + var(--drop-room, 0px)); transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* While the timer is on: Current focus, under Today's tasks' title in their gray box (see CurrentFocus).
-   Its title in gray; under it, what the calendar has now, on one line, and its countdown at the right
+   Its title small and gray, as the calendar's labels; under it, what the calendar has now, on one line, and its countdown at the right
    in the timestamps' gray (dimmer while paused). The pomodoro timer's controls are at the right of
    Today's tasks' title line (see PomodoroTimer). */
 .pomodoro-task { display: flex; flex-direction: column; gap: 5px; }
-.today-plan h4.pomodoro-title { color: var(--muted); font-weight: 400; }
+.today-plan h4.pomodoro-title { color: var(--muted); font-weight: 400; font-size: 10px; line-height: 12px; }
 .current-focus-now { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .current-focus-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .current-focus-now > .pomodoro-time { flex: none; font-size: 12px; color: var(--muted); }
