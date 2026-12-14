@@ -196,7 +196,7 @@ export function SortSelect({ value, onChange }: { value: TaskSort; onChange: (v:
  * Filters marked `more` always live in that menu, after any that didn't fit.
  * It measures the filters in an invisible copy of the row and refits whenever its width changes.
  */
-function OverflowBar({ items }: { items: { key: string; active: boolean; node: ReactNode; more?: boolean }[] }) {
+export function OverflowBar({ items, className }: { items: { key: string; active: boolean; node: ReactNode; more?: boolean }[]; className?: string }) {
   const inline = items.filter((i) => !i.more);
   const always = items.filter((i) => i.more);
   const box = useRef<HTMLDivElement>(null);
@@ -236,7 +236,7 @@ function OverflowBar({ items }: { items: { key: string; active: boolean; node: R
   const hidden = [...inline.slice(fit), ...always];
   const activeHidden = hidden.filter((i) => i.active).length;
   return (
-    <div className="task-filters" ref={box}>
+    <div className={`task-filters${className ? ` ${className}` : ""}`} ref={box}>
       {shown.map((i) => (
         <div key={i.key} className="filter-slot">
           {i.node}

@@ -259,6 +259,14 @@ describe("sorting", () => {
 
     expect(ids(sortBacklog([a, b, c], { key: "status", desc: false }, DEFAULT_SCORING))).toEqual(["c", "b", "a"]);
   });
+
+  it("puts the most recently added first by date added, whatever the list's own order", () => {
+    const older = item({ id: "older", order: 0, created_at: "2026-12-01T09:00:00Z" });
+    const newest = item({ id: "newest", order: 2, created_at: "2026-12-12T09:00:00Z" });
+    const middle = item({ id: "middle", order: 1, created_at: "2026-12-05T09:00:00Z" });
+
+    expect(ids(sortBacklog([older, newest, middle], { key: "created", desc: true }, DEFAULT_SCORING))).toEqual(["newest", "middle", "older"]);
+  });
 });
 
 it("adds a new opportunity above every other one", () => {

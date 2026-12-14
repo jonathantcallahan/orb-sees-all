@@ -283,23 +283,19 @@ export function titlesFirst(items: BacklogItem[], search: string): BacklogItem[]
   return [...inTitle, ...items.filter((i) => !inTitle.has(i))];
 }
 
-export type BacklogSortKey = "order" | "title" | "status" | "score" | "insights" | ScoredField;
+export type BacklogSortKey = "order" | "title" | "status" | "score" | "insights" | "created" | ScoredField;
 export interface BacklogSort {
   key: BacklogSortKey;
-  /** Descending: the highest score, the most points, Z, or the status furthest along first. */
+  /** Descending: the highest score, the most points, Z, the status furthest along, or the newest first. */
   desc: boolean;
 }
 
 export const DEFAULT_SORT: BacklogSort = { key: "score", desc: true };
 
-/** The ways the list can be sorted, each its best first: as the Sort menu offers them. */
+/** The ways the Sort menu offers: by score, the highest first, or by when they were added, the newest first. */
 export const SORTS: { sort: BacklogSort; label: string }[] = [
   { sort: { key: "score", desc: true }, label: "Score" },
-  { sort: { key: "insights", desc: true }, label: "Most insights" },
-  ...SCORED_FIELDS.map(({ field, label }) => ({ sort: { key: field, desc: true }, label })),
-  { sort: { key: "status", desc: false }, label: "Status" },
-  { sort: { key: "title", desc: false }, label: "Title" },
-  { sort: { key: "order", desc: false }, label: "Added" },
+  { sort: { key: "created", desc: true }, label: "Date added" },
 ];
 
 /**
@@ -322,6 +318,8 @@ export function sortBacklog(items: BacklogItem[], sort: BacklogSort, scoring: Ba
         return backlogScore(item, scoring).score;
       case "insights":
         return insights.get(item.id) || null;
+      case "created":
+        return item.created_at || null;
       default: {
         const answer = item.answers[sort.key];
         return answer ? pointsOf(scoring, sort.key, answer) : null;

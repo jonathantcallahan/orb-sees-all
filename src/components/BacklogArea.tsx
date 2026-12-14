@@ -38,7 +38,7 @@ import { showDetailTab } from "../viewMode";
 import { CloseIcon, ExternalLink, FoldLabel, HoverTip, InlineText, Kbd, Reveal, TshirtIcon, WarningIcon } from "./common";
 import { JiraKey } from "./JiraIcons";
 import { SiteLink } from "./LinkChips";
-import { Chevron, keepInside, PillSelect, useDismiss } from "./TaskFilters";
+import { Chevron, keepInside, OverflowBar, PillSelect, useDismiss } from "./TaskFilters";
 import { EPICS_PROJECT_SETTING, SPRINT_LABEL, sprintsToAddTo } from "../sprintEpics";
 import { useAreaOn } from "../features";
 import { useRunningJobs } from "../useAppData";
@@ -91,8 +91,8 @@ export function openInInsights(id: string) {
   showDetailTab("insights");
 }
 
-const SORT_KEYS: BacklogSortKey[] = ["order", "title", "status", "score", "insights", ...SCORED_FIELDS.map((f) => f.field)];
-const isSort = (v: unknown): v is BacklogSort => !!v && typeof v === "object" && SORT_KEYS.includes((v as BacklogSort).key) && typeof (v as BacklogSort).desc === "boolean";
+// One the Sort menu no longer offers is forgotten, so the list sorts by score.
+const isSort = (v: unknown): v is BacklogSort => !!v && typeof v === "object" && SORTS.some((s) => s.sort.key === (v as BacklogSort).key) && typeof (v as BacklogSort).desc === "boolean";
 const isFilter = (v: unknown): v is BacklogFilter => typeof v === "string" && (v === "open" || v === "all" || v.startsWith("status:"));
 
 export const newId = (prefix: string) => `${prefix}:${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -250,40 +250,55 @@ export function BacklogArea() {
     <div className="backlog-area">
     <div className="detail-split backlog-split">
       <section className="column detail-pane backlog-list-pane">
-        <header className="column-header backlog-head">
-          <div className="title-line">
-            <h2>Backlog</h2>
-            <span className="muted small">Opportunities not in Jira yet</span>
-          </div>
-        </header>
+        {/* The search with the sort beside it, and under them the filters on one line, those that
+            don't fit in More filters. */}
         <div className="backlog-tools">
           <SearchBox value={search} onChange={setSearch} label="Search the backlog" />
-          <PillSelect name="Show" value={filter} options={filters} onChange={choose} />
           <PillSelect name="Sort by" value={sort.key} options={sorts} onChange={sortBy} align="right" />
         </div>
-        <div className="backlog-filters">
-          {data.areas.length > 0 && (
-            <AreaFilter
-              areas={data.areas}
-              value={area}
-              onChange={(a) => {
-                setArea(a);
-                remember(AREA_KEY, a);
-              }}
-            />
-          )}
-          <WorkTypeFilter
-            items={data.items}
-            value={workType}
-            onChange={(w) => {
-              setWorkType(w);
-              remember(WORK_TYPE_KEY, w);
-            }}
-          />
-          {SCORED_FIELDS.map(({ field, label }) => (
-            <AnswerFilter key={field} field={field} label={label} value={answers[field] ?? "all"} items={data.items} scoring={data.scoring} onChange={(v) => filterAnswer(field, v)} />
-          ))}
-        </div>
+        <OverflowBar
+          className="backlog-filters"
+          items={[
+            { key: "show", active: filter !== "open", node: <PillSelect name="Show" value={filter} options={filters} onChange={choose} /> },
+            ...(data.areas.length > 0
+              ? [
+                  {
+                    key: "area",
+                    active: area !== "all",
+                    node: (
+                      <AreaFilter
+                        areas={data.areas}
+                        value={area}
+                        onChange={(a) => {
+                          setArea(a);
+                          remember(AREA_KEY, a);
+                        }}
+                      />
+                    ),
+                  },
+                ]
+              : []),
+            {
+              key: "workType",
+              active: workType !== "all",
+              node: (
+                <WorkTypeFilter
+                  items={data.items}
+                  value={workType}
+                  onChange={(w) => {
+                    setWorkType(w);
+                    remember(WORK_TYPE_KEY, w);
+                  }}
+                />
+              ),
+            },
+            ...SCORED_FIELDS.map(({ field, label }) => ({
+              key: field,
+              active: !!answers[field],
+              node: <AnswerFilter field={field} label={label} value={answers[field] ?? "all"} items={data.items} scoring={data.scoring} onChange={(v) => filterAnswer(field, v)} />,
+            })),
+          ]}
+        />
         <form
           className="add-task backlog-add"
           onSubmit={(e) => {

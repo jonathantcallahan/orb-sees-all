@@ -19,7 +19,8 @@ export function DayTotal({ minutes, busy, lengths, meetingsKnown }: { minutes: n
       {formatMinutes(total)}
       {excess > 0 && (
         <span className="day-excess">
-          <WarningIcon />+{formatMinutes(excess)}
+          <WarningIcon />
+          {formatMinutes(excess)}
         </span>
       )}
     </span>

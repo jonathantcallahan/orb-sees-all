@@ -445,11 +445,11 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-plan { display: flex; flex-direction: column; gap: 7px; padding: 10px; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); }
 .today-plan.empty { background: none; padding: 0 10px; }
 .today-plan h4 { margin: 0; color: var(--text); display: flex; justify-content: space-between; }
-.today-total { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
+.today-total { display: inline-flex; align-items: center; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
 /* How far the day's tasks run past what it holds (see dayExcess): small text in a faint red outline,
    after a warning sign in the same red. */
 .day-excess {
-  display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 4px 0 3px; vertical-align: 1px;
+  display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 2px 4px 2px 3px;
   font-size: 10px; line-height: 12px; color: color-mix(in srgb, var(--red) 70%, transparent);
   border: 1px solid color-mix(in srgb, var(--red) 35%, transparent); border-radius: 4px;
 }
@@ -2319,8 +2319,9 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
 .backlog-chat-dock { flex: 0 0 max(33.333vh, 280px); min-height: 0; display: flex; overflow: hidden; border-top: 1px solid var(--border); }
 .backlog-chat-button { align-self: center; }
 .backlog-tools { display: flex; align-items: center; gap: 6px; }
-/* The filters by product area and each answer, on their own row under the search. */
-.backlog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* The filters by status, product area and each answer, on one line under the search, from the left;
+   those that don't fit are in More filters (see OverflowBar). */
+.task-filters.backlog-filters { flex: none; justify-content: flex-start; }
 /* An area's search box, with S in it while it's empty (see SearchBox). */
 .search-box { position: relative; display: flex; flex: 1; min-width: 80px; }
 .search-box > .backlog-search { flex: 1; width: 100%; }
