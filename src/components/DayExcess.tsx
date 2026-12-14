@@ -1,11 +1,23 @@
+import { useEffect, useState } from "react";
 import { busyMinutes, dayExcess, restMinutes, WORKDAY_MIN, type SessionLengths } from "../capacity";
+import { busyTimes, DAY_END_HOUR, pastDayEnd, planDay, type MeetingTimes, type PlanTask } from "../dayPlan";
+import { usePomodoroForPlan } from "../pomodoro";
 import { formatMinutes } from "../tasks";
 import { WarningIcon } from "./common";
 
+/** By how much a day runs over, small, after a warning sign in a faint red outline, with why on hover. */
+function ExcessBadge({ minutes, title }: { minutes: number; title: string }) {
+  return (
+    <span className="day-excess" title={title}>
+      <WarningIcon />
+      {formatMinutes(minutes)}
+    </span>
+  );
+}
+
 /**
  * Right after a day's title, when its open tasks need more than the day holds (see dayExcess): by how
- * much, small, after a warning sign in a faint red outline, with what the day holds on hover. Nothing
- * when they fit.
+ * much, with what the day holds on hover. Nothing when they fit.
  */
 export function DayExcess({ minutes, busy, lengths, meetingsKnown }: { minutes: number[]; busy: [number, number][]; lengths: SessionLengths; meetingsKnown: boolean }) {
   const excess = dayExcess(minutes, busy, lengths);
@@ -15,10 +27,33 @@ export function DayExcess({ minutes, busy, lengths, meetingsKnown }: { minutes: 
   const rests = restMinutes(minutes, lengths, busy.length);
   const less = [meetings ? `${formatMinutes(meetings)} of meetings` : "", rests ? `${formatMinutes(rests)} of rests between focus sessions` : ""].filter(Boolean);
   const holds = `The day holds ${formatMinutes(WORKDAY_MIN)}${less.length ? `, less ${less.join(" and ")}` : ""}.${meetingsKnown ? "" : " Its meetings aren't read yet: refresh the calendar to count them."}`;
+  return <ExcessBadge minutes={excess} title={`${formatMinutes(excess)} more than fits: its tasks need ${formatMinutes(total)}. ${holds}`} />;
+}
+
+/**
+ * Right after Today's title, when its open tasks, laid out on the calendar from now around its
+ * meetings (with the rests between focus sessions while the timer's on), run past 5 PM: by how long,
+ * with when they'd be done on hover. Nothing when they're done by then. Checked each minute.
+ */
+export function TodayExcess({ tasks, events, meetingsKnown }: { tasks: PlanTask[]; events: MeetingTimes[]; meetingsKnown: boolean }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const timer = usePomodoroForPlan(now.getTime());
+  const midnight = new Date(now).setHours(24, 0, 0, 0);
+  const dayEnd = new Date(now).setHours(DAY_END_HOUR, 0, 0, 0);
+  const plan = planDay(tasks, busyTimes(events), now.getTime(), midnight, timer);
+  const excess = pastDayEnd(plan, dayEnd);
+  if (excess <= 0) return null;
+  // To the same minute as the excess.
+  const done = new Date(dayEnd + excess * 60_000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const end = new Date(dayEnd).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return (
-    <span className="day-excess" title={`${formatMinutes(excess)} more than fits: its tasks need ${formatMinutes(total)}. ${holds}`}>
-      <WarningIcon />
-      {formatMinutes(excess)}
-    </span>
+    <ExcessBadge
+      minutes={excess}
+      title={`On the calendar, today's tasks are done at ${done}, ${formatMinutes(excess)} past ${end}.${meetingsKnown ? "" : " Its meetings aren't read yet: refresh the calendar to count them."}`}
+    />
   );
 }

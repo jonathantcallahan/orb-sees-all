@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyTimes, DEAD_ZONE_FOCUS, focusNow, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
+import { busyTimes, DEAD_ZONE_FOCUS, focusNow, pastDayEnd, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
 import type { PomodoroForPlan, PomodoroNow } from "./pomodoro";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
@@ -305,5 +305,21 @@ describe("what Current focus shows", () => {
 
   it("counts down to the end of what the calendar has while the timer is stopped", () => {
     expect(focusNow({ kind: "break", long: true, until: now + 5 * 60_000 }, null, now)).toEqual({ name: "Long break", left: 5 * 60_000, paused: false });
+  });
+});
+
+describe("how long Today's tasks run past the end of the day", () => {
+  const slot = (start: number, end: number) => ({ id: "a", title: "A", start, end, part: 1, parts: 1 });
+
+  it("is how long past 5 PM the last task ends", () => {
+    expect(pastDayEnd({ slots: [slot(at(15), at(16)), slot(at(16, 30), at(17, 15))] }, at(17))).toBe(15);
+  });
+
+  it("is nothing when they're done by then", () => {
+    expect(pastDayEnd({ slots: [slot(at(15), at(16, 45))] }, at(17))).toBe(0);
+  });
+
+  it("is nothing with no tasks", () => {
+    expect(pastDayEnd({ slots: [] }, at(17))).toBe(0);
   });
 });

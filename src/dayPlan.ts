@@ -211,6 +211,15 @@ export function nowOnCalendar(plan: PlanTimes, events: MeetingTimes[], rest: Pla
   return dead ? { kind: "dead", until: dead[1] } : null;
 }
 
+/** When the working day ends, local time: Today's tasks running past it are its excess (see pastDayEnd). */
+export const DAY_END_HOUR = 17;
+
+/** How long, in whole minutes, the tasks laid out in \`plan\` run past \`dayEnd\` (epoch ms): 0 when they're done by then. */
+export function pastDayEnd(plan: Pick<DayPlan, "slots">, dayEnd: number): number {
+  const done = plan.slots.reduce((last, s) => Math.max(last, s.end), -Infinity);
+  return Math.max(0, Math.round((done - dayEnd) / 60_000));
+}
+
 /** What Current focus says in a dead zone before a meeting: it's for the small things. */
 export const DEAD_ZONE_FOCUS = "Admin tasks, message responses, organization";
 

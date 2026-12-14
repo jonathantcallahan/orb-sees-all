@@ -25,7 +25,7 @@ import { DropZone, TaskDragProvider, type DropZoneId, type Flip } from "./taskDr
 import { useStuck } from "./useStuck";
 import { rememberFocusTask } from "../focusMode";
 import { busyTimes, publishTodayTasks } from "../dayPlan";
-import { DayExcess } from "./DayExcess";
+import { DayExcess, TodayExcess } from "./DayExcess";
 import { setPomodoroTask, usePomodoroSettings } from "../pomodoro";
 import { useProjectsOn } from "../features";
 
@@ -487,11 +487,11 @@ export function TaskColumn({
   );
   const todayGroup = (
     <DropZone zone="today" className={`today-plan${planned.length ? "" : " empty"}`}>
-      {/* The title, with by how much the day runs over: it stays at the top of the box while its tasks scroll under it. */}
+      {/* The title, with how long its tasks run past 5 PM: it stays at the top of the box while its tasks scroll under it. */}
       <div ref={todayHead} className={`today-head${todayStuck ? " stuck" : ""}`}>
         <h4 className="section-title today-heading">
           Today's tasks
-          <DayExcess minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
+          <TodayExcess tasks={planned.filter((t) => !t.done && estimate(t) > 0).map((t) => ({ id: t.id, title: t.title, minutes: estimate(t) }))} events={calendar?.events ?? []} meetingsKnown={!!calendar} />
         </h4>
       </div>
       {planned.length === 0 ? <p className="muted small">Drag tasks here to plan your day.</p> : planned.map(card)}
