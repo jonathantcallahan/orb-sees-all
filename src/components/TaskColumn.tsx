@@ -494,7 +494,7 @@ export function TaskColumn({
         <h4 className="section-title today-heading">
           Today's tasks
           <DayExcess minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
-          {pomodoroOn && <PomodoroTimer />}
+          {pomodoroOn && <PomodoroTimer events={calendar?.events ?? []} />}
         </h4>
         {pomodoroOn && <CurrentFocus events={calendar?.events ?? []} states={taskStates} />}
       </div>

@@ -166,17 +166,25 @@ export type NowOnCalendar =
   | { kind: "break"; long: boolean; until: number }
   | { kind: "dead"; until: number };
 
+type MeetingTimes = { title: string; start: string; end: string; my_response?: string | null };
+
+/** The meeting you haven't declined under way at \`now\` (the latest to start, if they overlap), and when it ends. */
+export function meetingNow(events: MeetingTimes[], now: number): { title: string; until: number } | null {
+  const meeting = events
+    .filter((ev) => ev.my_response !== "declined" && new Date(ev.start).getTime() <= now && now < new Date(ev.end).getTime())
+    .sort((a, b) => new Date(b.start).getTime() - new Date(a.start).getTime())[0];
+  return meeting ? { title: meeting.title, until: new Date(meeting.end).getTime() } : null;
+}
+
 /**
  * What the calendar has at \`now\`: a meeting you haven't declined (the latest to start, if they
  * overlap), else a task's block, else the break between focus sessions running (\`rest\`, or a long
  * one laid out), else a dead zone before a meeting; null for nothing.
  */
-export function nowOnCalendar(plan: DayPlan, events: { title: string; start: string; end: string; my_response?: string | null }[], rest: PlanBreak | null, now: number): NowOnCalendar | null {
+export function nowOnCalendar(plan: DayPlan, events: MeetingTimes[], rest: PlanBreak | null, now: number): NowOnCalendar | null {
   const during = (from: number, to: number) => from <= now && now < to;
-  const meeting = events
-    .filter((ev) => ev.my_response !== "declined" && during(new Date(ev.start).getTime(), new Date(ev.end).getTime()))
-    .sort((a, b) => new Date(b.start).getTime() - new Date(a.start).getTime())[0];
-  if (meeting) return { kind: "meeting", title: meeting.title, until: new Date(meeting.end).getTime() };
+  const meeting = meetingNow(events, now);
+  if (meeting) return { kind: "meeting", ...meeting };
   const slot = plan.slots.find((s) => during(s.start, s.end));
   if (slot) return { kind: "task", id: slot.id, title: slot.title, until: slot.end };
   if (rest && during(rest.from, rest.to)) return { kind: "break", long: rest.long, until: rest.to };

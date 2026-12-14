@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { busyTimes, nowOnCalendar, planDay, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
+import { busyTimes, meetingNow, nowOnCalendar, planDay, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
@@ -529,18 +529,20 @@ function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running:
 }
 
 /**
- * The pomodoro timer, at the right of Today's tasks' title: the kind of block it's in (see
- * PhaseSelect), then the time left in the timestamps' gray. Pointing at any of them shows a small menu below the pointer,
- * like Refresh's: Restart series (from the first focus session), then under a line Pause (Resume
- * while paused), Restart timer (the block it's in, from its full length), Stop and Full screen (see
- * FocusMode) as a row of icons.
- * Stopped, it reads Stopped and 00:00 with nothing on the calendar, and only
- * Start works in its menu.
+ * The pomodoro timer's controls, at the right of Today's tasks' title: the kind of block it's in (see
+ * PhaseSelect); its time left is on Current focus's line (see CurrentFocus). Pointing at it shows a
+ * small menu below the pointer, like Refresh's: Restart series (from the first focus session), then
+ * under a line Pause (Resume while paused), Restart timer (the block it's in, from its full length),
+ * Stop and Full screen (see FocusMode) as a row of icons.
+ * Stopped, it reads Stopped, and only Start works in its menu. During a meeting (one of \`events\`
+ * you haven't declined) it reads In a meeting, and has no menu.
  */
-export function PomodoroTimer() {
+export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
   // Ticking every second here, not in the column, so only the timer redraws.
   const timer = usePomodoro();
   const stopped = usePomodoroStopped();
+  const now = useNow();
+  const meeting = meetingNow(events, now.getTime());
   const row = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   // The menu opens below where the pointer comes onto the timer, kept inside the column (which clips
@@ -556,15 +558,16 @@ export function PomodoroTimer() {
     card.style.right = "auto";
   };
   if (!timer && !stopped) return null;
-  const phase = timer?.phase === "focus" ? "Focus" : timer ? "Break" : "Stopped";
-  const time = timer ? formatRemaining(timer.remainingMs) : "00:00";
+  if (meeting)
+    return (
+      <div className="pomodoro in-meeting">
+        <span className="pomodoro-phase">In a meeting</span>
+      </div>
+    );
   const play = !timer ? "Start" : timer.paused ? "Resume" : "Pause";
   return (
     <div ref={row} className={`pomodoro${timer ? ` ${timer.phase}` : ""}${timer?.paused ? " paused" : ""}`} onMouseEnter={place}>
       <PhaseSelect phase={timer?.phase ?? null} running={!!timer && !timer.paused} />
-      <span className="pomodoro-time timestamp" role="timer" aria-label={timer ? `${phase}, ${time} left${timer.paused ? ", paused" : ""}` : "Pomodoro timer stopped"}>
-        {time}
-      </span>
       <div ref={menu} className="card menu-card pomodoro-tip small" role="menu" aria-label="Pomodoro timer">
         <button role="menuitem" className="link-button small" disabled={!timer} onClick={restartPomodoro}>
           Restart series
@@ -591,28 +594,38 @@ export function PomodoroTimer() {
 
 /**
  * Current focus, under Today's tasks' title while the timer is on: what the calendar has now (see
- * nowOnCalendar), a meeting, a task's block, a break or a dead zone, and when it ends. It follows the
- * calendar, which lays Today's tasks out in their order, so nothing is dragged into it.
+ * nowOnCalendar), a meeting, a task's block, a break or a dead zone, and at the right a countdown.
+ * During a meeting it counts down to the meeting's end; otherwise, while a series runs (or is
+ * paused), the pomodoro timer's time left; stopped, to the end of what the calendar has. It follows
+ * the calendar, which lays Today's tasks out in their order, so nothing is dragged into it.
  */
 export function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map<string, TaskState> }) {
-  const now = useNow();
+  const now = useNow(1_000);
   const plan = useDayPlan(events, states, now);
-  const timer = usePomodoroForPlan(now.getTime());
-  const at = nowOnCalendar(plan, events, timer.rest, now.getTime());
+  const forPlan = usePomodoroForPlan(now.getTime());
+  const timer = usePomodoro();
+  const at = nowOnCalendar(plan, events, forPlan.rest, now.getTime());
   const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.long ? "Long break" : "Break") : "Pre-meeting dead zone";
+  const left = at?.kind === "meeting" ? at.until - now.getTime() : timer ? timer.remainingMs : at ? at.until - now.getTime() : null;
+  const paused = at?.kind !== "meeting" && !!timer?.paused;
+  const countdown = left === null ? null : formatRemaining(left);
   return (
     <div className="pomodoro-task">
       <h4 className="section-title pomodoro-title">Current focus</h4>
-      {at ? (
-        <div className={`current-focus-now ${at.kind}`}>
-          <span className="current-focus-name" title={name ?? undefined}>
+      <div className={`current-focus-now ${at?.kind ?? "nothing"}${paused ? " paused" : ""}`}>
+        {name ? (
+          <span className="current-focus-name" title={name}>
             {name}
           </span>
-          <span className="timestamp">until {time(at.until)}</span>
-        </div>
-      ) : (
-        <p className="muted small">Nothing on the calendar now.</p>
-      )}
+        ) : (
+          <span className="current-focus-name muted">Nothing on the calendar now</span>
+        )}
+        {countdown && (
+          <span className="pomodoro-time timestamp" role="timer" aria-label={`${name ?? "Nothing on the calendar"}, ${countdown} left${paused ? ", paused" : ""}`}>
+            {countdown}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
