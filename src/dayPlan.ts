@@ -166,6 +166,18 @@ export type NowOnCalendar =
   | { kind: "break"; long: boolean; until: number }
   | { kind: "dead"; until: number };
 
+/** The parts of \`span\` outside every one of \`cuts\` (epoch ms), in order. */
+export function spanWithout([from, to]: [number, number], cuts: [number, number][]): [number, number][] {
+  let parts: [number, number][] = [[from, to]];
+  for (const [cs, ce] of cuts) {
+    parts = parts.flatMap(([s, e]): [number, number][] => {
+      if (ce <= s || cs >= e) return [[s, e]];
+      return [...(cs > s ? [[s, cs] as [number, number]] : []), ...(ce < e ? [[ce, e] as [number, number]] : [])];
+    });
+  }
+  return parts;
+}
+
 type MeetingTimes = { title: string; start: string; end: string; my_response?: string | null };
 
 /** The meeting you haven't declined under way at \`now\` (the latest to start, if they overlap), and when it ends. */

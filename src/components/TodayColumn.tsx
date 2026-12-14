@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { busyTimes, meetingNow, nowOnCalendar, planDay, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
+import { busyTimes, meetingNow, nowOnCalendar, planDay, spanWithout, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
@@ -27,7 +27,6 @@ import {
   togglePomodoroPause,
   usePomodoro,
   usePomodoroActive,
-  usePomodoroFocusDone,
   usePomodoroForPlan,
   usePomodoroSettings,
   usePomodoroStopped,
@@ -200,9 +199,9 @@ function DayGrid({
 }: {
   events: CalendarEvent[];
   states: Map<string, TaskState>;
-  /** The pomodoro timer is on in Settings: today's finished focus sessions are drawn under the meetings. */
+  /** The pomodoro timer is on in Settings: the calendar rests half an hour back rather than an hour. */
   pomodoroOn: boolean;
-  /** A series is running (or paused), not stopped: its current block is drawn too. */
+  /** A series is running (or paused), not stopped: its current block is drawn. */
   pomodoroActive: boolean;
   onChange: () => void;
 }) {
@@ -251,8 +250,7 @@ function DayGrid({
         </div>
       ))}
       <div className="events">
-        {pomodoroOn && <FocusDone range={range} />}
-        {pomodoroActive && <PomodoroBlock range={range} />}
+        {pomodoroActive && <PomodoroBlock range={range} dead={dead} />}
         {dead.map(([from, to]) => {
           const place = blockPlace(from, to, range);
           return place && <DeadZone key={from} name="Pre-meeting dead zone" when={`${time(from)} – ${time(to)}`} style={place.style} />;
@@ -455,36 +453,21 @@ function blockPlace(from: number, to: number, range: DayRange) {
  * meetings: no title, just a field of small dots (see PomodoroField), steady down to now and
  * pulsing after, so it doesn't read as a meeting. Hidden while paused; carried on, its start has
  * moved later by the pause rather than the block stretching over it. A block running past midnight
- * runs off its bottom.
+ * runs off its bottom. None is drawn over a dead zone before a meeting (\`dead\`), which shows only
+ * its lines.
  */
-function PomodoroBlock({ range }: { range: DayRange }) {
+function PomodoroBlock({ range, dead }: { range: DayRange; dead: [number, number][] }) {
   // The timer ticks every second; only the block redraws for it, not the calendar around it.
   const block = usePomodoro();
-  const place = block && blockPlace(block.start, block.end, range);
-  if (!block || block.paused || !place) return null;
-  return (
-    <div className={`pomodoro-block ${block.phase}`} style={place.style} aria-hidden>
-      <PomodoroField doneY={() => minutesInDay(Date.now(), range) * PX_PER_MIN - wholePx(place.top * PX_PER_MIN) - EVENT_INSET_TOP} />
-    </div>
-  );
-}
-
-/**
- * Today's finished focus sessions on the calendar, under the meetings: steady fields of dots, like
- * the done part of the current block. They stay when the series is stopped; a restart clears what
- * it starts over (see pomodoro).
- */
-function FocusDone({ range }: { range: DayRange }) {
-  const done = usePomodoroFocusDone();
+  if (!block || block.paused) return null;
   return (
     <>
-      {done.map(([from, to]) => {
+      {spanWithout([block.start, block.end], dead).map(([from, to]) => {
         const place = blockPlace(from, to, range);
         return (
           place && (
-            <div key={from} className="pomodoro-block focus" style={place.style} aria-hidden>
-              {/* Done all the way down. */}
-              <PomodoroField doneY={() => 1e6} still />
+            <div key={from} className={`pomodoro-block ${block.phase}`} style={place.style} aria-hidden>
+              <PomodoroField doneY={() => minutesInDay(Date.now(), range) * PX_PER_MIN - wholePx(place.top * PX_PER_MIN) - EVENT_INSET_TOP} />
             </div>
           )
         );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyTimes, layoutTasks, nowOnCalendar, planDay, type PlanTask } from "./dayPlan";
+import { busyTimes, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
 import type { PomodoroForPlan } from "./pomodoro";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
@@ -238,5 +238,16 @@ describe("what's on the calendar now", () => {
   it("is a dead zone before a meeting, or nothing", () => {
     expect(nowOnCalendar(plan, [], null, at(10, 5))).toEqual({ kind: "dead", until: at(10, 20) });
     expect(nowOnCalendar(plan, [], null, at(15))).toBeNull();
+  });
+});
+
+describe("a span less the dead zones", () => {
+  it("keeps the parts outside them, in order", () => {
+    expect(spans(spanWithout([at(9), at(11)], [[at(9, 30), at(9, 45)], [at(10, 30), at(12)]]))).toEqual(["9:00-9:30", "9:45-10:30"]);
+  });
+
+  it("is the whole span when none overlap it, and nothing when one covers it", () => {
+    expect(spans(spanWithout([at(9), at(10)], [[at(10), at(11)]]))).toEqual(["9:00-10:00"]);
+    expect(spanWithout([at(9), at(10)], [[at(8), at(11)]])).toEqual([]);
   });
 });
