@@ -593,9 +593,23 @@ export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
   );
 }
 
+/** What kind of time it is, as Current focus's little icon spells it in a 2x2 grid of letters. */
+const KIND_LETTERS = { meeting: "MEET", task: "TASK", break: "REST", dead: "FREE" } as const;
+
+function FocusKind({ kind }: { kind: keyof typeof KIND_LETTERS }) {
+  return (
+    <span className={`focus-kind ${kind}`} aria-hidden>
+      {[...KIND_LETTERS[kind]].map((letter, i) => (
+        <span key={i}>{letter}</span>
+      ))}
+    </span>
+  );
+}
+
 /**
  * Current focus, under Today's tasks' title while the timer is on: what the calendar has now (see
- * nowOnCalendar), a meeting, a task's block, a break or a dead zone, and at the right the timer's
+ * nowOnCalendar), a meeting, a task's block, a break or a dead zone, after a little icon spelling
+ * which (MEET, TASK, REST or FREE; see FocusKind), and at the right the timer's
  * controls (see PomodoroTimer), then a countdown.
  * During a meeting it counts down to the meeting's end; otherwise, while a series runs (or is
  * paused), the pomodoro timer's time left; stopped, to the end of what the calendar has. In a dead
@@ -618,6 +632,7 @@ export function CurrentFocus({ events, states }: { events: CalendarEvent[]; stat
     <div className="pomodoro-task">
       <h4 className="section-title pomodoro-title">Current focus</h4>
       <div className={`current-focus-now ${at?.kind ?? "nothing"}${paused ? " paused" : ""}`}>
+        {at && <FocusKind kind={at.kind} />}
         {name ? (
           <span className="current-focus-name" title={name}>
             {name}
