@@ -8,7 +8,7 @@ import { InDock } from "./chatDock";
 import { SessionChat } from "./TaskCard";
 
 /**
- * An opportunity's fill-in chat, across the Backlog area's lower third: Mochi says what it filled in
+ * An opportunity's fill-in chat, across the lower third of the Backlog area's right column: Mochi says what it filled in
  * from what it found and asks about the rest, and your answers fill in more (see backlogChat.ts). The
  * first time it opens, Mochi starts looking; after that it reopens the same conversation. `onClose`
  * is its × and Esc.

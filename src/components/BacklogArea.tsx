@@ -321,6 +321,8 @@ export function BacklogArea() {
           )}
         </div>
       </section>
+      {/* The open one's details, and under them, across the column's lower third, its fill-in chat. */}
+      <div className="backlog-side">
       <section className="column detail-pane backlog-detail-pane">
         {selected ? (
           <OpportunityDetail
@@ -341,8 +343,9 @@ export function BacklogArea() {
           <p className="muted small chat-dock-empty">Click an opportunity to see its details and the insights that support it</p>
         )}
       </section>
+      {chatItem && <BacklogChat key={chatItem.id} id={chatItem.id} title={chatItem.title} onClose={closeChat} />}
+      </div>
     </div>
-    {chatItem && <BacklogChat key={chatItem.id} id={chatItem.id} title={chatItem.title} onClose={closeChat} />}
     </div>
   );
 }

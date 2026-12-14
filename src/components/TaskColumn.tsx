@@ -26,8 +26,8 @@ import { useStuck } from "./useStuck";
 import { rememberFocusTask } from "../focusMode";
 import { busyTimes, publishTodayTasks } from "../dayPlan";
 import { DayTotal } from "./DayTotal";
-import { setPomodoroTask, usePomodoroChosenTask, usePomodoroSettings } from "../pomodoro";
-import { PomodoroTimer } from "./TodayColumn";
+import { setPomodoroTask, usePomodoroSettings } from "../pomodoro";
+import { CurrentFocus } from "./TodayColumn";
 import { useProjectsOn } from "../features";
 
 function Group({
@@ -454,23 +454,17 @@ export function TaskColumn({
   useEffect(() => {
     if (todayPlan) publishTodayTasks(today, todayPlan);
   }, [today, todayPlanKey]);
-  // While the timer is on, Current focus shows under Today's tasks' title, with the timer on its line
-  // and a line under it. The task you're focusing on (dragged into it) shows there instead of in the list,
-  // whether a series runs or it's picked for the next; once it's done, or no longer planned for
-  // today, it goes back.
+  // While the timer is on, Current focus shows under Today's tasks' title what the calendar has now
+  // (see CurrentFocus), with a line under it. The task the calendar has next is Today's first open
+  // one with an estimate: the timer sizes its focus sessions for it, and focus mode names it.
   const pomodoroOn = pomodoroSettings.on;
-  const pomodoroTaskId = usePomodoroChosenTask();
-  const focusTask = planned.find((t) => t.id === pomodoroTaskId && !t.done);
-  // Focus mode names it, whichever area is open (see rememberFocusTask).
+  const nextTask = todayPlan?.[0] ?? null;
   useEffect(() => {
-    if (focusTask) rememberFocusTask(focusTask.id, focusTask.title);
-  }, [focusTask?.id, focusTask?.title]);
-  // The timer sizes its focus sessions for the task's estimate, kept up to date as it changes.
-  const focusMinutes = focusTask ? estimate(focusTask) : 0;
+    if (todayPlan) setPomodoroTask(nextTask?.id ?? null, nextTask?.minutes || null);
+  }, [todayPlan === null, nextTask?.id, nextTask?.minutes]);
   useEffect(() => {
-    if (focusTask) setPomodoroTask(focusTask.id, focusMinutes || null);
-  }, [focusTask?.id, focusMinutes]);
-  const todayList = focusTask ? planned.filter((t) => t.id !== focusTask.id) : planned;
+    if (nextTask) rememberFocusTask(nextTask.id, nextTask.title);
+  }, [nextTask?.id, nextTask?.title]);
   const card = (t: CardTask) => (
     <TaskCard
       key={t.id}
@@ -501,17 +495,9 @@ export function TaskColumn({
           Today's tasks
           <DayTotal minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
         </h4>
-        {pomodoroOn && (
-          <DropZone zone="pomodoro" className={`pomodoro-task${focusTask ? "" : " empty"}`}>
-            <div className="pomodoro-task-head">
-              <h4 className="section-title pomodoro-title">Current focus</h4>
-              <PomodoroTimer />
-            </div>
-            {focusTask ? card(focusTask) : <p className="muted small">Drag a task here to focus on it.</p>}
-          </DropZone>
-        )}
+        {pomodoroOn && <CurrentFocus events={calendar?.events ?? []} states={taskStates} />}
       </div>
-      {todayList.length === 0 ? <p className="muted small">Drag tasks here to plan your day.</p> : todayList.map(card)}
+      {planned.length === 0 ? <p className="muted small">Drag tasks here to plan your day.</p> : planned.map(card)}
     </DropZone>
   );
   const tomorrowGroup = (
@@ -570,24 +556,9 @@ export function TaskColumn({
 
   // Dropping a task puts it where you let go: in Today, Tomorrow or All tasks, before the card it
   // landed above. Dropping on Today or Tomorrow plans it for that day; dropping it in All tasks
-  // unplans it. Dropping it on Active pomodoro
-  // task makes it the task you're focusing on (planning it for today if it wasn't), unless it's
-  // finished; dragging it out of there, into either list, takes it off.
+  // unplans it. The first open one in Today is what the calendar has next (see Current focus).
   const moveTask = async (id: string, to: DropZoneId, before: string | null, flip: Flip) => {
     const anyList = [...planned, ...tomorrowTasks, ...allTasks];
-    if (to === "pomodoro") {
-      if (anyList.find((t) => t.id === id)?.done) return;
-      const dropped = anyList.find((t) => t.id === id);
-      const minutes = dropped ? estimate(dropped) || null : null;
-      if (planned.some((t) => t.id === id)) return setPomodoroTask(id, minutes);
-      // Into Today first, in the same render, so the slot (which shows only Today's tasks) has it.
-      setPendingZone((cur) => ({ ...cur, [id]: "today" }));
-      setPomodoroTask(id, minutes);
-      await setTaskState(id, { todayOn: today });
-      onChange();
-      return;
-    }
-    if (id === pomodoroTaskId) setPomodoroTask(null);
     const list = to === "today" ? "today" : to === "tomorrow" ? "tomorrow" : "all";
     const ids = (to === "today" ? planned : to === "tomorrow" ? tomorrowTasks : allTasks).map((t) => t.id);
     const next = reorder(ids, id, before);

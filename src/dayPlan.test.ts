@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyTimes, layoutTasks, planDay, type PlanTask } from "./dayPlan";
+import { busyTimes, layoutTasks, nowOnCalendar, planDay, type PlanTask } from "./dayPlan";
 import type { PomodoroForPlan } from "./pomodoro";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
@@ -205,5 +205,38 @@ describe("today's tasks in the timer's focus sessions", () => {
     const { slots, breaks } = planDay([task("a", 30)], [], at(9, 5), midnight, timer);
 
     expect([times(slots), spans(breaks)]).toEqual([["a 9:15-9:45"], ["9:00-9:15"]]);
+  });
+});
+
+describe("what's on the calendar now", () => {
+  const plan = {
+    slots: [{ id: "a", title: "Write the notes", start: at(9), end: at(10), part: 1, parts: 1 }],
+    dead: [[at(10), at(10, 20)]] as [number, number][],
+    breaks: [[at(12), at(12, 30)]] as [number, number][],
+  };
+  const meeting = (title: string, from: number, to: number, my_response: string | null = null) => ({ title, start: new Date(from).toISOString(), end: new Date(to).toISOString(), my_response });
+
+  it("is the task whose block it's in, until the block ends", () => {
+    expect(nowOnCalendar(plan, [], null, at(9, 30))).toEqual({ kind: "task", id: "a", title: "Write the notes", until: at(10) });
+  });
+
+  it("is the meeting under way rather than a task laid out then, the latest to start if they overlap", () => {
+    const events = [meeting("Standup", at(9), at(10)), meeting("Design review", at(9, 15), at(9, 45))];
+
+    expect(nowOnCalendar(plan, events, null, at(9, 30))).toEqual({ kind: "meeting", title: "Design review", until: at(9, 45) });
+  });
+
+  it("isn't a meeting you declined", () => {
+    expect(nowOnCalendar(plan, [meeting("Skip", at(9), at(10), "declined")], null, at(9, 30))?.kind).toBe("task");
+  });
+
+  it("is the break the timer is in, or a long one laid out", () => {
+    expect(nowOnCalendar(plan, [], { from: at(11), to: at(11, 5), long: false }, at(11, 2))).toEqual({ kind: "break", long: false, until: at(11, 5) });
+    expect(nowOnCalendar(plan, [], null, at(12, 10))).toEqual({ kind: "break", long: true, until: at(12, 30) });
+  });
+
+  it("is a dead zone before a meeting, or nothing", () => {
+    expect(nowOnCalendar(plan, [], null, at(10, 5))).toEqual({ kind: "dead", until: at(10, 20) });
+    expect(nowOnCalendar(plan, [], null, at(15))).toBeNull();
   });
 });

@@ -159,6 +159,33 @@ export function planDay(tasks: PlanTask[], busy: [number, number][], now: number
   return layoutTasks(ordered, busy, aligned ? timer.start! : now, until, { series: timer.series, spent: timer.spent, rest: aligned ? timer.rest : null });
 }
 
+/** What the calendar has at a moment, until when (epoch ms): see nowOnCalendar. */
+export type NowOnCalendar =
+  | { kind: "meeting"; title: string; until: number }
+  | { kind: "task"; id: string; title: string; until: number }
+  | { kind: "break"; long: boolean; until: number }
+  | { kind: "dead"; until: number };
+
+/**
+ * What the calendar has at \`now\`: a meeting you haven't declined (the latest to start, if they
+ * overlap), else a task's block, else the break between focus sessions running (\`rest\`, or a long
+ * one laid out), else a dead zone before a meeting; null for nothing.
+ */
+export function nowOnCalendar(plan: DayPlan, events: { title: string; start: string; end: string; my_response?: string | null }[], rest: PlanBreak | null, now: number): NowOnCalendar | null {
+  const during = (from: number, to: number) => from <= now && now < to;
+  const meeting = events
+    .filter((ev) => ev.my_response !== "declined" && during(new Date(ev.start).getTime(), new Date(ev.end).getTime()))
+    .sort((a, b) => new Date(b.start).getTime() - new Date(a.start).getTime())[0];
+  if (meeting) return { kind: "meeting", title: meeting.title, until: new Date(meeting.end).getTime() };
+  const slot = plan.slots.find((s) => during(s.start, s.end));
+  if (slot) return { kind: "task", id: slot.id, title: slot.title, until: slot.end };
+  if (rest && during(rest.from, rest.to)) return { kind: "break", long: rest.long, until: rest.to };
+  const long = plan.breaks.find(([from, to]) => during(from, to));
+  if (long) return { kind: "break", long: true, until: long[1] };
+  const dead = plan.dead.find(([from, to]) => during(from, to));
+  return dead ? { kind: "dead", until: dead[1] } : null;
+}
+
 // ---- shared between the Tasks list, which knows Today's order and estimates, and the calendar
 
 const TASKS_KEY = "today-plan-tasks";

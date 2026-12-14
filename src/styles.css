@@ -472,8 +472,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-plan > .today-head { position: sticky; top: -2px; z-index: 3; display: flex; flex-direction: column; gap: 7px; margin: -10px -10px -7px; padding: 10px 10px 6px; border-radius: 11px 11px 0 0; border-bottom: 1px solid transparent; }
 .today-plan > .today-head.stuck { margin-bottom: -10px; padding-top: 13px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); border-bottom-color: var(--border); }
 .today-plan.drop > .today-head.stuck { background: color-mix(in srgb, var(--text) 10%, var(--surface)); }
-/* With Current focus, a line across the box's whole width under it, 10px clear of the task above and
-   the tasks below; stuck, it's the same line. */
+/* With Current focus, a line across the box's whole width under it, 10px clear of it and of the
+   tasks below; stuck, it's the same line. */
 .today-plan > .today-head.with-pomodoro { padding-bottom: 10px; margin-bottom: 3px; border-bottom-color: var(--border); }
 .today-plan > .today-head.with-pomodoro.stuck { margin-bottom: 0; }
 /* Stuck, it's the box's top: the pane's background outside the box's rounded corners (out to its
@@ -495,20 +495,19 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-pane > .add-task::after { content: ""; position: absolute; left: -4px; right: -4px; top: 100%; height: 11px; z-index: 4; pointer-events: none; background: var(--surface); }
 .today-pane > .task-list { padding-top: 1px; }
 /* Room for a card being dragged in (taskDrag.tsx sets --drop-room), opening as the cards make way for it.
-   Each list's own: Current focus, inside Today's box, mustn't take on the room opened in Today
-   (it would grow too, push Today's cards from under the pointer and snap the drag back to itself). */
+   Each list's own: it isn't inherited. */
 @property --drop-room { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .today-plan, .today-plan.empty { padding-bottom: calc(10px + var(--drop-room, 0px)); transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-/* While the timer is on: the task you're focusing on, under Today's tasks' title in their gray box. Empty, a
-   dashed slot to drag one into; it lights up while one is over it, and opens room for it. */
-.pomodoro-task { display: flex; flex-direction: column; gap: 7px; border: 1px dashed transparent; border-radius: 10px; transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); padding-bottom: var(--drop-room, 0px); }
-.pomodoro-task.empty { border-color: var(--border); padding: 8px; padding-bottom: calc(8px + var(--drop-room, 0px)); }
-.pomodoro-task.empty > p { margin: 0; }
-/* Its title, in gray, with the pomodoro timer at the right of its line (see PomodoroTimer). */
+/* While the timer is on: Current focus, under Today's tasks' title in their gray box (see CurrentFocus).
+   Its title in gray, with the pomodoro timer at the right of its line (see PomodoroTimer); under it,
+   what the calendar has now, on one line, and when it ends at the right. */
+.pomodoro-task { display: flex; flex-direction: column; gap: 5px; }
+.pomodoro-task > p { margin: 0; }
 .pomodoro-task-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .today-plan h4.pomodoro-title { color: var(--muted); font-weight: 400; }
-.pomodoro-task.drop { border-color: var(--muted); background: color-mix(in srgb, var(--text) 6%, transparent); }
-.pomodoro-task:not(.empty).drop { padding: 6px; padding-bottom: calc(6px + var(--drop-room, 0px)); margin: -6px -6px 0; }
+.current-focus-now { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.current-focus-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.current-focus-now > .timestamp { flex: none; font-size: 11px; color: var(--muted); }
 .column.drop { box-shadow: inset 0 0 0 1px var(--border); border-radius: 12px; transition: box-shadow 0.15s; }
 
 /* Tasks outside Today: one row until clicked */
@@ -2314,13 +2313,14 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
    add one under them), and the open one's details on the right. */
 .backlog-split { grid-template-columns: minmax(0, min(480px, 50%)) minmax(0, 1fr); }
 .backlog-head { height: auto; min-height: 26px; }
-/* The Backlog area: its list and details, and under them, across the window's lower third, an
-   opportunity's fill-in chat (see BacklogChat). With the chat open the panes above end clear of the
-   fog, so they keep no room for it. */
+/* The Backlog area: its list on the left; on the right, the open one's details, and under them,
+   across the window's lower third, an opportunity's fill-in chat (see BacklogChat). With the chat
+   open the details end clear of the fog, so they keep no room for it. */
 .backlog-area { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .backlog-area > .backlog-split { flex: 1; min-height: 0; }
-.backlog-area:has(> .backlog-chat-dock) > .backlog-split > .column.detail-pane,
-.backlog-area:has(> .backlog-chat-dock) .backlog-list { padding-bottom: 16px; }
+.backlog-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); }
+.backlog-side > .detail-pane { flex: 1; }
+.backlog-side:has(> .backlog-chat-dock) > .detail-pane { padding-bottom: 16px; }
 .backlog-chat-dock { flex: 0 0 max(33.333vh, 280px); min-height: 0; display: flex; overflow: hidden; border-top: 1px solid var(--border); }
 .backlog-chat-button { align-self: center; }
 .backlog-tools { display: flex; align-items: center; gap: 6px; }

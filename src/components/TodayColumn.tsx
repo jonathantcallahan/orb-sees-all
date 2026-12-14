@@ -8,7 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { busyTimes, planDay, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
+import { busyTimes, nowOnCalendar, planDay, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
@@ -632,6 +632,38 @@ export function PomodoroTimer() {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Current focus, under Today's tasks' title while the timer is on: what the calendar has now (see
+ * nowOnCalendar), a meeting, a task's block, a break or a dead zone, and when it ends, with the timer
+ * at the right of its title. It follows the calendar, which lays Today's tasks out in their order, so
+ * nothing is dragged into it.
+ */
+export function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map<string, TaskState> }) {
+  const now = useNow();
+  const plan = useDayPlan(events, states, now);
+  const timer = usePomodoroForPlan(now.getTime());
+  const at = nowOnCalendar(plan, events, timer.rest, now.getTime());
+  const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.long ? "Long break" : "Break") : "Pre-meeting dead zone";
+  return (
+    <div className="pomodoro-task">
+      <div className="pomodoro-task-head">
+        <h4 className="section-title pomodoro-title">Current focus</h4>
+        <PomodoroTimer />
+      </div>
+      {at ? (
+        <div className={`current-focus-now ${at.kind}`}>
+          <span className="current-focus-name" title={name ?? undefined}>
+            {name}
+          </span>
+          <span className="timestamp">until {time(at.until)}</span>
+        </div>
+      ) : (
+        <p className="muted small">Nothing on the calendar now.</p>
+      )}
     </div>
   );
 }
