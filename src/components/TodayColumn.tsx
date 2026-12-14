@@ -597,7 +597,8 @@ export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
  * nowOnCalendar), a meeting, a task's block, a break or a dead zone, and at the right the timer's
  * controls (see PomodoroTimer), then a countdown.
  * During a meeting it counts down to the meeting's end; otherwise, while a series runs (or is
- * paused), the pomodoro timer's time left; stopped, to the end of what the calendar has. It follows
+ * paused), the pomodoro timer's time left; stopped, to the end of what the calendar has. In a dead
+ * zone before a meeting it has neither the controls nor a countdown. It follows
  * the calendar, which lays Today's tasks out in their order, so nothing is dragged into it.
  */
 export function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map<string, TaskState> }) {
@@ -607,7 +608,8 @@ export function CurrentFocus({ events, states }: { events: CalendarEvent[]; stat
   const timer = usePomodoro();
   const at = nowOnCalendar(plan, events, forPlan.rest, now.getTime());
   const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.long ? "Long break" : "Break") : "Pre-meeting dead zone";
-  const left = at?.kind === "meeting" ? at.until - now.getTime() : timer ? timer.remainingMs : at ? at.until - now.getTime() : null;
+  const dead = at?.kind === "dead";
+  const left = dead ? null : at?.kind === "meeting" ? at.until - now.getTime() : timer ? timer.remainingMs : at ? at.until - now.getTime() : null;
   const paused = at?.kind !== "meeting" && !!timer?.paused;
   const countdown = left === null ? null : formatRemaining(left);
   return (
@@ -621,7 +623,7 @@ export function CurrentFocus({ events, states }: { events: CalendarEvent[]; stat
         ) : (
           <span className="current-focus-name muted">Nothing on the calendar now</span>
         )}
-        <PomodoroTimer events={events} />
+        {!dead && <PomodoroTimer events={events} />}
         {countdown && (
           <span className="pomodoro-time timestamp" role="timer" aria-label={`${name ?? "Nothing on the calendar"}, ${countdown} left${paused ? ", paused" : ""}`}>
             {countdown}
