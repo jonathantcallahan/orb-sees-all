@@ -607,7 +607,7 @@ function FocusKind({ kind }: { kind: keyof typeof KIND_LETTERS }) {
 }
 
 /**
- * Current focus, above Add a task at the top of Tasks while the timer is on: what the calendar has now (see
+ * Current focus, under the calendar's date while the timer is on: what the calendar has now (see
  * nowOnCalendar), a meeting, a task's block, a break or a dead zone, after a little icon spelling
  * which (MEET, TASK, REST or FREE; see FocusKind), and at the right the timer's
  * controls (see PomodoroTimer), then a countdown.
@@ -616,7 +616,7 @@ function FocusKind({ kind }: { kind: keyof typeof KIND_LETTERS }) {
  * zone before a meeting it has neither the controls nor a countdown. It follows
  * the calendar, which lays Today's tasks out in their order, so nothing is dragged into it.
  */
-export function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map<string, TaskState> }) {
+function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map<string, TaskState> }) {
   const now = useNow(1_000);
   const plan = useDayPlan(events, states, now);
   const forPlan = usePomodoroForPlan(now.getTime());
@@ -777,7 +777,7 @@ export function TodayColumn({
           }}
         />
       )}
-      {/* The day, "Tuesday November 10" with the weekday in the darker text color. The pomodoro timer is on Today's tasks' title line, in the tasks. */}
+      {/* The day, "Tuesday November 10" with the weekday in the darker text color, and under it, while the timer is on, Current focus. */}
       <header className="column-header">
         <div>
           <h2>
@@ -792,6 +792,7 @@ export function TodayColumn({
           </h2>
         </div>
       </header>
+      {pomodoroOn && <CurrentFocus events={events} states={taskStates} />}
 
       {!calendar && <p className="muted small">{busy ? "Reading your calendar…" : "No calendar loaded for today yet."}</p>}
       {calendar && events.length === 0 && <p className="muted small">No meetings today.</p>}

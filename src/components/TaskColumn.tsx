@@ -27,7 +27,6 @@ import { rememberFocusTask } from "../focusMode";
 import { busyTimes, publishTodayTasks } from "../dayPlan";
 import { DayExcess } from "./DayExcess";
 import { setPomodoroTask, usePomodoroSettings } from "../pomodoro";
-import { CurrentFocus } from "./TodayColumn";
 import { useProjectsOn } from "../features";
 
 function Group({
@@ -454,10 +453,9 @@ export function TaskColumn({
   useEffect(() => {
     if (todayPlan) publishTodayTasks(today, todayPlan);
   }, [today, todayPlanKey]);
-  // While the timer is on, Current focus shows above Add a task what the calendar has now
-  // (see CurrentFocus). The task the calendar has next is Today's first open
-  // one with an estimate: the timer sizes its focus sessions for it, and focus mode names it.
-  const pomodoroOn = pomodoroSettings.on;
+  // The task the calendar has next is Today's first open one with an estimate (Current focus, under
+  // the calendar's date, shows what it has now): the timer sizes its focus sessions for it, and
+  // focus mode names it.
   const nextTask = todayPlan?.[0] ?? null;
   useEffect(() => {
     if (todayPlan) setPomodoroTask(nextTask?.id ?? null, nextTask?.minutes || null);
@@ -627,8 +625,6 @@ export function TaskColumn({
         {headerExtra && <div className="header-extra">{headerExtra}</div>}
       </header>
   );
-  // While the timer is on, Current focus sits above Add a task (see CurrentFocus).
-  const focusBox = pomodoroOn && <CurrentFocus events={calendar?.events ?? []} states={taskStates} />;
   const addBox = (
       <form
         className="add-task"
@@ -653,7 +649,6 @@ export function TaskColumn({
         <div className="detail-split">
           <section className="column detail-pane today-pane">
             {header}
-            {focusBox}
             {addBox}
             <div className="task-list">
               {todayGroup}
@@ -690,10 +685,9 @@ export function TaskColumn({
     <DropZone zone="rest" className="column tasks-column">
       <Inbox replies={adhoc.replies} states={taskStates} taskIds={new Set(adhoc.tasks.map((t) => t.id))} onChange={onChange} />
       {header}
-      {focusBox}
       {addBox}
 
-      {/* The inbox, header, Current focus and add box stay put; only the tasks below them scroll. */}
+      {/* The inbox, header and add box stay put; only the tasks below them scroll. */}
       <div className="task-list">
       {filterProject ? (
         <>
