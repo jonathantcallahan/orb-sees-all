@@ -260,7 +260,7 @@ function DayGrid({
         })}
         {breaks.map(([from, to]) => {
           const place = blockPlace(from, to, range);
-          return place && <DeadZone key={from} name="Break" when={`${time(from)} – ${time(to)}`} style={place.style} long />;
+          return place && <DeadZone key={from} name="Break" when={`${time(from)} – ${time(to)}`} style={place.style} />;
         })}
         {kept.map((k) => {
           const place = blockPlace(k.start, k.end, range);
@@ -435,27 +435,11 @@ function minutesInDay(t: number, range: DayRange): number {
 }
 
 /** Where a block from \`from\` to \`to\` sits on the calendar, in px, or null when it isn't on today. */
-/**
- * A dead zone before a meeting, or a long break, on the calendar, with its name at the top left when
- * there's room: before a meeting, a faint outline like a meeting's; a long break, its lines, which it
- * tells where the name ends, so they fade out around it (see .dead-zone).
- */
-function DeadZone({ name, when, style, long = false }: { name: string; when: string; style: { top: number; height: number }; long?: boolean }) {
-  const zone = useRef<HTMLDivElement>(null);
-  const label = useRef<HTMLSpanElement>(null);
-  const named = style.height >= 17;
-  useLayoutEffect(() => {
-    const el = label.current;
-    zone.current?.style.setProperty("--title-end", el ? `${el.offsetLeft + el.offsetWidth}px` : "");
-    zone.current?.style.setProperty("--title-bottom", el ? `${el.offsetTop + el.offsetHeight}px` : "");
-  }, [named, name]);
+/** A dead zone before a meeting, or a long break, on the calendar: a faint outline, with its name at the top left when there's room (see .dead-zone). */
+function DeadZone({ name, when, style }: { name: string; when: string; style: { top: number; height: number } }) {
   return (
-    <div ref={zone} className={`dead-zone ${long ? "long-break" : "pre-meeting"}`} title={when} style={{ ...style, left: 0, width: "calc(100% - 2px)" }}>
-      {named && (
-        <span ref={label} className="event-name">
-          {name}
-        </span>
-      )}
+    <div className="dead-zone" title={when} style={{ ...style, left: 0, width: "calc(100% - 2px)" }}>
+      {style.height >= 17 && <span className="event-name">{name}</span>}
     </div>
   );
 }
@@ -472,8 +456,9 @@ function blockPlace(from: number, to: number, range: DayRange) {
  * meetings: no title, just a field of small dots (see PomodoroField), steady down to now and
  * pulsing after, so it doesn't read as a meeting. Hidden while paused; carried on, its start has
  * moved later by the pause rather than the block stretching over it. A block running past midnight
- * runs off its bottom. None is drawn over a dead zone before a meeting, which shows only its lines,
- * or under a meeting (\`cuts\`, both), where it would show past the meeting's right edge.
+ * runs off its bottom. None is drawn over a dead zone before a meeting or under a meeting (\`cuts\`,
+ * both), where it would show past the meeting's right edge; nor after one that's still to come or under
+ * way, until the block's time after it begins.
  */
 function PomodoroBlock({ range, cuts }: { range: DayRange; cuts: [number, number][] }) {
   // The timer ticks every second; only the block redraws for it, not the calendar around it.
@@ -481,7 +466,9 @@ function PomodoroBlock({ range, cuts }: { range: DayRange; cuts: [number, number
   if (!block || block.paused) return null;
   return (
     <>
-      {spanWithout([block.start, block.end], cuts).map(([from, to]) => {
+      {spanWithout([block.start, block.end], cuts)
+        .filter(([from]) => from <= Date.now())
+        .map(([from, to]) => {
         const place = blockPlace(from, to, range);
         return (
           place && (
