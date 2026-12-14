@@ -612,6 +612,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .event-block.task-block { --ev-tint: var(--green); opacity: 0.5; }
 .event-block.task-block:hover { opacity: 0.75; }
 .event-block.task-block.past { opacity: 0.3; }
+/* The block a task was finished in (see followCalendar): its title struck through. */
+.event-block.task-block.done .event-name, .event-block.task-block.done + .task-edge-title { text-decoration: line-through; }
 /* A task's block too short for its title carries it on its top edge: one line, centered on the
    edge, the edge broken behind it (--edge-gap, its width, set by TaskBlock). As faint as the title in
    a block. */

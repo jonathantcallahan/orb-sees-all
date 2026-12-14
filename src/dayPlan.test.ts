@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyTimes, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
+import { busyTimes, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
 import type { PomodoroForPlan } from "./pomodoro";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
@@ -249,5 +249,40 @@ describe("a span less the dead zones", () => {
   it("is the whole span when none overlap it, and nothing when one covers it", () => {
     expect(spans(spanWithout([at(9), at(10)], [[at(10), at(11)]]))).toEqual(["9:00-10:00"]);
     expect(spanWithout([at(9), at(10)], [[at(8), at(11)]])).toEqual([]);
+  });
+});
+
+describe("a task finished in its block on the calendar", () => {
+  const day = "2026-12-11";
+  const slot = (id: string, start: number, end: number) => ({ id, title: id, start, end, part: 1, parts: 1 });
+  const open = () => null;
+
+  it("keeps the block from when it began until it was done, earlier than planned", () => {
+    const under = followCalendar(null, day, [slot("a", at(9), at(10))], open, at(9, 5));
+
+    const after = followCalendar(under, day, [slot("b", at(9, 40), at(10, 10))], (id) => (id === "a" ? at(9, 40) : null), at(9, 40));
+
+    expect(after.kept).toEqual([{ id: "a", title: "a", start: at(9), end: at(9, 40) }]);
+  });
+
+  it("counts a block that starts at now, moving along, from when the calendar first had it", () => {
+    let trail = followCalendar(null, day, [slot("a", at(9), at(10))], open, at(9));
+    trail = followCalendar(trail, day, [slot("a", at(9, 3), at(10, 3))], open, at(9, 3));
+
+    trail = followCalendar(trail, day, [], (id) => (id === "a" ? at(9, 4) : null), at(9, 4));
+
+    expect(trail.kept).toEqual([{ id: "a", title: "a", start: at(9), end: at(9, 4) }]);
+  });
+
+  it("loses the block when the task is opened again", () => {
+    const done = followCalendar(followCalendar(null, day, [slot("a", at(9), at(10))], open, at(9)), day, [], () => at(9, 30), at(9, 30));
+
+    expect(followCalendar(done, day, [slot("a", at(9, 31), at(10, 31))], open, at(9, 31)).kept).toEqual([]);
+  });
+
+  it("starts each day afresh", () => {
+    const done = followCalendar(followCalendar(null, day, [slot("a", at(9), at(10))], open, at(9)), day, [], () => at(9, 30), at(9, 30));
+
+    expect(followCalendar(done, "2026-12-12", [], () => at(9, 30), at(9, 31))).toEqual({ day: "2026-12-12", current: null, kept: [] });
   });
 });

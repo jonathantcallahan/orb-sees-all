@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { busyTimes, meetingNow, nowOnCalendar, planDay, spanWithout, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
+import { busyTimes, meetingNow, nowOnCalendar, planDay, spanWithout, trackCalendar, useKeptBlocks, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
@@ -223,6 +223,8 @@ function DayGrid({
   const hours = Array.from({ length: range.endHour - firstHour + 1 }, (_, i) => firstHour + i);
   const placed = layoutDay(events, range);
   const { slots, dead, breaks } = useDayPlan(events, states, now);
+  // Tasks finished in their block keep it, ended when they were done (see followCalendar).
+  const kept = useKeptBlocks(localDate(now)).filter((k) => stateOf(states, k.id).done);
   const nowTop = nowOffset(now, range);
   const [hover, setHover] = useState<{ ev: CalendarEvent; anchor: DOMRect } | null>(null);
   // Leaving a meeting closes its card a moment later, unless the pointer arrives on the card.
@@ -258,6 +260,11 @@ function DayGrid({
         {breaks.map(([from, to]) => {
           const place = blockPlace(from, to, range);
           return place && <DeadZone key={from} name="Break" when={`${time(from)} – ${time(to)}`} style={place.style} long />;
+        })}
+        {kept.map((k) => {
+          const place = blockPlace(k.start, k.end, range);
+          if (!place) return null;
+          return <TaskBlock key={`done:${k.id}:${k.start}`} slot={{ ...k, part: 1, parts: 1 }} place={place.style} past done />;
         })}
         {slots.map((slot) => {
           const place = blockPlace(slot.start, slot.end, range);
@@ -340,10 +347,11 @@ function DayGrid({
 type DayRange = { startHour: number; endHour: number };
 
 /**
- * A task's block on the calendar (see useDayPlan). Too short to hold its title, it carries it on its
- * top edge instead, the edge broken around it, as a fieldset's is around its legend.
+ * A task's block on the calendar (see useDayPlan), or with \`done\` the block a task was finished in,
+ * its title struck through. Too short to hold its title, it carries it on its top edge instead, the
+ * edge broken around it, as a fieldset's is around its legend.
  */
-function TaskBlock({ slot, place, past }: { slot: TaskSlot; place: { top: number; height: number }; past: boolean }) {
+function TaskBlock({ slot, place, past, done = false }: { slot: TaskSlot; place: { top: number; height: number }; past: boolean; done?: boolean }) {
   const short = place.height < TASK_TITLE_MIN_PX;
   const label = useRef<HTMLSpanElement>(null);
   // How wide the title on the edge is, for the break in the edge behind it.
@@ -365,7 +373,7 @@ function TaskBlock({ slot, place, past }: { slot: TaskSlot; place: { top: number
         role="link"
         tabIndex={0}
         aria-label={short ? slot.title : undefined}
-        className={`event-block task-block${past ? " past" : ""}${short ? " edge-titled" : ""}`}
+        className={`event-block task-block${past ? " past" : ""}${done ? " done" : ""}${short ? " edge-titled" : ""}`}
         title={when}
         style={{ ...place, left: 0, width: "calc(100% - 2px)", ...(short ? { "--edge-gap": `${gap}px` } : {}) }}
         onClick={open}
@@ -405,7 +413,17 @@ function useDayPlan(events: CalendarEvent[], states: Map<string, TaskState>, now
   const midnight = new Date(now);
   midnight.setHours(24, 0, 0, 0);
   const timer = usePomodoroForPlan(now.getTime());
-  return planDay(tasks, busyTimes(events), now.getTime(), midnight.getTime(), timer);
+  const plan = planDay(tasks, busyTimes(events), now.getTime(), midnight.getTime(), timer);
+  // A task finished in its block keeps the block (see followCalendar).
+  useEffect(() => {
+    if (!tasksOn) return;
+    trackCalendar(day, plan.slots, (id) => {
+      const st = stateOf(states, id);
+      const at = st.done && st.doneAt ? Date.parse(st.doneAt) : NaN;
+      return Number.isNaN(at) ? null : at;
+    }, now.getTime());
+  });
+  return plan;
 }
 
 /** Minutes from the top of the calendar to time \`t\`, kept on today (the day it shows). */
@@ -590,7 +608,8 @@ export function CurrentFocus({ events, states }: { events: CalendarEvent[]; stat
   const forPlan = usePomodoroForPlan(now.getTime());
   const timer = usePomodoro();
   const at = nowOnCalendar(plan, events, forPlan.rest, now.getTime());
-  const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.long ? "Long break" : "Break") : "Pre-meeting dead zone";
+  // A dead zone before a meeting is for the small things.
+  const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.long ? "Long break" : "Break") : "Admin tasks, message responses, organization";
   const dead = at?.kind === "dead";
   const left = dead ? null : at?.kind === "meeting" ? at.until - now.getTime() : timer ? timer.remainingMs : at ? at.until - now.getTime() : null;
   const paused = at?.kind !== "meeting" && !!timer?.paused;

@@ -254,3 +254,89 @@ export function useTodayTasks(day: string): PlanTask[] {
     }
   }, [raw, day]);
 }
+
+// ---- tasks finished in their block on the calendar
+
+/** A task's block on the calendar that it was finished in: from when the block began to when it was done (epoch ms). */
+export interface KeptBlock {
+  id: string;
+  title: string;
+  start: number;
+  end: number;
+}
+
+/** For a day: the task whose block the calendar last had under way, since when, and when that was seen; and the blocks of tasks finished in theirs. */
+export interface CalendarTrail {
+  day: string;
+  current: { id: string; title: string; since: number; seen: number } | null;
+  kept: KeptBlock[];
+}
+
+/** How long the calendar can go unseen and still count a task's block under way as one stretch. */
+const SEEN_GAP = 5 * MIN;
+
+/**
+ * The trail after the calendar lays the day out again at \`now\` (see CalendarTrail). A task finished
+ * (\`finished\` gives when, or null while it's open) while its block was under way keeps that block,
+ * from when it began until it was done; one opened again loses it. Without the timer a task's block
+ * starts at now, moving along, so it's taken to have begun when the calendar first had it under way.
+ */
+export function followCalendar(trail: CalendarTrail | null, day: string, slots: TaskSlot[], finished: (id: string) => number | null, now: number): CalendarTrail {
+  const prev = trail?.day === day ? trail : { day, current: null, kept: [] };
+  const kept = prev.kept.filter((k) => finished(k.id) !== null);
+  const was = prev.current;
+  const doneAt = was ? finished(was.id) : null;
+  if (was && doneAt !== null && doneAt >= was.since && !kept.some((k) => k.id === was.id && k.start === was.since)) {
+    kept.push({ id: was.id, title: was.title, start: was.since, end: Math.min(doneAt, now) });
+  }
+  const slot = slots.find((s) => s.start <= now && now < s.end);
+  const going = slot && was && was.id === slot.id && now - was.seen <= SEEN_GAP;
+  const current = slot ? { id: slot.id, title: slot.title, since: going ? Math.min(was.since, slot.start) : slot.start, seen: now } : null;
+  return { day, current, kept };
+}
+
+const TRAIL_KEY = "calendar-trail";
+const trailListeners = new Set<() => void>();
+let trailRaw = read(TRAIL_KEY) ?? "";
+
+function parsedTrail(raw: string): CalendarTrail | null {
+  try {
+    return raw ? (JSON.parse(raw) as CalendarTrail) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How often the trail is saved just to note that the same block is still under way. */
+const SEEN_EVERY = MIN;
+
+/**
+ * Follows the calendar's day as laid out at \`now\` (see followCalendar), saving the trail when it
+ * changes (and now and then while the same block is still under way). Those showing the kept blocks
+ * hear of it only when they change.
+ */
+export function trackCalendar(day: string, slots: TaskSlot[], finished: (id: string) => number | null, now: number) {
+  const prev = parsedTrail(trailRaw);
+  const next = followCalendar(prev, day, slots, finished, now);
+  const same = (a: CalendarTrail | null, b: CalendarTrail) =>
+    !!a && a.day === b.day && a.current?.id === b.current?.id && a.current?.since === b.current?.since && JSON.stringify(a.kept) === JSON.stringify(b.kept);
+  if (same(prev, next) && (!next.current || now - (prev?.current?.seen ?? 0) < SEEN_EVERY)) return;
+  const raw = JSON.stringify(next);
+  trailRaw = raw;
+  write(TRAIL_KEY, raw);
+  if (JSON.stringify(prev?.day === day ? prev.kept : []) !== JSON.stringify(next.kept)) for (const l of trailListeners) l();
+}
+
+const subscribeTrail = (l: () => void) => {
+  trailListeners.add(l);
+  return () => trailListeners.delete(l);
+};
+
+/** The blocks of \`day\`'s tasks finished in theirs (see followCalendar). */
+export function useKeptBlocks(day: string): KeptBlock[] {
+  const raw = useSyncExternalStore(subscribeTrail, () => trailRaw);
+  return useMemo(() => {
+    const trail = parsedTrail(raw);
+    return trail?.day === day ? trail.kept : [];
+  }, [raw, day]);
+}
