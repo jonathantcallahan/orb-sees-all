@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { breakEventNow, busyTimes, focusCalendar, focusNow, isBreakEvent, meetingNow, nowOnCalendar, planDay, spanWithout, trackCalendar, useKeptBlocks, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
+import { breakEventNow, busyTimes, focusCalendar, focusNow, holdDeadZones, isBreakEvent, meetingNow, nowOnCalendar, planDay, spanWithout, trackCalendar, trackDeadZones, useDeadStarts, useKeptBlocks, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
 import { FocusKind } from "./FocusKind";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
@@ -430,7 +430,10 @@ function useDayPlan(events: CalendarEvent[], states: Map<string, TaskState>, now
       return Number.isNaN(at) ? null : at;
     }, now.getTime());
   });
-  return plan;
+  // A dead zone under way stays where it began, rather than shrinking as now moves (see holdDeadZones).
+  useEffect(() => trackDeadZones(plan.dead, now.getTime()));
+  const held = useDeadStarts();
+  return { ...plan, dead: holdDeadZones(plan.dead, held) };
 }
 
 /** Minutes from the top of the calendar to time \`t\`, kept on today (the day it shows). */

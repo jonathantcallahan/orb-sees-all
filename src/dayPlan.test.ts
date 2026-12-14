@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakEventNow, busyTimes, DEAD_ZONE_FOCUS, focusNow, isBreakEvent, meetingNow, pastDayEnd, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
+import { breakEventNow, busyTimes, deadStartsSeen, holdDeadZones, DEAD_ZONE_FOCUS, focusNow, isBreakEvent, meetingNow, pastDayEnd, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
 import type { PomodoroForPlan, PomodoroNow } from "./pomodoro";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
@@ -348,5 +348,33 @@ describe("a lunch on the calendar", () => {
     const timer = { index: 0, session: 0, phase: "focus" as const, lengthMs: 25 * 60_000, remainingMs: 7 * 60_000, paused: true, start: at(12), end: at(12, 25) };
 
     expect(focusNow({ kind: "break", long: true, title: "Team lunch", until: at(13) }, timer, at(12, 30))).toEqual({ name: "Team lunch", left: 30 * 60_000, paused: false });
+  });
+});
+
+describe("a dead zone under way", () => {
+  it("holds the start it was first seen at", () => {
+    const held = deadStartsSeen([[at(14, 40), at(15)]], {}, at(14, 41));
+
+    expect(held).toEqual({ [String(at(15))]: at(14, 40) });
+  });
+
+  it("stays where it began as now moves through it", () => {
+    const held = { [String(at(15))]: at(14, 40) };
+
+    expect(holdDeadZones([[at(14, 47), at(15)]], held)).toEqual([[at(14, 40), at(15)]]);
+  });
+
+  it("isn't held before it begins", () => {
+    expect(deadStartsSeen([[at(14, 40), at(15)]], {}, at(14, 30))).toEqual({});
+  });
+
+  it("keeps its first start, not a later one", () => {
+    const held = { [String(at(15))]: at(14, 40) };
+
+    expect(deadStartsSeen([[at(14, 47), at(15)]], held, at(14, 47))).toEqual(held);
+  });
+
+  it("is forgotten once its meeting begins", () => {
+    expect(deadStartsSeen([], { [String(at(15))]: at(14, 40) }, at(15))).toEqual({});
   });
 });

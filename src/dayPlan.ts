@@ -404,3 +404,57 @@ export function useKeptBlocks(day: string): KeptBlock[] {
     return trail?.day === day ? trail.kept : [];
   }, [raw, day]);
 }
+
+// ---- dead zones held where they began
+
+/** When each dead zone now under way began, by its end (the meeting it's before), epoch ms. */
+export type DeadStarts = Record<string, number>;
+
+/**
+ * The dead zones as laid out, each under way one starting where it was first seen to (see
+ * deadStartsSeen), rather than at now: laid out from now, it would shrink as now moves through it.
+ */
+export function holdDeadZones(dead: [number, number][], held: DeadStarts): [number, number][] {
+  return dead.map(([from, to]) => [Math.min(from, held[String(to)] ?? from), to]);
+}
+
+/**
+ * The dead zones' starts as held, with the start of each under way at \`now\` that isn't held yet, and
+ * without those whose meeting has begun.
+ */
+export function deadStartsSeen(dead: [number, number][], held: DeadStarts, now: number): DeadStarts {
+  const next: DeadStarts = Object.fromEntries(Object.entries(held).filter(([to]) => Number(to) > now));
+  for (const [from, to] of dead) if (from <= now && now < to && next[String(to)] === undefined) next[String(to)] = from;
+  return next;
+}
+
+const DEAD_KEY = "dead-zone-starts";
+const deadListeners = new Set<() => void>();
+let deadRaw = read(DEAD_KEY) ?? "{}";
+const parsedDead = (raw: string): DeadStarts => {
+  try {
+    return JSON.parse(raw) as DeadStarts;
+  } catch {
+    return {};
+  }
+};
+
+/** Notes the start of each dead zone under way at \`now\` that isn't held yet (see deadStartsSeen), telling those that show them. */
+export function trackDeadZones(dead: [number, number][], now: number) {
+  const raw = JSON.stringify(deadStartsSeen(dead, parsedDead(deadRaw), now));
+  if (raw === deadRaw) return;
+  deadRaw = raw;
+  write(DEAD_KEY, raw);
+  for (const l of deadListeners) l();
+}
+
+const subscribeDead = (l: () => void) => {
+  deadListeners.add(l);
+  return () => deadListeners.delete(l);
+};
+
+/** The dead zones' held starts (see holdDeadZones). */
+export function useDeadStarts(): DeadStarts {
+  const raw = useSyncExternalStore(subscribeDead, () => deadRaw);
+  return useMemo(() => parsedDead(raw), [raw]);
+}
