@@ -1,9 +1,10 @@
 import { busyMinutes, dayExcess, restMinutes, WORKDAY_MIN, type SessionLengths } from "../capacity";
 import { formatMinutes } from "../tasks";
+import { WarningIcon } from "./common";
 
 /**
- * A day's total: the time its open tasks still need, then in red how far that runs past what the day
- * holds (see dayExcess).
+ * A day's total: the time its open tasks still need, then how far that runs past what the day holds
+ * (see dayExcess), small, in a faint red outline after a warning sign.
  */
 export function DayTotal({ minutes, busy, lengths, meetingsKnown }: { minutes: number[]; busy: [number, number][]; lengths: SessionLengths; meetingsKnown: boolean }) {
   const total = minutes.reduce((sum, m) => sum + m, 0);
@@ -16,7 +17,11 @@ export function DayTotal({ minutes, busy, lengths, meetingsKnown }: { minutes: n
   return (
     <span className="today-total" title={excess ? `${formatMinutes(excess)} more than fits. ${holds}` : holds}>
       {formatMinutes(total)}
-      {excess > 0 && <span className="day-excess">+{formatMinutes(excess)}</span>}
+      {excess > 0 && (
+        <span className="day-excess">
+          <WarningIcon />+{formatMinutes(excess)}
+        </span>
+      )}
     </span>
   );
 }

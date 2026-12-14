@@ -560,6 +560,11 @@ export function usePomodoroTask(): string | null {
   return useSyncExternalStore(subscribe, () => (current().clock ? current().task : null));
 }
 
+/** The task you're focusing on while the timer is on: the series' if one runs, else the one picked for the next. */
+export function usePomodoroChosenTask(): string | null {
+  return useSyncExternalStore(subscribe, () => (current().settings.on ? current().task : null));
+}
+
 /**
  * Focus sessions finished today, for the calendar: those of series set aside and those the running
  * one has finished (the one it's in is drawn as the current block), and with \`inProgress\` the part

@@ -26,7 +26,8 @@ import { useStuck } from "./useStuck";
 import { rememberFocusTask } from "../focusMode";
 import { busyTimes, publishTodayTasks } from "../dayPlan";
 import { DayTotal } from "./DayTotal";
-import { setPomodoroTask, usePomodoroActive, usePomodoroSettings, usePomodoroTask } from "../pomodoro";
+import { setPomodoroTask, usePomodoroChosenTask, usePomodoroSettings } from "../pomodoro";
+import { PomodoroTimer } from "./TodayColumn";
 import { useProjectsOn } from "../features";
 
 function Group({
@@ -453,11 +454,12 @@ export function TaskColumn({
   useEffect(() => {
     if (todayPlan) publishTodayTasks(today, todayPlan);
   }, [today, todayPlanKey]);
-  // While a pomodoro runs, the task you're focusing on (dragged into Active pomodoro task) shows
-  // there instead of in Today's tasks; once it's done, or no longer planned for today, it goes back.
-  const pomodoroActive = usePomodoroActive();
-  // Null unless a series is running or paused.
-  const pomodoroTaskId = usePomodoroTask();
+  // While the timer is on, Active pomodoro task shows above Today's tasks, with the timer on its
+  // line. The task you're focusing on (dragged into it) shows there instead of in Today's tasks,
+  // whether a series runs or it's picked for the next; once it's done, or no longer planned for
+  // today, it goes back.
+  const pomodoroOn = pomodoroSettings.on;
+  const pomodoroTaskId = usePomodoroChosenTask();
   const focusTask = planned.find((t) => t.id === pomodoroTaskId && !t.done);
   // Focus mode names it, whichever area is open (see rememberFocusTask).
   useEffect(() => {
@@ -492,12 +494,15 @@ export function TaskColumn({
     />
   );
   const todayGroup = (
-    <DropZone zone="today" className={`today-plan${planned.length || pomodoroActive ? "" : " empty"}`}>
+    <DropZone zone="today" className={`today-plan${planned.length || pomodoroOn ? "" : " empty"}`}>
       {/* The active pomodoro task and the title stay at the top of the box while its tasks scroll under them. */}
       <div ref={todayHead} className={`today-head${todayStuck ? " stuck" : ""}`}>
-        {pomodoroActive && (
+        {pomodoroOn && (
           <DropZone zone="pomodoro" className={`pomodoro-task${focusTask ? "" : " empty"}`}>
-            <h4 className="section-title">Active pomodoro task</h4>
+            <div className="pomodoro-task-head">
+              <h4 className="section-title">Active pomodoro task</h4>
+              <PomodoroTimer />
+            </div>
             {focusTask ? card(focusTask) : <p className="muted small">Drag a task here to focus on it.</p>}
           </DropZone>
         )}

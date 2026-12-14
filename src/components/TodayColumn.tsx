@@ -574,23 +574,23 @@ function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running:
 }
 
 /**
- * The pomodoro timer, at the right of the calendar's heading: a square for the series (a quarter for
+ * The pomodoro timer, at the right of Active pomodoro task's title: a square for the series (a quarter for
  * each focus session, filled as they're done), the kind of block it's in (see PhaseSelect), then the
- * time left in the timestamps' gray. Pointing at any of them shows a small menu above the pointer,
+ * time left in the timestamps' gray. Pointing at any of them shows a small menu below the pointer,
  * like Refresh's: Restart series (from the first focus session), then under a line Pause (Resume
  * while paused), Restart timer (the block it's in, from its full length), Stop and Full screen (see
  * FocusMode) as a row of icons.
  * Stopped, it reads Stopped and 00:00 with an empty square and nothing on the calendar, and only
  * Start works in its menu.
  */
-function PomodoroTimer() {
+export function PomodoroTimer() {
   // Ticking every second here, not in the column, so only the timer redraws.
   const timer = usePomodoro();
   const stopped = usePomodoroStopped();
   const row = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  // The menu opens above wherever the pointer is along the timer, kept inside the column (which clips
-  // past its edges); once the pointer is on the menu, it stays put so it can be reached.
+  // The menu opens below where the pointer comes onto the timer, kept inside the column (which clips
+  // past its edges), and stays there while the pointer moves.
   const place = (e: React.MouseEvent) => {
     const el = row.current;
     const card = menu.current;
@@ -606,7 +606,7 @@ function PomodoroTimer() {
   const time = timer ? formatRemaining(timer.remainingMs) : "00:00";
   const play = !timer ? "Start" : timer.paused ? "Resume" : "Pause";
   return (
-    <div ref={row} className={`pomodoro${timer ? ` ${timer.phase}` : ""}${timer?.paused ? " paused" : ""}`} onMouseEnter={place} onMouseMove={place}>
+    <div ref={row} className={`pomodoro${timer ? ` ${timer.phase}` : ""}${timer?.paused ? " paused" : ""}`} onMouseEnter={place}>
       <SeriesSquare session={timer?.session ?? -1} focus={timer?.phase === "focus"} phase={phase} />
       <PhaseSelect phase={timer?.phase ?? null} running={!!timer && !timer.paused} />
       <span className="pomodoro-time timestamp" role="timer" aria-label={timer ? `${phase}, ${time} left${timer.paused ? ", paused" : ""}` : "Pomodoro timer stopped"}>
@@ -762,7 +762,7 @@ export function TodayColumn({
           }}
         />
       )}
-      {/* The day, "Tuesday November 10" with the weekday in the darker text color, and the pomodoro timer at the right. */}
+      {/* The day, "Tuesday November 10" with the weekday in the darker text color. The pomodoro timer is on Active pomodoro task's line, in the tasks. */}
       <header className="column-header">
         <div>
           <h2>
@@ -776,7 +776,6 @@ export function TodayColumn({
             )}
           </h2>
         </div>
-        {pomodoroOn && <PomodoroTimer />}
       </header>
 
       {!calendar && <p className="muted small">{busy ? "Reading your calendar…" : "No calendar loaded for today yet."}</p>}
