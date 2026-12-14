@@ -5,10 +5,12 @@ import { startBacklogChat } from "../jobs";
 import { unsentMessages, useSessionProgress, type SessionLink } from "../sessions";
 import { useJobStatus } from "../useAppData";
 import { InDock } from "./chatDock";
+import { ChatResizeHandle, chatSize, useChatShare } from "./chatResize";
 import { SessionChat } from "./TaskCard";
 
 /**
- * An opportunity's fill-in chat, across the lower third of the Backlog area's right column: Mochi says what it filled in
+ * An opportunity's fill-in chat, across the lower third of the Backlog area's right column (drag its
+ * top edge to make it taller or shorter): Mochi says what it filled in
  * from what it found and asks about the rest, and your answers fill in more (see backlogChat.ts). The
  * first time it opens, Mochi starts looking; after that it reopens the same conversation. `onClose`
  * is its × and Esc.
@@ -24,8 +26,11 @@ export function BacklogChat({ id, title, onClose }: { id: string; title: string;
   }, [id]);
   const progress = useSessionProgress(key, link, reload);
   const working = useJobStatus(`session:${key}`);
+  // As tall as you last dragged its top edge to, else the column's lower third.
+  const [share, setShare] = useChatShare("backlog");
   return (
-    <section className="backlog-chat-dock">
+    <section className="backlog-chat-dock" style={share !== null ? { flexBasis: chatSize(share) } : undefined}>
+      <ChatResizeHandle share={share} onShare={setShare} />
       <InDock>
         <SessionChat
           taskId={key}

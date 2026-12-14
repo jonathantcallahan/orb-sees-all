@@ -4,7 +4,7 @@ import { showDetailTab } from "../viewMode";
 import { useAreaOn } from "../features";
 import { createPortal } from "react-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
@@ -22,7 +22,6 @@ import {
   formatRemaining,
   restartPomodoro,
   restartPomodoroBlock,
-  SESSIONS,
   setPomodoroPhase,
   stopPomodoro,
   togglePomodoroPause,
@@ -494,50 +493,6 @@ function FocusDone({ range }: { range: DayRange }) {
   );
 }
 
-/**
- * Where the series is: a small rounded square cut into quarters, one per focus session, read like
- * text (the first two on top, the next two under them). Done sessions are filled (the one before a
- * break as soon as the break starts), the one you're in light gray, the rest open. 15px, drawn on
- * whole pixels with even quarters (6px each side of a 1px cross) so its lines stay crisp.
- */
-function SeriesSquare({ session, focus, phase }: { session: number; focus: boolean; phase: string }) {
-  const clip = useId();
-  // The square is centered on its line, so it can land part way into a pixel, blurring its lines:
-  // nudge it back onto a whole one each time it's drawn (the timer redraws every second).
-  const svg = useRef<SVGSVGElement>(null);
-  useLayoutEffect(() => {
-    const el = svg.current;
-    if (!el) return;
-    const dpr = window.devicePixelRatio || 1;
-    const whole = (v: number) => Math.round(v * dpr) / dpr;
-    el.style.transform = "";
-    const { left, top } = el.getBoundingClientRect();
-    const dx = whole(left) - left;
-    const dy = whole(top) - top;
-    if (dx || dy) el.style.transform = `translate(${dx}px, ${dy}px)`;
-  });
-  const quarters = [
-    [0, 0],
-    [7.5, 0],
-    [0, 7.5],
-    [7.5, 7.5],
-  ];
-  return (
-    <svg ref={svg} className="pomodoro-series" width="15" height="15" viewBox="0 0 15 15" role="img" aria-label={session < 0 ? "Pomodoro stopped" : `${phase}, session ${session + 1} of ${SESSIONS}`}>
-      <clipPath id={clip}>
-        <rect x="0.5" y="0.5" width="14" height="14" rx="3" />
-      </clipPath>
-      <g clipPath={`url(#${CSS.escape(clip)})`}>
-        {quarters.map(([x, y], i) =>
-          i <= session ? <rect key={i} x={x} y={y} width="7.5" height="7.5" fill="currentColor" fillOpacity={i < session || !focus ? 1 : 0.45} /> : null,
-        )}
-      </g>
-      <rect x="0.5" y="0.5" width="14" height="14" rx="3" fill="none" stroke="currentColor" />
-      <path d="M7.5 0.5V14.5M0.5 7.5H14.5" stroke="currentColor" />
-    </svg>
-  );
-}
-
 const PHASES: { value: PomodoroPhase; label: string }[] = [
   { value: "focus", label: "Focus" },
   { value: "break", label: "Break" },
@@ -574,13 +529,12 @@ function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running:
 }
 
 /**
- * The pomodoro timer, at the right of Current focus's title: a square for the series (a quarter for
- * each focus session, filled as they're done), the kind of block it's in (see PhaseSelect), then the
- * time left in the timestamps' gray. Pointing at any of them shows a small menu below the pointer,
+ * The pomodoro timer, at the right of Today's tasks' title: the kind of block it's in (see
+ * PhaseSelect), then the time left in the timestamps' gray. Pointing at any of them shows a small menu below the pointer,
  * like Refresh's: Restart series (from the first focus session), then under a line Pause (Resume
  * while paused), Restart timer (the block it's in, from its full length), Stop and Full screen (see
  * FocusMode) as a row of icons.
- * Stopped, it reads Stopped and 00:00 with an empty square and nothing on the calendar, and only
+ * Stopped, it reads Stopped and 00:00 with nothing on the calendar, and only
  * Start works in its menu.
  */
 export function PomodoroTimer() {
@@ -607,7 +561,6 @@ export function PomodoroTimer() {
   const play = !timer ? "Start" : timer.paused ? "Resume" : "Pause";
   return (
     <div ref={row} className={`pomodoro${timer ? ` ${timer.phase}` : ""}${timer?.paused ? " paused" : ""}`} onMouseEnter={place}>
-      <SeriesSquare session={timer?.session ?? -1} focus={timer?.phase === "focus"} phase={phase} />
       <PhaseSelect phase={timer?.phase ?? null} running={!!timer && !timer.paused} />
       <span className="pomodoro-time timestamp" role="timer" aria-label={timer ? `${phase}, ${time} left${timer.paused ? ", paused" : ""}` : "Pomodoro timer stopped"}>
         {time}
@@ -638,9 +591,8 @@ export function PomodoroTimer() {
 
 /**
  * Current focus, under Today's tasks' title while the timer is on: what the calendar has now (see
- * nowOnCalendar), a meeting, a task's block, a break or a dead zone, and when it ends, with the timer
- * at the right of its title. It follows the calendar, which lays Today's tasks out in their order, so
- * nothing is dragged into it.
+ * nowOnCalendar), a meeting, a task's block, a break or a dead zone, and when it ends. It follows the
+ * calendar, which lays Today's tasks out in their order, so nothing is dragged into it.
  */
 export function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map<string, TaskState> }) {
   const now = useNow();
@@ -650,10 +602,7 @@ export function CurrentFocus({ events, states }: { events: CalendarEvent[]; stat
   const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.long ? "Long break" : "Break") : "Pre-meeting dead zone";
   return (
     <div className="pomodoro-task">
-      <div className="pomodoro-task-head">
-        <h4 className="section-title pomodoro-title">Current focus</h4>
-        <PomodoroTimer />
-      </div>
+      <h4 className="section-title pomodoro-title">Current focus</h4>
       {at ? (
         <div className={`current-focus-now ${at.kind}`}>
           <span className="current-focus-name" title={name ?? undefined}>
@@ -794,7 +743,7 @@ export function TodayColumn({
           }}
         />
       )}
-      {/* The day, "Tuesday November 10" with the weekday in the darker text color. The pomodoro timer is on Current focus's line, in the tasks. */}
+      {/* The day, "Tuesday November 10" with the weekday in the darker text color. The pomodoro timer is on Today's tasks' title line, in the tasks. */}
       <header className="column-header">
         <div>
           <h2>

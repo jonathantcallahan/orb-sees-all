@@ -444,16 +444,14 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 /* Today's plan at the top of Tasks */
 .today-plan { display: flex; flex-direction: column; gap: 7px; padding: 10px; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); }
 .today-plan.empty { background: none; padding: 0 10px; }
-.today-plan h4 { margin: 0; color: var(--text); display: flex; justify-content: space-between; }
-.today-total { display: inline-flex; align-items: center; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
-/* How far the day's tasks run past what it holds (see dayExcess): small text in a faint red outline,
-   after a warning sign in the same red. */
-.day-excess {
-  display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 2px 4px 2px 3px;
-  font-size: 10px; line-height: 12px; color: color-mix(in srgb, var(--red) 70%, transparent);
-  border: 1px solid color-mix(in srgb, var(--red) 35%, transparent); border-radius: 4px;
-}
-.day-excess .warning-icon { width: 10px; height: 10px; color: inherit; }
+/* A day's title, its warning sign right after it when the day's over full, and its total at the right
+   (see DayTotal), then in Today's the pomodoro timer. */
+.today-plan h4 { margin: 0; color: var(--text); display: flex; align-items: center; gap: 6px; }
+.today-total { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
+.today-plan h4 > .pomodoro { margin-left: 2px; }
+/* When the day's tasks run past what it holds (see dayExcess): a warning sign in a faint red. */
+.day-excess { display: inline-flex; align-items: center; color: color-mix(in srgb, var(--red) 75%, transparent); }
+.day-excess .warning-icon { width: 13px; height: 13px; color: inherit; }
 
 /* Drag and drop into and out of Today */
 .task-card { cursor: grab; }
@@ -499,11 +497,10 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 @property --drop-room { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .today-plan, .today-plan.empty { padding-bottom: calc(10px + var(--drop-room, 0px)); transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* While the timer is on: Current focus, under Today's tasks' title in their gray box (see CurrentFocus).
-   Its title in gray, with the pomodoro timer at the right of its line (see PomodoroTimer); under it,
-   what the calendar has now, on one line, and when it ends at the right. */
+   Its title in gray; under it, what the calendar has now, on one line, and when it ends at the right.
+   The pomodoro timer is at the right of Today's tasks' title line (see PomodoroTimer). */
 .pomodoro-task { display: flex; flex-direction: column; gap: 5px; }
 .pomodoro-task > p { margin: 0; }
-.pomodoro-task-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .today-plan h4.pomodoro-title { color: var(--muted); font-weight: 400; }
 .current-focus-now { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .current-focus-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -678,14 +675,15 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .event-prep { display: inline-flex; gap: 3px; align-items: center; vertical-align: middle; }
 .prep-dot { width: 6px; height: 6px; border-radius: 50%; box-sizing: border-box; border: 1px solid currentColor; }
 .prep-dot.done { background: currentColor; }
-/* The pomodoro timer, at the right of Current focus's title, on its line: the series' square, the
-   kind of block it's in, then the time left, all in the timestamps' gray, 8px apart. Pointing at
+/* The pomodoro timer, at the right of Today's tasks' title, on its line: the kind of block it's in,
+   then the time left, all in the timestamps' gray, 8px apart. Pointing at
    any of them shows its menu in a small card below. Not selectable as text. */
 .pomodoro {
   position: relative; display: flex; align-items: center; gap: 8px; height: 21px; font-size: 12px; flex-shrink: 0;
   cursor: default; user-select: none; -webkit-user-select: none;
   --pom-tint: var(--accent);
-  /* The square's gray (see .pomodoro-series), which the Focus or Break badge takes its fill from. */
+  /* The gray the Focus or Break badge takes its fill from: the window's buttons' at rest (their
+     text-color 18%), mixed into the page. */
   --pom-line: color-mix(in srgb, var(--text) 18%, var(--bg));
 }
 .pomodoro.break { --pom-tint: var(--green); }
@@ -722,9 +720,6 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .pomodoro-controls { display: flex; gap: 2px; }
 .pomodoro-controls .link-button { flex: 1; justify-content: center; padding: 5px 8px; }
 .menu-divider { margin: 3px -4px; border-top: 1px solid var(--border); }
-/* The series' square (see SeriesSquare): its lines and done quarters the gray of the window's
-   buttons at rest (their text-color 18%, here mixed into the page so lines over fills don't double). */
-.pomodoro-series { flex-shrink: 0; color: var(--pom-line); }
 @media (prefers-reduced-motion: reduce) { .pomodoro-tip { transition: none; } }
 /* The pomodoro's block on the calendar: no title, no border and no fill, just a field of small
    dots (see PomodoroField) across the calendar's width, gray at rest like the meetings over it, in
@@ -2321,7 +2316,7 @@ body .modal-backdrop:has(.understanding-modal) { z-index: 31; }
 .backlog-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); }
 .backlog-side > .detail-pane { flex: 1; }
 .backlog-side:has(> .backlog-chat-dock) > .detail-pane { padding-bottom: 16px; }
-.backlog-chat-dock { flex: 0 0 max(33.333vh, 280px); min-height: 0; display: flex; overflow: hidden; border-top: 1px solid var(--border); }
+.backlog-chat-dock { position: relative; flex: 0 0 max(33.333vh, 280px); min-height: 0; display: flex; overflow: hidden; border-top: 1px solid var(--border); }
 .backlog-chat-button { align-self: center; }
 .backlog-tools { display: flex; align-items: center; gap: 6px; }
 /* The filters by status, product area and each answer, on one line under the search, from the left;
@@ -3189,7 +3184,13 @@ a.plan-title:hover { color: var(--text); text-decoration: underline; }
 /* With the chat under them, the details end above it rather than above the fog: the Project
    context line at their foot sits as far above the chat's line as below its own. */
 .project-pane.with-chat > .project-detail-pane { padding-bottom: var(--detail-foot-gap); }
-.project-chat-pane { border-top: 1px solid var(--border); }
+.project-chat-pane { position: relative; border-top: 1px solid var(--border); }
+/* The top edge of a chat under details in a column (see ChatResizeHandle): a strip along its line
+   that takes the pointer, the line in the accent while you point at it or drag it. */
+.chat-resize { position: absolute; left: 0; right: 0; top: 0; height: 6px; z-index: 6; cursor: row-resize; touch-action: none; }
+.chat-resize::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: transparent; transition: background 0.15s 0.1s; }
+.chat-resize:is(:hover, .dragging, :focus-visible)::after { background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.chat-resize:focus-visible { outline: none; }
 /* An inbox message open beside the inbox (see InboxDetail): what they asked as its title, then who
    sent it, where and when, right over the message itself, then its actions (gray until pointed at,
    when they take their link color). Its chat takes the rest of the column: the message is as tall as it

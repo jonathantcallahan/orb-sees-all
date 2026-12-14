@@ -9,6 +9,7 @@ import { CloseIcon, Disclosure, ExternalLink, FoldLabel, HoverTip, RefreshButton
 import { Markdown } from "./Markdown";
 import { Avatar } from "./People";
 import { InDock } from "./chatDock";
+import { ChatResizeHandle, chatSize, useChatShare } from "./chatResize";
 import { JiraKey } from "./JiraIcons";
 import { epicPoints, OVERLOAD_POINTS, pointsOf, pointsTally, sizeOf } from "../sizes";
 import { SprintChat, type SprintChatAbout } from "./SprintChat";
@@ -149,6 +150,8 @@ export function EpicsArea({ running }: { running: string[] }) {
   const children = shownKey ? stored?.children[shownKey] : undefined;
   // Its chat, under its issues: an epic's, or a person's (not Unaffiliated's).
   const [chatOpen, setChatOpen] = useState(false);
+  // How tall the chat under an epic or issue is, as you last dragged it.
+  const [chatShare, setChatShare] = useChatShare("epics");
   const chatAbout: SprintChatAbout | null =
     !shown || !project
       ? null
@@ -305,7 +308,7 @@ export function EpicsArea({ running }: { running: string[] }) {
           </InDock>
         </section>
       ) : (
-        <div className={`project-pane epic-pane${chatting ? " with-chat" : ""}`}>
+        <div className={`project-pane epic-pane${chatting ? " with-chat" : ""}`} style={chatting && chatShare !== null ? { gridTemplateRows: `minmax(0, 1fr) ${chatSize(chatShare)}` } : undefined}>
           <section className="column detail-pane epic-issues-pane">
             {shown && issueShown ? (
               <IssueDetailView
@@ -345,6 +348,7 @@ export function EpicsArea({ running }: { running: string[] }) {
           </section>
           {chatting && dockAbout && chatKey && (
             <section className="detail-pane chat-dock project-chat-pane">
+              <ChatResizeHandle share={chatShare} onShare={setChatShare} />
               <InDock>
                 <SprintChat key={chatKey} chatKey={chatKey} about={dockAbout} onClose={() => (issueShown ? setIssueChatOpen(false) : setChatOpen(false))} />
               </InDock>

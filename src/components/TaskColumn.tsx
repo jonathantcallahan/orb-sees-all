@@ -27,7 +27,7 @@ import { rememberFocusTask } from "../focusMode";
 import { busyTimes, publishTodayTasks } from "../dayPlan";
 import { DayTotal } from "./DayTotal";
 import { setPomodoroTask, usePomodoroSettings } from "../pomodoro";
-import { CurrentFocus } from "./TodayColumn";
+import { CurrentFocus, PomodoroTimer } from "./TodayColumn";
 import { useProjectsOn } from "../features";
 
 function Group({
@@ -489,11 +489,12 @@ export function TaskColumn({
   );
   const todayGroup = (
     <DropZone zone="today" className={`today-plan${planned.length || pomodoroOn ? "" : " empty"}`}>
-      {/* The title, with its total, then Current focus: they stay at the top of the box while its tasks scroll under them. */}
+      {/* The title, with its total and the pomodoro timer at the right, then Current focus: they stay at the top of the box while its tasks scroll under them. */}
       <div ref={todayHead} className={`today-head${pomodoroOn ? " with-pomodoro" : ""}${todayStuck ? " stuck" : ""}`}>
         <h4 className="section-title today-heading">
           Today's tasks
           <DayTotal minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
+          {pomodoroOn && <PomodoroTimer />}
         </h4>
         {pomodoroOn && <CurrentFocus events={calendar?.events ?? []} states={taskStates} />}
       </div>
