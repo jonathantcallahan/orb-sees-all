@@ -1,6 +1,6 @@
 /**
  * Dragging tasks to reorder them, within Today, Tomorrow and All tasks or from one to another (or
- * into Today's Active pomodoro task, while a pomodoro runs), with the motion people expect from native
+ * into Today's Current focus, while the timer is on), with the motion people expect from native
  * apps:
  * - a press becomes a drag only after a few pixels, so clicks, selection and menus still work;
  * - the card lifts (a copy of its header scales up, tilts a hair and gains a deep shadow) and follows
@@ -281,7 +281,7 @@ export function TaskDragProvider({
 }
 
 /**
- * Room at the bottom of a list for a card on its way in (Today's and Tomorrow's boxes and Active pomodoro task add it
+ * Room at the bottom of a list for a card on its way in (Today's and Tomorrow's boxes and Current focus add it
  * to their padding in styles.css, each its own; see @property --drop-room).
  * Without `animate` it goes at once: on a drop, the card itself takes its place in the same frame.
  */

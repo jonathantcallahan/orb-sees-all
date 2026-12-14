@@ -574,7 +574,7 @@ function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running:
 }
 
 /**
- * The pomodoro timer, at the right of Active pomodoro task's title: a square for the series (a quarter for
+ * The pomodoro timer, at the right of Current focus's title: a square for the series (a quarter for
  * each focus session, filled as they're done), the kind of block it's in (see PhaseSelect), then the
  * time left in the timestamps' gray. Pointing at any of them shows a small menu below the pointer,
  * like Refresh's: Restart series (from the first focus session), then under a line Pause (Resume
@@ -762,7 +762,7 @@ export function TodayColumn({
           }}
         />
       )}
-      {/* The day, "Tuesday November 10" with the weekday in the darker text color. The pomodoro timer is on Active pomodoro task's line, in the tasks. */}
+      {/* The day, "Tuesday November 10" with the weekday in the darker text color. The pomodoro timer is on Current focus's line, in the tasks. */}
       <header className="column-header">
         <div>
           <h2>

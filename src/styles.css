@@ -464,7 +464,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 /* The hint's own paragraph margins would leave extra space under it. */
 .today-plan.empty > p { margin: 0; }
 .today-plan.drop { border-color: var(--muted); background: color-mix(in srgb, var(--text) 10%, transparent); }
-/* Its title, with the active pomodoro task above it, sticks at the top of the box while its tasks
+/* Its title, with Current focus under it, sticks at the top of the box while its tasks
    scroll under them, the box's top with them, and draws a hairline once it's stuck (as a chat's title
    has). Laid out where it was: the padding it adds is taken back by its margins. Stuck 2px past the
    edge (1px for useStuck to see it cut, 1px under the cover in the Tasks pane), it's 3px taller at the
@@ -472,6 +472,10 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-plan > .today-head { position: sticky; top: -2px; z-index: 3; display: flex; flex-direction: column; gap: 7px; margin: -10px -10px -7px; padding: 10px 10px 6px; border-radius: 11px 11px 0 0; border-bottom: 1px solid transparent; }
 .today-plan > .today-head.stuck { margin-bottom: -10px; padding-top: 13px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); border-bottom-color: var(--border); }
 .today-plan.drop > .today-head.stuck { background: color-mix(in srgb, var(--text) 10%, var(--surface)); }
+/* With Current focus, a line across the box's whole width under it, 10px clear of the task above and
+   the tasks below; stuck, it's the same line. */
+.today-plan > .today-head.with-pomodoro { padding-bottom: 10px; margin-bottom: 3px; border-bottom-color: var(--border); }
+.today-plan > .today-head.with-pomodoro.stuck { margin-bottom: 0; }
 /* Stuck, it's the box's top: the pane's background outside the box's rounded corners (out to its
    border), which start where its top shows, 2px down, so the tasks scrolling under it never show at
    the corners. The corners' columns are filled above that too, in case WebKit draws it a little low. */
@@ -491,17 +495,18 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-pane > .add-task::after { content: ""; position: absolute; left: -4px; right: -4px; top: 100%; height: 11px; z-index: 4; pointer-events: none; background: var(--surface); }
 .today-pane > .task-list { padding-top: 1px; }
 /* Room for a card being dragged in (taskDrag.tsx sets --drop-room), opening as the cards make way for it.
-   Each list's own: Active pomodoro task, inside Today's box, mustn't take on the room opened in Today
+   Each list's own: Current focus, inside Today's box, mustn't take on the room opened in Today
    (it would grow too, push Today's cards from under the pointer and snap the drag back to itself). */
 @property --drop-room { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .today-plan, .today-plan.empty { padding-bottom: calc(10px + var(--drop-room, 0px)); transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-/* While a pomodoro runs: the task you're focusing on, above Today's tasks in their gray box. Empty, a
+/* While the timer is on: the task you're focusing on, under Today's tasks' title in their gray box. Empty, a
    dashed slot to drag one into; it lights up while one is over it, and opens room for it. */
-.pomodoro-task { display: flex; flex-direction: column; gap: 7px; margin-bottom: 6px; border: 1px dashed transparent; border-radius: 10px; transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); padding-bottom: var(--drop-room, 0px); }
+.pomodoro-task { display: flex; flex-direction: column; gap: 7px; border: 1px dashed transparent; border-radius: 10px; transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); padding-bottom: var(--drop-room, 0px); }
 .pomodoro-task.empty { border-color: var(--border); padding: 8px; padding-bottom: calc(8px + var(--drop-room, 0px)); }
 .pomodoro-task.empty > p { margin: 0; }
-/* Its title, with the pomodoro timer at the right of its line (see PomodoroTimer). */
+/* Its title, in gray, with the pomodoro timer at the right of its line (see PomodoroTimer). */
 .pomodoro-task-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.today-plan h4.pomodoro-title { color: var(--muted); font-weight: 400; }
 .pomodoro-task.drop { border-color: var(--muted); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .pomodoro-task:not(.empty).drop { padding: 6px; padding-bottom: calc(6px + var(--drop-room, 0px)); margin: -6px -6px 0; }
 .column.drop { box-shadow: inset 0 0 0 1px var(--border); border-radius: 12px; transition: box-shadow 0.15s; }
@@ -674,7 +679,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .event-prep { display: inline-flex; gap: 3px; align-items: center; vertical-align: middle; }
 .prep-dot { width: 6px; height: 6px; border-radius: 50%; box-sizing: border-box; border: 1px solid currentColor; }
 .prep-dot.done { background: currentColor; }
-/* The pomodoro timer, at the right of Active pomodoro task's title, on its line: the series' square, the
+/* The pomodoro timer, at the right of Current focus's title, on its line: the series' square, the
    kind of block it's in, then the time left, all in the timestamps' gray, 8px apart. Pointing at
    any of them shows its menu in a small card below. Not selectable as text. */
 .pomodoro {

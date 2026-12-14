@@ -242,7 +242,7 @@ export function TaskColumn({
   const withProjects = useProjectsOn();
   // N (or ⌘N, Ctrl+N on Windows) jumps to Add a task (see appKey).
   const addTask = useRef<HTMLInputElement>(null);
-  // Today's tasks' title, with the active pomodoro task above it, sticks at the top of its box while its tasks scroll under it.
+  // Today's tasks' title, with Current focus under it, sticks at the top of its box while its tasks scroll under it.
   const [todayHead, todayStuck] = useStuck<HTMLDivElement>();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -454,8 +454,8 @@ export function TaskColumn({
   useEffect(() => {
     if (todayPlan) publishTodayTasks(today, todayPlan);
   }, [today, todayPlanKey]);
-  // While the timer is on, Active pomodoro task shows above Today's tasks, with the timer on its
-  // line. The task you're focusing on (dragged into it) shows there instead of in Today's tasks,
+  // While the timer is on, Current focus shows under Today's tasks' title, with the timer on its line
+  // and a line under it. The task you're focusing on (dragged into it) shows there instead of in the list,
   // whether a series runs or it's picked for the next; once it's done, or no longer planned for
   // today, it goes back.
   const pomodoroOn = pomodoroSettings.on;
@@ -495,21 +495,21 @@ export function TaskColumn({
   );
   const todayGroup = (
     <DropZone zone="today" className={`today-plan${planned.length || pomodoroOn ? "" : " empty"}`}>
-      {/* The active pomodoro task and the title stay at the top of the box while its tasks scroll under them. */}
-      <div ref={todayHead} className={`today-head${todayStuck ? " stuck" : ""}`}>
+      {/* The title, with its total, then Current focus: they stay at the top of the box while its tasks scroll under them. */}
+      <div ref={todayHead} className={`today-head${pomodoroOn ? " with-pomodoro" : ""}${todayStuck ? " stuck" : ""}`}>
+        <h4 className="section-title today-heading">
+          Today's tasks
+          <DayTotal minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
+        </h4>
         {pomodoroOn && (
           <DropZone zone="pomodoro" className={`pomodoro-task${focusTask ? "" : " empty"}`}>
             <div className="pomodoro-task-head">
-              <h4 className="section-title">Active pomodoro task</h4>
+              <h4 className="section-title pomodoro-title">Current focus</h4>
               <PomodoroTimer />
             </div>
             {focusTask ? card(focusTask) : <p className="muted small">Drag a task here to focus on it.</p>}
           </DropZone>
         )}
-        <h4 className="section-title today-heading">
-          Today's tasks
-          <DayTotal minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
-        </h4>
       </div>
       {todayList.length === 0 ? <p className="muted small">Drag tasks here to plan your day.</p> : todayList.map(card)}
     </DropZone>
