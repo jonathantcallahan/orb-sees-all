@@ -2,8 +2,9 @@ import { useMemo, useSyncExternalStore } from "react";
 import { SESSIONS, taskSessions, type PlanBreak, type PlanSeries, type PomodoroForPlan, type PomodoroNow } from "./pomodoro";
 
 /**
- * Today's tasks on the calendar. Each open task in Today takes what's left of its estimate of free
- * time after the one before it, in the order you arranged Today, around your meetings. With the
+ * Today's tasks on the calendar. Each open task in Today takes what's left of its estimate (half an
+ * hour with none; see UNESTIMATED_MIN) of free time after the one before it, in the order you arranged
+ * Today, around your meetings. With the
  * pomodoro timer on, a task takes it in focus sessions as the timer sizes them, each followed by a
  * break; a meeting counts as one. A focus session is split around a meeting only when every piece is
  * at least half an hour; otherwise it goes after the meeting. The space left before a meeting when
@@ -59,6 +60,9 @@ export interface DayPlan {
   dead: [number, number][];
   breaks: [number, number][];
 }
+
+/** How long the calendar gives a task in Today with no estimate, in minutes, so every open one is on it in Today's order. */
+export const UNESTIMATED_MIN = 30;
 
 export interface LayoutOptions {
   /** The timer's series, to lay each task out in its focus sessions with a break after each. Without it, each in one stretch. */

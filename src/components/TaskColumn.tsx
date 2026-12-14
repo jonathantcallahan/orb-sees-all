@@ -24,7 +24,7 @@ import { TaskCard, type CardTask } from "./TaskCard";
 import { DropZone, TaskDragProvider, type DropZoneId, type Flip } from "./taskDrag";
 import { useStuck } from "./useStuck";
 import { rememberFocusTask } from "../focusMode";
-import { busyTimes, publishTodayTasks } from "../dayPlan";
+import { busyTimes, publishTodayTasks, UNESTIMATED_MIN } from "../dayPlan";
 import { DayExcess, TodayExcess } from "./DayExcess";
 import { setPomodoroTask, usePomodoroSettings } from "../pomodoro";
 import { useProjectsOn } from "../features";
@@ -447,13 +447,15 @@ export function TaskColumn({
   const pomodoroSettings = usePomodoroSettings();
   const openMinutes = (list: CardTask[]) => list.filter((t) => !t.done).map(estimate).filter((m) => m > 0);
   const tomorrowsMeetings = nextDayMeetings;
-  // The calendar lays Today's open tasks out by their estimates, in this order (see dayPlan).
-  const todayPlan = filterProject ? null : planned.filter((t) => !t.done && estimate(t) > 0).map((t) => ({ id: t.id, title: t.title, minutes: estimate(t) }));
+  // The calendar lays Today's open tasks out by their estimates, in this order (see dayPlan); one with
+  // no estimate yet takes half an hour, so the calendar follows the order of all of them.
+  const todayTasks = planned.filter((t) => !t.done).map((t) => ({ id: t.id, title: t.title, minutes: estimate(t) || UNESTIMATED_MIN }));
+  const todayPlan = filterProject ? null : todayTasks;
   const todayPlanKey = JSON.stringify(todayPlan);
   useEffect(() => {
     if (todayPlan) publishTodayTasks(today, todayPlan);
   }, [today, todayPlanKey]);
-  // The task the calendar has next is Today's first open one with an estimate (Current focus, above
+  // The task the calendar has next is Today's first open one (Current focus, above
   // the calendar's date, shows what it has now): the timer sizes its focus sessions for it, and
   // focus mode names it.
   const nextTask = todayPlan?.[0] ?? null;
@@ -491,7 +493,7 @@ export function TaskColumn({
       <div ref={todayHead} className={`today-head${todayStuck ? " stuck" : ""}`}>
         <h4 className="section-title today-heading">
           Today's tasks
-          <TodayExcess tasks={planned.filter((t) => !t.done && estimate(t) > 0).map((t) => ({ id: t.id, title: t.title, minutes: estimate(t) }))} events={calendar?.events ?? []} meetingsKnown={!!calendar} />
+          <TodayExcess tasks={todayTasks} events={calendar?.events ?? []} meetingsKnown={!!calendar} />
         </h4>
       </div>
       {planned.length === 0 ? <p className="muted small">Drag tasks here to plan your day.</p> : planned.map(card)}
