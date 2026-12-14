@@ -2688,6 +2688,10 @@ button.epic-row-title.issue-open:focus-visible { outline: 2px solid color-mix(in
 .detail-pane { min-width: 0; min-height: 0; overflow-y: auto; padding: 16px 18px; }
 /* A pane that's also a column keeps the column's room under its last card, to scroll it clear of the fog. */
 .column.detail-pane { padding-bottom: calc(var(--mist-height) + 24px); }
+/* In Tasks' Today pane, as in the Tasks column, the header and add box stay put and only the tasks
+   scroll: the list runs down under the fog, which it pads its own end clear of, rather than stopping
+   short of it at a hard edge. */
+.column.detail-pane.today-pane { overflow: hidden; padding-bottom: 0; }
 .detail-pane + .detail-pane { border-left: 1px solid var(--border); }
 /* The Updates area's chat dock: the chat fills it, inline rather than as a window. */
 .chat-dock { padding: 0; display: flex; overflow: hidden; }
