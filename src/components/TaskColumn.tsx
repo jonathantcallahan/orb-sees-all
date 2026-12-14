@@ -241,7 +241,7 @@ export function TaskColumn({
   const withProjects = useProjectsOn();
   // N (or ⌘N, Ctrl+N on Windows) jumps to Add a task (see appKey).
   const addTask = useRef<HTMLInputElement>(null);
-  // Today's tasks' title, with Current focus under it, sticks at the top of its box while its tasks scroll under it.
+  // Today's tasks' title sticks at the top of its box while its tasks scroll under it.
   const [todayHead, todayStuck] = useStuck<HTMLDivElement>();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -453,7 +453,7 @@ export function TaskColumn({
   useEffect(() => {
     if (todayPlan) publishTodayTasks(today, todayPlan);
   }, [today, todayPlanKey]);
-  // The task the calendar has next is Today's first open one with an estimate (Current focus, under
+  // The task the calendar has next is Today's first open one with an estimate (Current focus, above
   // the calendar's date, shows what it has now): the timer sizes its focus sessions for it, and
   // focus mode names it.
   const nextTask = todayPlan?.[0] ?? null;

@@ -606,7 +606,7 @@ function FocusKind({ kind }: { kind: keyof typeof KIND_LETTERS }) {
 }
 
 /**
- * Current focus, under the calendar's date while the timer is on: what the calendar has now (see
+ * Current focus, above the calendar's date while the timer is on: what the calendar has now (see
  * nowOnCalendar), a meeting, a task's block, a break or a dead zone, after a little icon spelling
  * which (MEET, TASK, REST or FREE; see FocusKind), and on a row of its own under it the timer's
  * controls (see PomodoroTimer), then a countdown.
@@ -780,7 +780,9 @@ export function TodayColumn({
           }}
         />
       )}
-      {/* The day, "Tuesday November 10" with the weekday in the darker text color, and under it, while the timer is on, Current focus. */}
+      {/* While the timer is on, Current focus, above the day. */}
+      {pomodoroOn && <CurrentFocus events={events} states={taskStates} />}
+      {/* The day, "Tuesday November 10" with the weekday in the darker text color. */}
       <header className="column-header">
         <div>
           <h2>
@@ -795,7 +797,6 @@ export function TodayColumn({
           </h2>
         </div>
       </header>
-      {pomodoroOn && <CurrentFocus events={events} states={taskStates} />}
 
       {!calendar && <p className="muted small">{busy ? "Reading your calendar…" : "No calendar loaded for today yet."}</p>}
       {calendar && events.length === 0 && <p className="muted small">No meetings today.</p>}

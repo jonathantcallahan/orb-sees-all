@@ -494,7 +494,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
    Each list's own: it isn't inherited. */
 @property --drop-room { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .today-plan, .today-plan.empty { padding-bottom: calc(10px + var(--drop-room, 0px)); transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-/* While the timer is on: Current focus, under the calendar's date (see CurrentFocus).
+/* While the timer is on: Current focus, above the calendar's date (see CurrentFocus).
    Its title small and gray, as the calendar's labels; under it, what the calendar has now, on one
    line, and under that, on the left, the pomodoro timer's controls (see PomodoroTimer), then its
    countdown in the timestamps' gray (dimmer while paused). */
