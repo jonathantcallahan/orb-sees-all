@@ -530,7 +530,7 @@ function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running:
 }
 
 /**
- * The pomodoro timer's controls, on Current focus's second row just after its countdown (see CurrentFocus):
+ * The pomodoro timer's controls, on Current focus's second row just before its countdown (see CurrentFocus):
  * the kind of block it's in (see PhaseSelect). Pointing at it shows a
  * small menu below the pointer, like Refresh's: Restart series (from the first focus session), then
  * under a line Pause (Resume while paused), Restart timer (the block it's in, from its full length),
@@ -608,8 +608,8 @@ function FocusKind({ kind }: { kind: keyof typeof KIND_LETTERS }) {
 /**
  * Current focus, under the calendar's date while the timer is on: what the calendar has now (see
  * nowOnCalendar), a meeting, a task's block, a break or a dead zone, after a little icon spelling
- * which (MEET, TASK, REST or FREE; see FocusKind), and on a row of its own under it a countdown,
- * then the timer's controls (see PomodoroTimer).
+ * which (MEET, TASK, REST or FREE; see FocusKind), and on a row of its own under it the timer's
+ * controls (see PomodoroTimer), then a countdown.
  * During a meeting it counts down to the meeting's end; otherwise, while a series runs (or is
  * paused), the pomodoro timer's time left; stopped, to the end of what the calendar has. In a dead
  * zone before a meeting it has neither the controls nor a countdown, so no second row. It follows
@@ -642,12 +642,12 @@ export function CurrentFocus({ events, states }: { events: CalendarEvent[]; stat
       </div>
       {!dead && (
         <div className={`current-focus-controls${paused ? " paused" : ""}`}>
+          <PomodoroTimer events={events} />
           {countdown && (
             <span className="pomodoro-time timestamp" role="timer" aria-label={`${name ?? "Nothing on the calendar"}, ${countdown} left${paused ? ", paused" : ""}`}>
               {countdown}
             </span>
           )}
-          <PomodoroTimer events={events} />
         </div>
       )}
     </div>
