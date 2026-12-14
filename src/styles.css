@@ -444,14 +444,18 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 /* Today's plan at the top of Tasks */
 .today-plan { display: flex; flex-direction: column; gap: 7px; padding: 10px; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); }
 .today-plan.empty { background: none; padding: 0 10px; }
-/* A day's title, its warning sign right after it when the day's over full, and its total at the right
-   (see DayTotal), then in Today's the pomodoro timer. */
+/* A day's title, right after it by how much the day's over full (see DayExcess), and in Today's the
+   pomodoro timer at the right. */
 .today-plan h4 { margin: 0; color: var(--text); display: flex; align-items: center; gap: 6px; }
-.today-total { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
-.today-plan h4 > .pomodoro { margin-left: 2px; }
-/* When the day's tasks run past what it holds (see dayExcess): a warning sign in a faint red. */
-.day-excess { display: inline-flex; align-items: center; color: color-mix(in srgb, var(--red) 75%, transparent); }
-.day-excess .warning-icon { width: 13px; height: 13px; color: inherit; }
+.today-plan h4 > .pomodoro { margin-left: auto; }
+/* By how much: small text after a warning sign, in a faint red outline. */
+.day-excess {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px 2px 3px;
+  font-size: 10px; line-height: 12px; text-transform: none; letter-spacing: 0; font-weight: 400;
+  color: color-mix(in srgb, var(--red) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--red) 35%, transparent); border-radius: 4px;
+}
+.day-excess .warning-icon { width: 10px; height: 10px; color: inherit; }
 
 /* Drag and drop into and out of Today */
 .task-card { cursor: grab; }

@@ -25,7 +25,7 @@ import { DropZone, TaskDragProvider, type DropZoneId, type Flip } from "./taskDr
 import { useStuck } from "./useStuck";
 import { rememberFocusTask } from "../focusMode";
 import { busyTimes, publishTodayTasks } from "../dayPlan";
-import { DayTotal } from "./DayTotal";
+import { DayExcess } from "./DayExcess";
 import { setPomodoroTask, usePomodoroSettings } from "../pomodoro";
 import { CurrentFocus, PomodoroTimer } from "./TodayColumn";
 import { useProjectsOn } from "../features";
@@ -493,7 +493,7 @@ export function TaskColumn({
       <div ref={todayHead} className={`today-head${pomodoroOn ? " with-pomodoro" : ""}${todayStuck ? " stuck" : ""}`}>
         <h4 className="section-title today-heading">
           Today's tasks
-          <DayTotal minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
+          <DayExcess minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
           {pomodoroOn && <PomodoroTimer />}
         </h4>
         {pomodoroOn && <CurrentFocus events={calendar?.events ?? []} states={taskStates} />}
@@ -505,7 +505,7 @@ export function TaskColumn({
     <DropZone zone="tomorrow" className={`today-plan tomorrow-plan${tomorrowTasks.length ? "" : " empty"}`}>
       <h4 className="section-title today-heading">
         {nextDayName === "Monday" ? "Monday's tasks" : "Tomorrow's tasks"}
-        <DayTotal minutes={openMinutes(tomorrowTasks)} busy={busyTimes(tomorrowsMeetings ?? [])} lengths={pomodoroSettings} meetingsKnown={!!tomorrowsMeetings} />
+        <DayExcess minutes={openMinutes(tomorrowTasks)} busy={busyTimes(tomorrowsMeetings ?? [])} lengths={pomodoroSettings} meetingsKnown={!!tomorrowsMeetings} />
       </h4>
       {tomorrowTasks.length === 0 ? <p className="muted small">Drag tasks here to plan {nextDayName}.</p> : tomorrowTasks.map(card)}
     </DropZone>
