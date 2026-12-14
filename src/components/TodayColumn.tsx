@@ -607,7 +607,7 @@ function FocusKind({ kind }: { kind: keyof typeof KIND_LETTERS }) {
 }
 
 /**
- * Current focus, under Today's tasks' title while the timer is on: what the calendar has now (see
+ * Current focus, above Add a task at the top of Tasks while the timer is on: what the calendar has now (see
  * nowOnCalendar), a meeting, a task's block, a break or a dead zone, after a little icon spelling
  * which (MEET, TASK, REST or FREE; see FocusKind), and at the right the timer's
  * controls (see PomodoroTimer), then a countdown.

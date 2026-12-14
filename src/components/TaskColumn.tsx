@@ -454,8 +454,8 @@ export function TaskColumn({
   useEffect(() => {
     if (todayPlan) publishTodayTasks(today, todayPlan);
   }, [today, todayPlanKey]);
-  // While the timer is on, Current focus shows under Today's tasks' title what the calendar has now
-  // (see CurrentFocus), with a line under it. The task the calendar has next is Today's first open
+  // While the timer is on, Current focus shows above Add a task what the calendar has now
+  // (see CurrentFocus). The task the calendar has next is Today's first open
   // one with an estimate: the timer sizes its focus sessions for it, and focus mode names it.
   const pomodoroOn = pomodoroSettings.on;
   const nextTask = todayPlan?.[0] ?? null;
@@ -488,14 +488,13 @@ export function TaskColumn({
     />
   );
   const todayGroup = (
-    <DropZone zone="today" className={`today-plan${planned.length || pomodoroOn ? "" : " empty"}`}>
-      {/* The title, with by how much the day runs over, then Current focus: they stay at the top of the box while its tasks scroll under them. */}
-      <div ref={todayHead} className={`today-head${pomodoroOn ? " with-pomodoro" : ""}${todayStuck ? " stuck" : ""}`}>
+    <DropZone zone="today" className={`today-plan${planned.length ? "" : " empty"}`}>
+      {/* The title, with by how much the day runs over: it stays at the top of the box while its tasks scroll under it. */}
+      <div ref={todayHead} className={`today-head${todayStuck ? " stuck" : ""}`}>
         <h4 className="section-title today-heading">
           Today's tasks
           <DayExcess minutes={openMinutes(planned)} busy={busyTimes(calendar?.events ?? [])} lengths={pomodoroSettings} meetingsKnown={!!calendar} />
         </h4>
-        {pomodoroOn && <CurrentFocus events={calendar?.events ?? []} states={taskStates} />}
       </div>
       {planned.length === 0 ? <p className="muted small">Drag tasks here to plan your day.</p> : planned.map(card)}
     </DropZone>
@@ -628,6 +627,8 @@ export function TaskColumn({
         {headerExtra && <div className="header-extra">{headerExtra}</div>}
       </header>
   );
+  // While the timer is on, Current focus sits above Add a task (see CurrentFocus).
+  const focusBox = pomodoroOn && <CurrentFocus events={calendar?.events ?? []} states={taskStates} />;
   const addBox = (
       <form
         className="add-task"
@@ -652,6 +653,7 @@ export function TaskColumn({
         <div className="detail-split">
           <section className="column detail-pane today-pane">
             {header}
+            {focusBox}
             {addBox}
             <div className="task-list">
               {todayGroup}
@@ -688,9 +690,10 @@ export function TaskColumn({
     <DropZone zone="rest" className="column tasks-column">
       <Inbox replies={adhoc.replies} states={taskStates} taskIds={new Set(adhoc.tasks.map((t) => t.id))} onChange={onChange} />
       {header}
+      {focusBox}
       {addBox}
 
-      {/* The inbox, header and add box stay put; only the tasks below them scroll. */}
+      {/* The inbox, header, Current focus and add box stay put; only the tasks below them scroll. */}
       <div className="task-list">
       {filterProject ? (
         <>

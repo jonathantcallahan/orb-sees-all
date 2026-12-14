@@ -472,8 +472,6 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-plan > .today-head { position: sticky; top: -2px; z-index: 3; display: flex; flex-direction: column; gap: 7px; margin: -10px -10px -7px; padding: 10px 10px 6px; border-radius: 11px 11px 0 0; border-bottom: 1px solid transparent; }
 .today-plan > .today-head.stuck { margin-bottom: -10px; padding-top: 13px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); border-bottom-color: var(--border); }
 .today-plan.drop > .today-head.stuck { background: color-mix(in srgb, var(--text) 10%, var(--surface)); }
-/* With Current focus's card, 10px clear of the tasks below. */
-.today-plan > .today-head.with-pomodoro { padding-bottom: 10px; }
 /* Stuck, it's the box's top: the pane's background outside the box's rounded corners (out to its
    border), which start where its top shows, 2px down, so the tasks scrolling under it never show at
    the corners. The corners' columns are filled above that too, in case WebKit draws it a little low. */
@@ -496,7 +494,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
    Each list's own: it isn't inherited. */
 @property --drop-room { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .today-plan, .today-plan.empty { padding-bottom: calc(10px + var(--drop-room, 0px)); transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-/* While the timer is on: Current focus, under Today's tasks' title in their gray box (see CurrentFocus).
+/* While the timer is on: Current focus, above Add a task at the top of Tasks (see CurrentFocus).
    Its title small and gray, as the calendar's labels; under it, what the calendar has now, on one
    line, and at the right the pomodoro timer's controls (see PomodoroTimer), then its countdown in the
    timestamps' gray (dimmer while paused). */
@@ -506,7 +504,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 4px 12px rgb(0 0 0 / 0.1);
 }
-.today-plan h4.pomodoro-title { color: var(--muted); font-weight: 400; font-size: 10px; line-height: 12px; }
+.pomodoro-task > h4.pomodoro-title { margin: 0; color: var(--muted); font-weight: 400; font-size: 10px; line-height: 12px; }
 .current-focus-now { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .current-focus-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 200; }
 /* Before it, a little icon spelling what kind of time it is in a 2x2 grid of letters: MEET, TASK,
