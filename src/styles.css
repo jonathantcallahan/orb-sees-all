@@ -472,10 +472,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-plan > .today-head { position: sticky; top: -2px; z-index: 3; display: flex; flex-direction: column; gap: 7px; margin: -10px -10px -7px; padding: 10px 10px 6px; border-radius: 11px 11px 0 0; border-bottom: 1px solid transparent; }
 .today-plan > .today-head.stuck { margin-bottom: -10px; padding-top: 13px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); border-bottom-color: var(--border); }
 .today-plan.drop > .today-head.stuck { background: color-mix(in srgb, var(--text) 10%, var(--surface)); }
-/* With Current focus, a line across the box's whole width under it, 10px clear of it and of the
-   tasks below; stuck, it's the same line. */
-.today-plan > .today-head.with-pomodoro { padding-bottom: 10px; margin-bottom: 3px; border-bottom-color: var(--border); }
-.today-plan > .today-head.with-pomodoro.stuck { margin-bottom: 0; }
+/* With Current focus's card, 10px clear of the tasks below. */
+.today-plan > .today-head.with-pomodoro { padding-bottom: 10px; }
 /* Stuck, it's the box's top: the pane's background outside the box's rounded corners (out to its
    border), which start where its top shows, 2px down, so the tasks scrolling under it never show at
    the corners. The corners' columns are filled above that too, in case WebKit draws it a little low. */
