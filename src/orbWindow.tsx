@@ -3,10 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { PomodoroStrip } from "./components/PomodoroStrip";
+import { FloatingFocus } from "./components/FloatingFocus";
 import { PressureBlob } from "./components/PressureBlob";
-import { onOrb, onStrip, startsDrag, type FloatingOrbState } from "./orbMode";
-import { seriesAt } from "./pomodoro";
+import { focusCard, onOrb, startsDrag, type FloatingOrbState } from "./orbMode";
 
 /** Whether this window is on screen. It's hidden, not closed, while the app is open. */
 function useShown(): boolean {
@@ -19,7 +18,7 @@ function useShown(): boolean {
   return shown;
 }
 
-/** This window's size, kept up to date: it changes each time the orb floats, with the room it makes for the pomodoro. */
+/** This window's size, kept up to date: it changes each time the orb floats, with the room it makes for Current focus. */
 function useWindowSize(): { width: number; height: number } {
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   useEffect(() => {
@@ -32,8 +31,8 @@ function useWindowSize(): { width: number; height: number } {
 
 /**
  * The floating orb (see orbMode): the app's orb alone in a small transparent window, without its
- * stats bars, and the pomodoro tucked under its left while one runs. Dragging it moves it; clicking
- * it, or the pomodoro, brings the app back. It draws only while shown.
+ * stats bars, and Current focus tucked under its left while a pomodoro runs (see FloatingFocus).
+ * Dragging it moves it; clicking it, or Current focus, brings the app back. It draws only while shown.
  */
 function FloatingOrb() {
   const [state, setState] = useState<FloatingOrbState | null>(null);
@@ -64,7 +63,7 @@ function FloatingOrb() {
   }, [drawn]);
 
   if (!drawn) return null;
-  // The orb's box, right of the room the window makes for the pomodoro.
+  // The orb's box, right of the room the window makes for Current focus.
   const room = Math.min(state.room ?? 0, size.width);
   const box = { left: room, top: 0, width: size.width - room, height: size.height };
   return (
@@ -82,15 +81,16 @@ function FloatingOrb() {
       onPointerUp={(e) => {
         const pressed = press.current;
         press.current = null;
-        // The pomodoro, tucked under the orb, brings the app back too.
-        const onTimer = seriesAt(state.pomodoro, Date.now()) !== null && onStrip(e.clientX, e.clientY, box);
-        if (pressed && (onOrb(e.clientX, e.clientY, box) || onTimer)) {
+        // Current focus, tucked under the orb, brings the app back too.
+        const card = document.querySelector(".floating-focus")?.getBoundingClientRect();
+        const onCard = !!card && e.clientX >= card.left && e.clientX <= card.right && e.clientY >= card.top && e.clientY <= card.bottom;
+        if (pressed && (onOrb(e.clientX, e.clientY, box) || onCard)) {
           invoke("leave_orb_mode").catch(() => {});
         }
       }}
     >
       {/* Under the orb, which is drawn over its right edge. */}
-      {state.pomodoro && <PomodoroStrip series={state.pomodoro} box={box} />}
+      {state.pomodoro && state.focus && <FloatingFocus series={state.pomodoro} calendar={state.focus} left={box.left + focusCard(box.width, box.height).left} />}
       <div className="floating-orb-box" style={{ left: box.left, width: box.width }}>
         <PressureBlob pressure={state.pressure} look={state.look} working={state.working} bars={false} />
       </div>

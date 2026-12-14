@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DRAG_THRESHOLD, floatingRoom, ORB_HIT_RADIUS, onOrb, onStrip, pomodoroStrip, ROUND_RADIUS, SHADOW_ROOM, startsDrag, STRIP_DOTS, stripRoom, TIMER_MOULDING, TUCK } from "./orbMode";
+import { CARD_WIDTH, cardRoom, DRAG_THRESHOLD, floatingRoom, focusCard, ORB_HIT_RADIUS, onOrb, ROUND_RADIUS, SHADOW_ROOM, startsDrag, TUCK } from "./orbMode";
 import { pauseClock, startClock, type PomodoroSeries } from "./pomodoro";
-import { FIELD_STEP } from "./components/PomodoroField";
 
 /** The orb's box in the Today column: 285px tall, as wide as the column allows. */
 const box = { left: 20, top: 51, width: 245, height: 285 };
@@ -35,100 +34,48 @@ describe("pressing the floating orb", () => {
   });
 });
 
-describe("the pomodoro beside the floating orb", () => {
+describe("Current focus beside the floating orb", () => {
   /** A round orb's left edge in its 285px box. */
   const orbEdge = 285 / 2 - 285 * ROUND_RADIUS;
 
-  it("is three dots wide", () => {
-    expect(pomodoroStrip(285, 285).dots.width).toBe(STRIP_DOTS * FIELD_STEP);
-    expect(STRIP_DOTS).toBe(3);
+  it("is a card of its own width", () => {
+    expect(focusCard(285, 285).width).toBe(CARD_WIDTH);
   });
 
-  it("sits on a canvas a dot step bigger than its dots all round, in the gilt moulding", () => {
-    const strip = pomodoroStrip(285, 285);
-
-    expect([strip.dots.left, strip.dots.top]).toEqual([FIELD_STEP, FIELD_STEP]);
-    expect(strip.canvas).toEqual({ width: strip.dots.width + 2 * FIELD_STEP, height: strip.dots.height + 2 * FIELD_STEP });
-    expect(strip.moulding).toBe(TIMER_MOULDING);
-    expect([strip.width, strip.height]).toEqual([strip.canvas.width + 2 * TIMER_MOULDING, strip.canvas.height + 2 * TIMER_MOULDING]);
-  });
-
-  it("is about as tall as a calm orb, in whole rows of dots, centered on it", () => {
-    const strip = pomodoroStrip(285, 285);
-
-    expect(strip.dots.height).toBe(144);
-    expect(strip.dots.height % FIELD_STEP).toBe(0);
-    // On whole pixels, so within half a pixel of the orb's center.
-    expect(Math.abs(strip.top + strip.height / 2 - 285 / 2)).toBeLessThanOrEqual(0.5);
-  });
-
-  it("tucks its frame's right edge under a round orb's left edge", () => {
-    const strip = pomodoroStrip(285, 285);
+  it("tucks its right edge under a round orb's left edge", () => {
+    const card = focusCard(285, 285);
 
     // On whole pixels, so within half a pixel.
-    expect(Math.abs(strip.left + strip.width - (orbEdge + TUCK))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(card.left + card.width - (orbEdge + TUCK))).toBeLessThanOrEqual(0.5);
   });
 
-  it("hides its right side's moulding under a round orb", () => {
-    const strip = pomodoroStrip(285, 285);
+  it("has the window make room on the left for the card and its shadow", () => {
+    const room = cardRoom(285, 285);
 
-    expect(strip.left + strip.width - TIMER_MOULDING).toBeGreaterThan(orbEdge);
+    expect(room + focusCard(285, 285).left).toBe(SHADOW_ROOM);
   });
 
-  it("keeps its dots clear of a round orb", () => {
-    const strip = pomodoroStrip(285, 285);
-
-    expect(strip.left + strip.moulding + strip.dots.left + strip.dots.width).toBeLessThan(orbEdge);
-  });
-
-  it("fits beside the orb in its box, with room for its shadow", () => {
-    expect(pomodoroStrip(285, 285).left).toBeGreaterThanOrEqual(SHADOW_ROOM);
-    expect(stripRoom(285, 285)).toBe(0);
-  });
-
-  it("has the window make room on the left for its frame and shadow beside an orb in a narrow box", () => {
-    const room = stripRoom(200, 285);
-
-    expect(room + pomodoroStrip(200, 285).left).toBe(SHADOW_ROOM);
+  it("needs no room beside an orb in a box wide enough for it", () => {
+    expect(cardRoom(700, 285)).toBe(0);
   });
 });
 
-describe("clicking the pomodoro beside the floating orb", () => {
-  // The orb's box right of 30px of room the window makes for the pomodoro.
-  const box = { left: 30, top: 0, width: 200, height: 285 };
-  const strip = pomodoroStrip(200, 285);
-  const left = box.left + strip.left;
-
-  it("lands on it anywhere on its frame", () => {
-    expect(onStrip(left + 1, strip.top + 1, box)).toBe(true);
-    expect(onStrip(left + strip.width - 1, strip.top + strip.height - 1, box)).toBe(true);
-  });
-
-  it("misses it just past its left edge", () => {
-    expect(onStrip(left - 1, strip.top + strip.height / 2, box)).toBe(false);
-  });
-
-  it("misses it just above it", () => {
-    expect(onStrip(left + strip.width / 2, strip.top - 1, box)).toBe(false);
-  });
-});
-
-describe("the room the floating orb's window makes for the pomodoro", () => {
+describe("the room the floating orb's window makes for Current focus", () => {
   const settings = { on: true, focusMin: 25, breakMin: 5 };
   const now = new Date(2026, 11, 8, 15, 0).getTime();
   const running: PomodoroSeries = { clock: startClock(now - 10 * 60_000), settings };
-  // An orb in a box too narrow for the pomodoro beside it, so the window makes room.
+  // An orb in a box too narrow for Current focus beside it, so the window makes room.
   const narrow = { width: 200, height: 285 };
 
-  it("is the pomodoro's while one runs", () => {
-    expect(floatingRoom(narrow.width, narrow.height, running, now)).toBe(stripRoom(narrow.width, narrow.height));
-    expect(stripRoom(narrow.width, narrow.height)).toBeGreaterThan(0);
+  it("is the card's while a pomodoro runs", () => {
+    expect(floatingRoom(narrow.width, narrow.height, running, now)).toBe(cardRoom(narrow.width, narrow.height));
+    expect(cardRoom(narrow.width, narrow.height)).toBeGreaterThan(0);
   });
 
-  it("is the pomodoro's while one is paused", () => {
+  it("is the card's while a pomodoro is paused", () => {
     const paused = { ...running, clock: pauseClock(running.clock, now) };
 
-    expect(floatingRoom(narrow.width, narrow.height, paused, now)).toBe(stripRoom(narrow.width, narrow.height));
+    expect(floatingRoom(narrow.width, narrow.height, paused, now)).toBe(cardRoom(narrow.width, narrow.height));
   });
 
   it("is none without a pomodoro", () => {

@@ -134,6 +134,11 @@ export interface PomodoroNow {
 
 const isLongBreak = (index: number) => index === SERIES.length - 1;
 
+/** The break the timer is in at \`t\`, as the calendar lays tasks out after it: none during focus. */
+export function restOf(t: PomodoroNow): PlanBreak | null {
+  return t.phase === "focus" ? null : { from: t.start, to: t.end, long: isLongBreak(t.index) };
+}
+
 /** How long block \`index\` of the series is, before any sizing for a task. */
 const blockMs = (index: number, s: PomodoroSettings) =>
   (SERIES[index] === "focus" ? s.focusMin : isLongBreak(index) ? Math.max(s.breakMin, LONG_BREAK_MIN) : s.breakMin) * MIN;
@@ -626,7 +631,7 @@ function forPlan(s: Stored, now: number): PomodoroForPlan {
     task: s.task,
     start: running ? t.start : focusing ? null : t.end,
     focusing,
-    rest: focusing ? null : { from: t.start, to: t.end, long: isLongBreak(t.index) },
+    rest: restOf(t),
     series: { session: focusing ? t.session : (t.session + 1) % SESSIONS, ...lengths },
   };
 }

@@ -73,8 +73,9 @@ const freezeAt = (i: number, j: number, ahead: number) =>
  * color comes from the CSS (see .pomodoro-field). \`doneY\` is how far down the block now is, in px.
  * With \`rainbow\` (focus mode's breaks), each dot takes its color from drifting patches of pastel
  * color instead (see PATCHES), their saturation and lightness from the CSS (--rainbow-s, --rainbow-l).
+ * With \`across\` it fills from left to right instead, \`doneY\` then how far along from the left it is.
  */
-export function PomodoroField({ doneY, still = false, rainbow = false }: { doneY: () => number; still?: boolean; rainbow?: boolean }) {
+export function PomodoroField({ doneY, still = false, rainbow = false, across = false }: { doneY: () => number; still?: boolean; rainbow?: boolean; across?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(doneY);
   latest.current = doneY;
@@ -142,10 +143,10 @@ export function PomodoroField({ doneY, still = false, rainbow = false }: { doneY
       const x0 = FIELD_STEP / 2;
       const y0 = (h - rows * FIELD_STEP + FIELD_STEP) / 2;
       const drawnWith = `${color}|${el.width}x${el.height}|${covered.map((r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(",")).join(";")}`;
-      const ahead = Math.min(Math.max(h * FREEZE_AHEAD, FREEZE_AHEAD_PX[0]), FREEZE_AHEAD_PX[1]);
+      const ahead = Math.min(Math.max((across ? w : h) * FREEZE_AHEAD, FREEZE_AHEAD_PX[0]), FREEZE_AHEAD_PX[1]);
       // The rows done and steady in this frame, past the last straggler. None in a rainbow, whose colors
-      // drift over the done dots too.
-      const steadyRows = rainbow ? 0 : Math.min(Math.max(Math.floor((done - ahead / 2 - SETTLE - 1 - y0) / FIELD_STEP) + 1, 0), rows);
+      // drift over the done dots too, or filling across, where every row has dots on both sides of the edge.
+      const steadyRows = rainbow || across ? 0 : Math.min(Math.max(Math.floor((done - ahead / 2 - SETTLE - 1 - y0) / FIELD_STEP) + 1, 0), rows);
       // All of it again when what it's drawn with has changed, or the edge has gone back up (Restart timer).
       if (drawnWith !== keptWith || steadyRows < kept) {
         kept = 0;
@@ -194,7 +195,7 @@ export function PomodoroField({ doneY, still = false, rainbow = false }: { doneY
             }
           }
           // 0 once it's frozen, 1 while it pulses: past its freeze point (see freezeAt), it settles.
-          const pulsing = smooth(-SETTLE, SETTLE, y - done - freezeAt(i, j, ahead));
+          const pulsing = smooth(-SETTLE, SETTLE, (across ? x : y) - done - freezeAt(i, j, ahead));
           // Each dot on its own beat, a few seconds long, from a speck to a full dot and back.
           const beat = 0.5 + 0.5 * Math.sin(clock * (0.9 + 1.6 * dotRandom(i, j, 1)) + dotRandom(i, j, 2) * Math.PI * 2);
           // Done: full dots (r 1, at 55%). A rainbow's pulse comes up stronger, so its colors show.
@@ -226,6 +227,6 @@ export function PomodoroField({ doneY, still = false, rainbow = false }: { doneY
       window.clearTimeout(wait);
       resized.disconnect();
     };
-  }, [still, rainbow]);
+  }, [still, rainbow, across]);
   return <canvas ref={canvas} className="pomodoro-field" aria-hidden />;
 }

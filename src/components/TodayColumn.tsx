@@ -8,7 +8,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
 import { dayRange, layoutDay, nowOffset } from "../calendar";
-import { busyTimes, meetingNow, nowOnCalendar, planDay, spanWithout, trackCalendar, useKeptBlocks, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
+import { busyTimes, focusCalendar, focusNow, meetingNow, nowOnCalendar, planDay, spanWithout, trackCalendar, useKeptBlocks, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
+import { FocusKind } from "./FocusKind";
 import type { CalendarDay, CalendarEvent } from "../schema";
 import { stateOf, type Pressure, type TaskState } from "../tasks";
 import { MediaIcon, Spinner } from "./common";
@@ -435,9 +436,9 @@ function minutesInDay(t: number, range: DayRange): number {
 
 /** Where a block from \`from\` to \`to\` sits on the calendar, in px, or null when it isn't on today. */
 /**
- * A dead zone before a meeting, or a long break, on the calendar: its lines, and its name at the
- * top left when there's room. It tells the lines where the name ends, so they fade out around it
- * (see .dead-zone).
+ * A dead zone before a meeting, or a long break, on the calendar, with its name at the top left when
+ * there's room: before a meeting, a faint outline like a meeting's; a long break, its lines, which it
+ * tells where the name ends, so they fade out around it (see .dead-zone).
  */
 function DeadZone({ name, when, style, long = false }: { name: string; when: string; style: { top: number; height: number }; long?: boolean }) {
   const zone = useRef<HTMLDivElement>(null);
@@ -449,7 +450,7 @@ function DeadZone({ name, when, style, long = false }: { name: string; when: str
     zone.current?.style.setProperty("--title-bottom", el ? `${el.offsetTop + el.offsetHeight}px` : "");
   }, [named, name]);
   return (
-    <div ref={zone} className={`dead-zone${long ? " long-break" : ""}`} title={when} style={{ ...style, left: 0, width: "calc(100% - 2px)" }}>
+    <div ref={zone} className={`dead-zone ${long ? "long-break" : "pre-meeting"}`} title={when} style={{ ...style, left: 0, width: "calc(100% - 2px)" }}>
       {named && (
         <span ref={label} className="event-name">
           {name}
@@ -592,19 +593,6 @@ export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
   );
 }
 
-/** What kind of time it is, as Current focus's little icon spells it in a 2x2 grid of letters. */
-const KIND_LETTERS = { meeting: "MEET", task: "TASK", break: "REST", dead: "FREE" } as const;
-
-function FocusKind({ kind }: { kind: keyof typeof KIND_LETTERS }) {
-  return (
-    <span className={`focus-kind ${kind}`} aria-hidden>
-      {[...KIND_LETTERS[kind]].map((letter, i) => (
-        <span key={i}>{letter}</span>
-      ))}
-    </span>
-  );
-}
-
 /**
  * Current focus, above the calendar's date while the timer is on: what the calendar has now (see
  * nowOnCalendar), a meeting, a task's block, a break or a dead zone, after a little icon spelling
@@ -621,11 +609,8 @@ export function CurrentFocus({ events, states }: { events: CalendarEvent[]; stat
   const forPlan = usePomodoroForPlan(now.getTime());
   const timer = usePomodoro();
   const at = nowOnCalendar(plan, events, forPlan.rest, now.getTime());
-  // A dead zone before a meeting is for the small things.
-  const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.long ? "Long break" : "Break") : "Admin tasks, message responses, organization";
+  const { name, left, paused } = focusNow(at, timer, now.getTime());
   const dead = at?.kind === "dead";
-  const left = dead ? null : at?.kind === "meeting" ? at.until - now.getTime() : timer ? timer.remainingMs : at ? at.until - now.getTime() : null;
-  const paused = at?.kind !== "meeting" && !!timer?.paused;
   const countdown = left === null ? null : formatRemaining(left);
   return (
     <div className="pomodoro-task">
@@ -759,7 +744,11 @@ export function TodayColumn({
   const pomodoroActive = usePomodoroActive();
   const calendarStatus = useJobStatus("calendar");
   const events = calendar?.day.events ?? [];
-  useFloatingOrbState({ look: orbLook, pressure, working });
+  // While a series runs or is paused, the floating orb shows Current focus by its own clock, from the
+  // calendar as it's laid out here.
+  const plan = useDayPlan(events, taskStates, today);
+  const shown = { look: orbLook, pressure, working, focus: pomodoroActive ? focusCalendar(plan, events) : null };
+  useFloatingOrbState(shown);
 
   return (
     <section className="column today-column">
@@ -776,7 +765,7 @@ export function TodayColumn({
           working={working}
           onClick={(e) => {
             const box = e.currentTarget.getBoundingClientRect();
-            if (onOrb(e.clientX, e.clientY, box)) floatOrb(box, { look: orbLook, pressure, working });
+            if (onOrb(e.clientX, e.clientY, box)) floatOrb(box, shown);
           }}
         />
       )}

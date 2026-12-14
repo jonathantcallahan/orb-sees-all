@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { SESSIONS, taskSessions, type PlanBreak, type PlanSeries, type PomodoroForPlan } from "./pomodoro";
+import { SESSIONS, taskSessions, type PlanBreak, type PlanSeries, type PomodoroForPlan, type PomodoroNow } from "./pomodoro";
 
 /**
  * Today's tasks on the calendar. Each open task in Today takes what's left of its estimate of free
@@ -178,7 +178,12 @@ export function spanWithout([from, to]: [number, number], cuts: [number, number]
   return parts;
 }
 
-type MeetingTimes = { title: string; start: string; end: string; my_response?: string | null };
+export type MeetingTimes = { title: string; start: string; end: string; my_response?: string | null };
+
+/** A task's block, as far as what's on the calendar goes. */
+type SlotTimes = Pick<TaskSlot, "id" | "title" | "start" | "end">;
+/** What the calendar lays out, as far as what's on it at a moment goes (see nowOnCalendar). */
+type PlanTimes = { slots: SlotTimes[]; dead: [number, number][]; breaks: [number, number][] };
 
 /** The meeting you haven't declined under way at \`now\` (the latest to start, if they overlap), and when it ends. */
 export function meetingNow(events: MeetingTimes[], now: number): { title: string; until: number } | null {
@@ -193,7 +198,7 @@ export function meetingNow(events: MeetingTimes[], now: number): { title: string
  * overlap), else a task's block, else the break between focus sessions running (\`rest\`, or a long
  * one laid out), else a dead zone before a meeting; null for nothing.
  */
-export function nowOnCalendar(plan: DayPlan, events: MeetingTimes[], rest: PlanBreak | null, now: number): NowOnCalendar | null {
+export function nowOnCalendar(plan: PlanTimes, events: MeetingTimes[], rest: PlanBreak | null, now: number): NowOnCalendar | null {
   const during = (from: number, to: number) => from <= now && now < to;
   const meeting = meetingNow(events, now);
   if (meeting) return { kind: "meeting", ...meeting };
@@ -204,6 +209,35 @@ export function nowOnCalendar(plan: DayPlan, events: MeetingTimes[], rest: PlanB
   if (long) return { kind: "break", long: true, until: long[1] };
   const dead = plan.dead.find(([from, to]) => during(from, to));
   return dead ? { kind: "dead", until: dead[1] } : null;
+}
+
+/** What Current focus says in a dead zone before a meeting: it's for the small things. */
+export const DEAD_ZONE_FOCUS = "Admin tasks, message responses, organization";
+
+/**
+ * What Current focus shows for what the calendar has (\`at\`), with the pomodoro timer (\`timer\`, null
+ * when stopped) at \`now\`: its name; how long is left, in ms (during a meeting, to its end; otherwise,
+ * while a series runs or is paused, the timer's time left; stopped, to the end of what the calendar
+ * has; none in a dead zone); and whether the timer is paused (never during a meeting).
+ */
+export function focusNow(at: NowOnCalendar | null, timer: PomodoroNow | null, now: number): { name: string | null; left: number | null; paused: boolean } {
+  const name = !at ? null : at.kind === "meeting" || at.kind === "task" ? at.title : at.kind === "break" ? (at.long ? "Long break" : "Break") : DEAD_ZONE_FOCUS;
+  const left = at?.kind === "dead" ? null : at?.kind === "meeting" ? at.until - now : timer ? timer.remainingMs : at ? at.until - now : null;
+  return { name, left, paused: at?.kind !== "meeting" && !!timer?.paused };
+}
+
+/** The calendar as the floating orb needs it to show Current focus by its own clock (see FloatingFocus). */
+export interface FocusCalendar extends PlanTimes {
+  meetings: MeetingTimes[];
+}
+
+export function focusCalendar(plan: DayPlan, events: MeetingTimes[]): FocusCalendar {
+  return {
+    slots: plan.slots.map(({ id, title, start, end }) => ({ id, title, start, end })),
+    dead: plan.dead,
+    breaks: plan.breaks,
+    meetings: events.map(({ title, start, end, my_response }) => ({ title, start, end, my_response })),
+  };
 }
 
 // ---- shared between the Tasks list, which knows Today's order and estimates, and the calendar

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { busyTimes, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
-import type { PomodoroForPlan } from "./pomodoro";
+import { busyTimes, DEAD_ZONE_FOCUS, focusNow, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
+import type { PomodoroForPlan, PomodoroNow } from "./pomodoro";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
 const iso = (h: number, m = 0) => new Date(at(h, m)).toISOString();
@@ -284,5 +284,26 @@ describe("a task finished in its block on the calendar", () => {
     const done = followCalendar(followCalendar(null, day, [slot("a", at(9), at(10))], open, at(9)), day, [], () => at(9, 30), at(9, 30));
 
     expect(followCalendar(done, "2026-12-12", [], () => at(9, 30), at(9, 31))).toEqual({ day: "2026-12-12", current: null, kept: [] });
+  });
+});
+
+describe("what Current focus shows", () => {
+  const now = new Date(2026, 11, 14, 13, 0).getTime();
+  const timer: PomodoroNow = { index: 0, session: 0, phase: "focus", lengthMs: 25 * 60_000, remainingMs: 12 * 60_000, paused: false, start: now - 13 * 60_000, end: now + 12 * 60_000 };
+
+  it("counts a task down by the timer while a series runs", () => {
+    expect(focusNow({ kind: "task", id: "a", title: "Write notes", until: now + 40 * 60_000 }, timer, now)).toEqual({ name: "Write notes", left: 12 * 60_000, paused: false });
+  });
+
+  it("counts a meeting down to its end, never paused", () => {
+    expect(focusNow({ kind: "meeting", title: "Sync", until: now + 20 * 60_000 }, { ...timer, paused: true }, now)).toEqual({ name: "Sync", left: 20 * 60_000, paused: false });
+  });
+
+  it("has the small things and no countdown in a dead zone", () => {
+    expect(focusNow({ kind: "dead", until: now + 10 * 60_000 }, timer, now)).toEqual({ name: DEAD_ZONE_FOCUS, left: null, paused: false });
+  });
+
+  it("counts down to the end of what the calendar has while the timer is stopped", () => {
+    expect(focusNow({ kind: "break", long: true, until: now + 5 * 60_000 }, null, now)).toEqual({ name: "Long break", left: 5 * 60_000, paused: false });
   });
 });
