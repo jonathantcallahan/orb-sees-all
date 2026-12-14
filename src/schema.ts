@@ -690,6 +690,8 @@ export const GlobalAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("plan_today"), task_id: z.string().nullish(), title: z.string().nullish(), today: z.boolean().default(true) }),
   z.object({ type: z.literal("set_task_status"), task_id: z.string().nullish(), title: z.string().nullish(), status: z.enum(["todo", "in_progress", "waiting", "blocked", "done"]) }),
   z.object({ type: z.literal("set_task_priority"), task_id: z.string().nullish(), title: z.string().nullish(), priority: z.enum(["critical", "high", "medium", "low"]) }),
+  /** A task's chat sending its task to the opportunity backlog: an opportunity made from it, and the task taken off the list. */
+  z.object({ type: z.literal("send_task_to_backlog"), task_id: z.string().nullish(), title: z.string().nullish(), summary: z.string().nullish(), problem: z.string().nullish() }),
   z.object({
     type: z.literal("refresh"),
     what: z.enum(["all", "project", "briefing", "calendar", "tasks"]),

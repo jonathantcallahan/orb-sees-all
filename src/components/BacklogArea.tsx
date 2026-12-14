@@ -183,6 +183,18 @@ export function BacklogArea() {
   // Added since the area opened: kept at the top, whatever the sort and filter, so they don't jump away.
   const [added, setAdded] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
+  // N (or ⌘N, Ctrl+N on Windows) jumps to Add an opportunity, as it goes to Add a task in Tasks (see appKey).
+  const addOpportunity = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const dialogOpen = !!document.querySelector(".modal:not(.docked)");
+      if (appKey(e, { windows: isWindows, active: document.activeElement as HTMLElement | null, dialogOpen }) !== "new_task") return;
+      e.preventDefault();
+      addOpportunity.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const { data } = store;
   const counts = useMemo(() => insightCounts(data?.insights ?? []), [data?.insights]);
 
@@ -308,8 +320,8 @@ export function BacklogArea() {
             setDraft("");
           }}
         >
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add an opportunity…" aria-label="Add an opportunity" />
-          {draft.trim() && <Kbd keys="↵" outlined />}
+          <input ref={addOpportunity} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add an opportunity…" aria-label="Add an opportunity (N)" aria-keyshortcuts="N" />
+          {draft.trim() ? <Kbd keys="↵" outlined /> : !draft && <Kbd keys="N" outlined />}
         </form>
         <div className="project-list backlog-list">
           {data.items.length === 0 ? (

@@ -5,11 +5,11 @@
  * functions the rest of the app uses, then starts the refresh that brings the board up to date; the
  * refresh runs on in the background.
  */
-import { epicsOn, projectsOn, tasksOn, updatesOn, watchedTopicsOn } from "./features";
+import { backlogOn, epicsOn, projectsOn, tasksOn, updatesOn, watchedTopicsOn } from "./features";
 import { PROJECT_ACTIONS, TASK_ACTIONS } from "./openInClaude";
 import * as db from "./db";
 import { setStandingNotes } from "./claude";
-import { assessPendingTasks, changeJiraIssue, checkBlocker, continueTaskSession, fillOpportunity, linkProjectDoc, refreshAdhoc, refreshAll, refreshCalendar, refreshProject, refreshReading, watchFromText } from "./jobs";
+import { addOpportunity, assessPendingTasks, changeJiraIssue, checkBlocker, continueTaskSession, fillOpportunity, linkProjectDoc, refreshAdhoc, refreshAll, refreshCalendar, refreshProject, refreshReading, startBacklogChat, watchFromText } from "./jobs";
 import { epicKeyFrom, primaryChannel, projectContext, projectName } from "./projects";
 import { blockerKey } from "./tasks";
 import { setUserProfile } from "./prompts";
@@ -70,6 +70,8 @@ export interface KnownTask {
   id: string;
   title: string;
   open: boolean;
+  /** Where it came from (its Slack message, email or ticket), when it has a link. */
+  link?: string | null;
 }
 
 const sameTitle = (s: string | null | undefined) =>
@@ -115,7 +117,7 @@ async function knownTasks(): Promise<KnownTask[]> {
     ...adhoc.tasks,
     ...projects.flatMap((p) => p.snapshot?.my_tasks ?? []),
     ...(calendar?.day.events ?? []).flatMap((ev) => ev.prep),
-  ].map((t) => ({ id: t.id, title: t.title, open: open(t.id) }));
+  ].map((t) => ({ id: t.id, title: t.title, open: open(t.id), link: "link" in t && typeof t.link === "string" ? t.link : null }));
 }
 
 /** The id of the task a change means (see findTask), or an error the card shows. */
@@ -126,13 +128,13 @@ async function taskFor(a: { task_id?: string | null; title?: string | null }): P
   return id;
 }
 
-/** A task chat's change to its task: moving it to another project, or changing its title or description. */
-const isTaskChange = (a: GlobalAction | null): a is Extract<GlobalAction, { type: "set_task_project" | "update_task" }> =>
-  a?.type === "set_task_project" || a?.type === "update_task";
+/** A task chat's change to its task: moving it to another project, changing its title or description, or sending it to the backlog. */
+const isTaskChange = (a: GlobalAction | null): a is Extract<GlobalAction, { type: "set_task_project" | "update_task" | "send_task_to_backlog" }> =>
+  a?.type === "set_task_project" || a?.type === "update_task" || a?.type === "send_task_to_backlog";
 
 /**
- * The changes a task's chat made that it may make: moving its own task to another project, and
- * changing its title or description, and nothing else. Each is made about this task. One that names
+ * The changes a task's chat made that it may make: moving its own task to another project, changing
+ * its title or description, and sending it to the opportunity backlog, and nothing else. Each is made about this task. One that names
  * another task is left out: a chat changes only its own task.
  */
 export function taskChatChanges<T extends { action: GlobalAction | null }>(actions: T[], taskId: string, title: string): T[] {
@@ -147,6 +149,7 @@ export function taskChatChanges<T extends { action: GlobalAction | null }>(actio
 export function mergeTaskChanges<T extends { key: string; action: GlobalAction | null }>(changes: T[]): { make: T[]; merged: T[] } {
   const edits = changes.filter((c) => c.action?.type === "update_task");
   const moves = changes.filter((c) => c.action?.type === "set_task_project");
+  const sends = changes.filter((c) => c.action?.type === "send_task_to_backlog");
   const make: T[] = [];
   if (edits.length) {
     const last = edits[edits.length - 1];
@@ -157,13 +160,15 @@ export function mergeTaskChanges<T extends { key: string; action: GlobalAction |
     make.push({ ...last, action: { ...(last.action as object), new_title: null, description: null, ...merged } as GlobalAction });
   }
   if (moves.length) make.push(moves[moves.length - 1]);
+  // Last: once it's in the backlog, it's off the list.
+  if (sends.length) make.push(sends[sends.length - 1]);
   return { make, merged: changes.filter((c) => !make.some((m) => m.key === c.key)) };
 }
 
 /**
  * Makes the changes a task's chat made to its own task in a turn, when the turn ends, so it keeps the
  * task current as it works without a card for the user to click: its description, its title if the
- * user added it, its project. What came of each is kept on the chat's link, which tells the chat on
+ * user added it, its project; or, when the user asks, sends it to the opportunity backlog. What came of each is kept on the chat's link, which tells the chat on
  * its next turn (see taskChangesNote) and hides their cards.
  */
 export async function applyTaskChatChanges(taskId: string, actions: { key: string; action: GlobalAction | null }[]): Promise<void> {
@@ -280,6 +285,8 @@ export function describeAction(a: GlobalAction, project: Names, channel: Names, 
       return a.what === "project" && a.project_id
         ? `Refresh "${project(a.project_id)}"`
         : { all: "Refresh everything", project: "Refresh the project", briefing: "Rebuild the daily briefing", calendar: "Refresh the calendar", tasks: "Refresh tasks and inbox" }[a.what];
+    case "send_task_to_backlog":
+      return `Send "${a.title ?? "this task"}" to the opportunity backlog, off your task list`;
     case "update_backlog_item": {
       const fields = Object.keys(a.fields);
       return `Fill in ${fields.length ? fields.join(", ") : "nothing"} on the opportunity${a.title ? ` "${a.title}"` : ""}`;
@@ -571,6 +578,17 @@ async function apply(a: GlobalAction): Promise<string> {
       }[a.what];
       quiet(run());
       return "Started.";
+    }
+    case "send_task_to_backlog": {
+      if (!backlogOn()) throw new Error("Backlog is off. Turn it on in Settings to send tasks to it.");
+      const id = await taskFor(a);
+      const task = (await knownTasks()).find((t) => t.id === id);
+      const title = (task?.title ?? a.title ?? "").trim();
+      const item = await addOpportunity({ title, summary: a.summary?.trim() ?? "", problem: a.problem?.trim() ?? "", notes: task?.link ? [`From the task: ${task.link}`] : [] });
+      await db.setTaskState(id, { dismissed: true });
+      // Mochi fills in what it can, as for one added in the Backlog area, and asks about the rest.
+      quiet(startBacklogChat(item.id, item.title, () => {}));
+      return `Added to the opportunity backlog as "${title}", and taken off the task list.`;
     }
     case "update_backlog_item": {
       if (!a.id) throw new Error("It doesn't say which opportunity");

@@ -131,4 +131,24 @@ describe("a turn's changes to its task", () => {
   it("makes nothing when there's nothing", () => {
     expect(mergeTaskChanges([])).toEqual({ make: [], merged: [] });
   });
+
+  it("sends the task to the backlog last, after its edits", () => {
+    const send = { key: "s", action: { type: "send_task_to_backlog", summary: "Save a whole asset in one click." } as const };
+
+    const { make } = mergeTaskChanges([send, edit("a", null, "First.")]);
+
+    expect(make.map((c) => c.key)).toEqual(["a", "s"]);
+  });
+});
+
+describe("a task's chat sending its task to the backlog", () => {
+  it("is one of the changes it may make to its own task", () => {
+    const changes = taskChatChanges([{ key: "s", action: { type: "send_task_to_backlog", summary: "Save a whole asset in one click.", problem: null } as const }], "manual:7", "One-click save");
+
+    expect(changes).toEqual([{ key: "s", action: { type: "send_task_to_backlog", task_id: "manual:7", title: "One-click save", summary: "Save a whole asset in one click.", problem: null } }]);
+  });
+
+  it("reads as moving the task off the list", () => {
+    expect(describeAction({ type: "send_task_to_backlog", title: "One-click save" }, (id) => id, (id) => id, () => null)).toBe('Send "One-click save" to the opportunity backlog, off your task list');
+  });
 });

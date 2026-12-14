@@ -310,9 +310,10 @@ export const TASK_ACTIONS: ReadonlySet<string> = new Set(["add_task", "add_task_
 
 /**
  * Changes a chat makes to what it's about, told how in its own prompt, and not ones the Mochi chat
- * proposes: an opportunity's fill-in chat filling in its fields (see backlogChat.ts).
+ * proposes: an opportunity's fill-in chat filling in its fields (see backlogChat.ts), and a task's
+ * chat sending its task to the backlog (see taskChangesNote).
  */
-export const OWN_CHAT_ACTIONS: ReadonlySet<string> = new Set(["update_backlog_item"]);
+export const OWN_CHAT_ACTIONS: ReadonlySet<string> = new Set(["update_backlog_item", "send_task_to_backlog"]);
 
 /**
  * Refresh's change, offering only what's on to reread: a project's in Projects, the briefing's in

@@ -40,7 +40,7 @@ import { childrenWithChange, EPICS_PROJECT_SETTING, keepsLastRead, SPRINT_WORD, 
 import { sizeFieldSetting, SIZES_READ } from "../sizes";
 import { jiraConnection } from "../jira";
 import { changeIssue, createInSprint, readEpicChildren, readIssueDetail, readIssuesByKey, readSprintEpics } from "../jiraEpics";
-import { issueDescription, statusInSprint, type BacklogItem } from "../backlog";
+import { issueDescription, newBacklogItem, statusInSprint, type BacklogItem } from "../backlog";
 import { backlogChatContext, backlogChatKey, backlogChatPrompt, backlogOfChat, fillBacklogItem, leftNote, mergeFills, fillSummary, type FillFields, type Filled, type Left } from "../backlogChat";
 import { JobQueue } from "./queue";
 import { byRecency, collectTracking, epicItem, projectRepos, recheckGithubItem, type TrackedItem } from "./tracking";
@@ -932,6 +932,14 @@ export async function watchFromText(text: string): Promise<string> {
 /** A new opportunity's id, as the Backlog area makes them. */
 const newBacklogId = () => `b:${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
+/** Adds an opportunity to the top of the backlog, from outside the Backlog area (a task sent to it), and returns it as saved. */
+export async function addOpportunity(fields: Pick<BacklogItem, "title" | "summary" | "problem" | "notes">): Promise<BacklogItem> {
+  const items = Object.values(await db.getBacklog());
+  const item = { ...newBacklogItem(items, new Date(), newBacklogId()), ...fields };
+  await db.saveBacklogItem(item);
+  return item;
+}
+
 /**
  * The topic, product area and opportunities for an insight being added, from the user's lists (null
  * or none where nothing fits), and when none fits an insight that asks for something or reports a bug,
@@ -1504,6 +1512,9 @@ async function taskChangesNote(taskId: string, own: db.Project | null, link: Ses
     "- What you find as you work (findings, where things stand, what you've ruled out) goes in your notes on the task. I don't see them; they're given back to you every turn, even in a new conversation. Write them whole each time, short and current:\n[orb] notes\n...\n[orb] end",
     "If its description ever has findings or a list of links in it, move them out: the links to its links, the findings to your notes, and the description rewritten without them.",
     `- If I say it belongs to a different project:\n[orb] action\n{"type": "set_task_project", "project_id": "<id from the list below>"}\n[orb] end\nUse an id from this list, and ask me if more than one could fit:\n${tracked.map((p) => `- ${projectName(p)} [id ${p.channel_id}]`).join("\n")}`,
+    backlogOn()
+      ? '- If I ask to send it to the opportunity backlog (an idea to weigh up later, not work to do now):\n[orb] action\n{"type": "send_task_to_backlog", "summary": "<what it is, in a sentence or two>", "problem": "<the user problem it solves>" or null}\n[orb] end\nMy planner adds it to the backlog as an opportunity named like the task, then takes the task off my list. Only when I ask.'
+      : "",
     link?.links?.length ? `Its links from you so far: ${link.links.map((l) => `${l.title ?? "(no title)"} | ${l.url}`).join("; ")}` : "",
     link?.notes ? `Your notes on this task:\n${link.notes}` : "",
     applied.length ? `Changes you made to this task, the latest last: ${applied.slice(-6).map((a) => `${a.summary}. ${a.result}`).join(" ")}` : "",
