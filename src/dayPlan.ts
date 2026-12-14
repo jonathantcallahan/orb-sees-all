@@ -240,7 +240,7 @@ export function pastDayEnd(plan: Pick<DayPlan, "slots">, dayEnd: number): number
 }
 
 /** What Current focus says in a dead zone before a meeting: it's for the small things. */
-export const DEAD_ZONE_FOCUS = "Admin tasks, message responses, organization";
+export const DEAD_ZONE_FOCUS = "Messages and planning";
 
 /**
  * What Current focus shows for what the calendar has (\`at\`), with the pomodoro timer (\`timer\`, null
