@@ -530,7 +530,7 @@ function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running:
 }
 
 /**
- * The pomodoro timer's controls, on Current focus's line just before its countdown (see CurrentFocus):
+ * The pomodoro timer's controls, on Current focus's second row just after its countdown (see CurrentFocus):
  * the kind of block it's in (see PhaseSelect). Pointing at it shows a
  * small menu below the pointer, like Refresh's: Restart series (from the first focus session), then
  * under a line Pause (Resume while paused), Restart timer (the block it's in, from its full length),
@@ -556,7 +556,6 @@ export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
     const column = el.closest(".column")?.getBoundingClientRect() ?? box;
     const left = Math.min(Math.max(e.clientX - card.offsetWidth / 2, column.left + 8), column.right - 8 - card.offsetWidth);
     card.style.left = `${left - box.left}px`;
-    card.style.right = "auto";
   };
   if (!timer && !stopped) return null;
   if (meeting)
@@ -609,14 +608,14 @@ function FocusKind({ kind }: { kind: keyof typeof KIND_LETTERS }) {
 /**
  * Current focus, under the calendar's date while the timer is on: what the calendar has now (see
  * nowOnCalendar), a meeting, a task's block, a break or a dead zone, after a little icon spelling
- * which (MEET, TASK, REST or FREE; see FocusKind), and at the right the timer's
- * controls (see PomodoroTimer), then a countdown.
+ * which (MEET, TASK, REST or FREE; see FocusKind), and on a row of its own under it a countdown,
+ * then the timer's controls (see PomodoroTimer).
  * During a meeting it counts down to the meeting's end; otherwise, while a series runs (or is
  * paused), the pomodoro timer's time left; stopped, to the end of what the calendar has. In a dead
- * zone before a meeting it has neither the controls nor a countdown. It follows
+ * zone before a meeting it has neither the controls nor a countdown, so no second row. It follows
  * the calendar, which lays Today's tasks out in their order, so nothing is dragged into it.
  */
-function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map<string, TaskState> }) {
+export function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map<string, TaskState> }) {
   const now = useNow(1_000);
   const plan = useDayPlan(events, states, now);
   const forPlan = usePomodoroForPlan(now.getTime());
@@ -631,7 +630,7 @@ function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map
   return (
     <div className="pomodoro-task">
       <h4 className="section-title pomodoro-title">Current focus</h4>
-      <div className={`current-focus-now ${at?.kind ?? "nothing"}${paused ? " paused" : ""}`}>
+      <div className={`current-focus-now ${at?.kind ?? "nothing"}`}>
         {at && <FocusKind kind={at.kind} />}
         {name ? (
           <span className="current-focus-name" title={name}>
@@ -640,13 +639,17 @@ function CurrentFocus({ events, states }: { events: CalendarEvent[]; states: Map
         ) : (
           <span className="current-focus-name muted">Nothing on the calendar now</span>
         )}
-        {!dead && <PomodoroTimer events={events} />}
-        {countdown && (
-          <span className="pomodoro-time timestamp" role="timer" aria-label={`${name ?? "Nothing on the calendar"}, ${countdown} left${paused ? ", paused" : ""}`}>
-            {countdown}
-          </span>
-        )}
       </div>
+      {!dead && (
+        <div className={`current-focus-controls${paused ? " paused" : ""}`}>
+          {countdown && (
+            <span className="pomodoro-time timestamp" role="timer" aria-label={`${name ?? "Nothing on the calendar"}, ${countdown} left${paused ? ", paused" : ""}`}>
+              {countdown}
+            </span>
+          )}
+          <PomodoroTimer events={events} />
+        </div>
+      )}
     </div>
   );
 }

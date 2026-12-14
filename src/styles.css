@@ -496,8 +496,8 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .today-plan, .today-plan.empty { padding-bottom: calc(10px + var(--drop-room, 0px)); transition: border-color 0.15s, background 0.15s, padding-bottom 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* While the timer is on: Current focus, under the calendar's date (see CurrentFocus).
    Its title small and gray, as the calendar's labels; under it, what the calendar has now, on one
-   line, and at the right the pomodoro timer's controls (see PomodoroTimer), then its countdown in the
-   timestamps' gray (dimmer while paused). */
+   line, and under that, on the left, its countdown in the timestamps' gray (dimmer while paused),
+   then the pomodoro timer's controls (see PomodoroTimer). */
 /* In a card of its own, lifted off the box by a soft shadow. */
 .pomodoro-task {
   display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 9px;
@@ -514,8 +514,9 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
   box-sizing: border-box; width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: var(--muted);
   font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 7px; line-height: 7px; letter-spacing: 0; color: var(--surface);
 }
-.current-focus-now > .pomodoro-time { flex: none; font-size: 12px; color: var(--muted); }
-.current-focus-now.paused > .pomodoro-time { opacity: 0.6; }
+.current-focus-controls { display: flex; align-items: center; gap: 8px; }
+.current-focus-controls > .pomodoro-time { flex: none; font-size: 12px; color: var(--muted); }
+.current-focus-controls.paused > .pomodoro-time { opacity: 0.6; }
 .column.drop { box-shadow: inset 0 0 0 1px var(--border); border-radius: 12px; transition: box-shadow 0.15s; }
 
 /* Tasks outside Today: one row until clicked */
@@ -688,7 +689,7 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .event-prep { display: inline-flex; gap: 3px; align-items: center; vertical-align: middle; }
 .prep-dot { width: 6px; height: 6px; border-radius: 50%; box-sizing: border-box; border: 1px solid currentColor; }
 .prep-dot.done { background: currentColor; }
-/* The pomodoro timer's controls, on Current focus's line before its countdown: the kind of block
+/* The pomodoro timer's controls, on Current focus's second row after its countdown: the kind of block
    it's in, in the timestamps' gray. Pointing at it shows its menu in a small card below. During a
    meeting it reads In a meeting, with no menu. Not selectable as text. */
 .pomodoro {
@@ -720,12 +721,12 @@ td { padding: 6px 6px 6px 0; vertical-align: top; border-top: 1px solid var(--bo
 .multi-filter-menu.pomodoro-phase-menu { min-width: 120px; }
 /* Its menu: like Refresh's (see .menu-card), opening below the timer (the list would clip it above):
    under where the pointer came onto the timer (PomodoroTimer places it, inside the column), or,
-   reached from the keyboard, by the time's right edge. Restart series is on top; under a line across the card, Pause, Restart timer and
+   reached from the keyboard, from the timer's left edge. Restart series is on top; under a line across the card, Pause, Restart timer and
    Stop are icons in a row. An invisible strip bridges the gap between the card and the timer, so the
    pointer can reach it. It's shown while you point at the timer or tab into it, not while the choice
    of Focus or Break is open. */
 .pomodoro-tip {
-  position: absolute; top: calc(100% + 8px); right: -4px; z-index: 3; white-space: nowrap;
+  position: absolute; top: calc(100% + 8px); left: -4px; z-index: 3; white-space: nowrap;
   opacity: 0; pointer-events: none; transform: translateY(-3px); transition: opacity 120ms ease, transform 120ms ease;
 }
 .pomodoro-tip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 10px; }
