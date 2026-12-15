@@ -10,6 +10,7 @@ import {
   fromYou,
   leftNote,
   mergeFills,
+  mergeLinks,
   relatedInsights,
   type FillChoices,
 } from "./backlogChat";
@@ -181,6 +182,22 @@ describe("a turn's fill-ins", () => {
     expect(mergeFills(actions, "b:1")).toEqual({ size: { value: "M", source: "you" }, kpi: { value: "Revenue", source: "you" } });
   });
 
+  it("link each insight once, and leave out another opportunity's", () => {
+    const actions = parseActions([
+      block({ type: "update_backlog_item", id: "b:1", link_insights: ["i:1", " i:2 "] }),
+      block({ type: "update_backlog_item", id: "b:2", link_insights: ["i:3"] }),
+      block({ type: "update_backlog_item", fields: { size: { value: "M", source: "you" } }, link_insights: ["i:2", "i:4", ""] }),
+    ]).map((a) => a.action);
+
+    expect(mergeLinks(actions, "b:1")).toEqual(["i:1", "i:2", "i:4"]);
+  });
+
+  it("say what they linked first", () => {
+    const { filled, left } = fillBacklogItem(item(), { size: { value: "M", source: "you" } }, choices);
+
+    expect(fillSummary(filled, left, 5)).toBe("Linked 5 insights; filled in Size.");
+  });
+
   it("say what they did in a line", () => {
     const { filled, left } = fillBacklogItem(item(), { size: { value: "M", source: "you" }, reach: { value: "Lots", source: "you" } }, choices);
 
@@ -229,9 +246,15 @@ describe("what the chat is told", () => {
 
     const text = backlogChatContext(item(), choices, insights);
 
-    expect(text).toContain('Insights linked to it (what users said, and what the numbers show):\n- "I want my money back for one asset in a bundle" (Survey) https://example.com/1');
-    expect(text).toContain('may or may not be about it:\n- "Refund for a bundle took a week" (Survey)');
+    expect(text).toContain('Insights linked to it (what users said, and what the numbers show):\n- [id i:1] "I want my money back for one asset in a bundle" (Survey) https://example.com/1');
+    expect(text).toContain('may or may not be about it:\n- [id i:2] "Refund for a bundle took a week" (Survey)');
     expect(text).not.toContain("Search is slow");
+  });
+
+  it("says how to link the insights that may be about it", () => {
+    const text = backlogChatContext(item(), choices, [insight("i:2", '"Refund for a bundle took a week"')]);
+
+    expect(text).toContain('{"type": "update_backlog_item", "id": "b:1", "link_insights": ["<insight id>", ...]}');
   });
 });
 
@@ -248,5 +271,35 @@ describe("insights that may be about an opportunity", () => {
 
   it("are none for a title of short words", () => {
     expect(relatedInsights(item({ title: "Fix it" }), [insight("i:1", "Fix it now")])).toEqual([]);
+  });
+
+  it("take an acronym in its title as a whole word", () => {
+    const insights = [insight("i:1", "I won't buy art made with AI"), insight("i:2", "My aim is speed"), insight("i:3", "AI-generated slop everywhere")];
+
+    expect(relatedInsights(item({ title: "No AI art" }), insights).map((i) => i.id)).toEqual(["i:1", "i:3"]);
+  });
+
+  it("share one of its words that few insights have", () => {
+    const filler = Array.from({ length: 8 }, (_, n) => insight(`i:${n + 10}`, "Search is slow"));
+
+    expect(relatedInsights(item({ title: "Label AI content" }), [insight("i:1", "Not made with AI, please"), ...filler]).map((i) => i.id)).toEqual(["i:1"]);
+  });
+
+  it("rank rarer words above common ones", () => {
+    const insights = [
+      insight("i:1", "Bundle pricing is confusing"),
+      insight("i:2", "Refund my bundle"),
+      insight("i:3", "Bundles are great"),
+      insight("i:4", "Bundle sales"),
+      insight("i:5", "A refund took forever, bundle or not"),
+    ];
+
+    expect(relatedInsights(item({ title: "Refunds for bundles", summary: "Refund one asset", problem: "" }), insights).map((i) => i.id)).toEqual(["i:2", "i:5"]);
+  });
+
+  it("are at most the closest thirty", () => {
+    const insights = Array.from({ length: 40 }, (_, n) => insight(`i:${n + 1}`, "Bundle refunds fail"));
+
+    expect(relatedInsights(item(), insights)).toHaveLength(30);
   });
 });

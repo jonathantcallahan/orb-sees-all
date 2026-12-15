@@ -9,12 +9,12 @@ import { backlogOn, epicsOn, projectsOn, tasksOn, updatesOn, watchedTopicsOn } f
 import { PROJECT_ACTIONS, TASK_ACTIONS } from "./openInClaude";
 import * as db from "./db";
 import { setStandingNotes } from "./claude";
-import { addOpportunity, assessPendingTasks, changeJiraIssue, checkBlocker, continueTaskSession, fillOpportunity, linkProjectDoc, refreshAdhoc, refreshAll, refreshCalendar, refreshProject, refreshReading, startBacklogChat, watchFromText } from "./jobs";
+import { addOpportunity, assessPendingTasks, changeJiraIssue, checkBlocker, continueTaskSession, fillOpportunity, linkInsights, linkProjectDoc, refreshAdhoc, refreshAll, refreshCalendar, refreshProject, refreshReading, startBacklogChat, unknownInsights, watchFromText } from "./jobs";
 import { epicKeyFrom, primaryChannel, projectContext, projectName } from "./projects";
 import { blockerKey } from "./tasks";
 import { setUserProfile } from "./prompts";
 import type { GlobalAction } from "./schema";
-import { fillSummary } from "./backlogChat";
+import { fillSummary, mergeLinks } from "./backlogChat";
 import { localDate } from "./scheduler";
 
 const quiet = (p: Promise<unknown>) => void p.catch(() => {});
@@ -289,7 +289,9 @@ export function describeAction(a: GlobalAction, project: Names, channel: Names, 
       return `Send "${a.title ?? "this task"}" to the opportunity backlog, off your task list`;
     case "update_backlog_item": {
       const fields = Object.keys(a.fields);
-      return `Fill in ${fields.length ? fields.join(", ") : "nothing"} on the opportunity${a.title ? ` "${a.title}"` : ""}`;
+      const links = a.link_insights?.length ?? 0;
+      const what = [fields.length ? `fill in ${fields.join(", ")}` : "", links ? `link ${links} insight${links === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ") || "change nothing";
+      return `${what.charAt(0).toUpperCase()}${what.slice(1)} on the opportunity${a.title ? ` "${a.title}"` : ""}`;
     }
   }
 }
@@ -593,7 +595,8 @@ async function apply(a: GlobalAction): Promise<string> {
     case "update_backlog_item": {
       if (!a.id) throw new Error("It doesn't say which opportunity");
       const { filled, left } = await fillOpportunity(a.id, a.fields);
-      return fillSummary(filled, left);
+      const links = await linkInsights(a.id, mergeLinks([a], a.id));
+      return fillSummary(filled, [...left, ...unknownInsights(links.unknown)], links.linked);
     }
   }
 }

@@ -148,20 +148,29 @@ export function fillBacklogItem(item: BacklogItem, fields: FillFields, choices: 
   return { item: out, filled, left };
 }
 
+const forThis = (a: GlobalAction | null, id: string): a is Extract<GlobalAction, { type: "update_backlog_item" }> => a?.type === "update_backlog_item" && (!a.id || a.id === id);
+
 /** The fill-ins a turn wrote about this opportunity (by its id, or naming none), as one: a field written again takes the later value. */
 export function mergeFills(actions: (GlobalAction | null)[], id: string): FillFields {
   const fields: FillFields = {};
-  for (const a of actions) if (a?.type === "update_backlog_item" && (!a.id || a.id === id)) Object.assign(fields, a.fields);
+  for (const a of actions) if (forThis(a, id)) Object.assign(fields, a.fields);
   return fields;
 }
 
-/** What a turn's fill-ins did, in a line, for its chat and its card. */
-export function fillSummary(filled: Filled[], left: Left[]): string {
+/** The insights a turn linked to this opportunity, by id, each once. */
+export function mergeLinks(actions: (GlobalAction | null)[], id: string): string[] {
+  return [...new Set(actions.flatMap((a) => (forThis(a, id) ? (a.link_insights ?? []).map((i) => i.trim()).filter(Boolean) : [])))];
+}
+
+/** What a turn's fill-ins and links did, in a line, for its chat and its card. */
+export function fillSummary(filled: Filled[], left: Left[], linked = 0): string {
   const parts = [
-    filled.length ? `Filled in ${filled.map((f) => f.label).join(", ")}` : "",
+    linked ? `linked ${linked} insight${linked === 1 ? "" : "s"}` : "",
+    filled.length ? `filled in ${filled.map((f) => f.label).join(", ")}` : "",
     left.length ? `left ${left.map((l) => `${l.label} (${l.why})`).join("; ")}` : "",
   ].filter(Boolean);
-  return parts.length ? `${parts.join("; ")}.` : "Nothing to change.";
+  const line = parts.join("; ");
+  return line ? `${line.charAt(0).toUpperCase()}${line.slice(1)}.` : "Nothing to change.";
 }
 
 /**
@@ -175,33 +184,62 @@ export function leftNote(left: Left[]): string {
 /** Words too common to tie an insight to an opportunity. */
 const COMMON = new Set(["about", "after", "also", "from", "have", "into", "more", "make", "need", "needs", "only", "should", "some", "than", "that", "their", "them", "then", "they", "this", "when", "with", "without", "would", "your", "users", "user"]);
 
-/** An opportunity's title as the words that tie insights to it: four letters or more, a plural's ending cut so "refunds" finds "refund". */
-function titleWords(title: string): string[] {
-  const words = title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  return [...new Set(words.filter((w) => w.length >= 4 && !COMMON.has(w)).map((w) => (w.length > 4 ? w.replace(/(?<=[^s])s$/, "") : w)))];
+/** A word that ties insights to an opportunity: an acronym ("AI") must be a whole word, as it starts others ("aim"). */
+interface TieWord {
+  word: string;
+  whole: boolean;
 }
 
+/** The words in some text that tie insights to it: four letters or more, a plural's ending cut so "refunds" finds "refund", and acronyms written in capitals ("AI", "SSO"). */
+function tieWords(text: string): TieWord[] {
+  const words = new Map<string, boolean>();
+  for (const raw of text.match(/[\p{L}\p{N}]+/gu) ?? []) {
+    const w = raw.toLowerCase();
+    if (/^\p{Lu}{2,3}$/u.test(raw)) words.set(w, true);
+    else if (w.length >= 4 && !COMMON.has(w)) words.set(w.length > 4 ? w.replace(/(?<=[^s])s$/, "") : w, false);
+  }
+  return [...words].map(([word, whole]) => ({ word, whole }));
+}
+
+const finds = ({ word, whole }: TieWord): ((text: string) => boolean) => {
+  if (!whole) return (text) => startsAWord(text, word);
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`, "u");
+  return (text) => re.test(text);
+};
+
 /**
- * Insights not linked to the opportunity that may be about it: those whose words have two of its
- * title's (its one, when its title has just one), the most in common first, then in the list's order.
+ * Insights not linked to the opportunity that may be about it, the closest first: those with two of
+ * its title's words (its one, when its title has just one), or one that a quarter of the insights or
+ * fewer have. A word counts for more the fewer insights have it, and its summary's and problem's words
+ * count half as much, so "AI" ranks above "asset" in a backlog about assets.
  */
-export function relatedInsights(item: Pick<BacklogItem, "id" | "title">, insights: Insight[], limit = 8): Insight[] {
-  const words = titleWords(item.title);
-  if (!words.length) return [];
-  const need = Math.min(2, words.length);
-  return insights
+export function relatedInsights(item: Pick<BacklogItem, "id" | "title" | "summary" | "problem">, insights: Insight[], limit = 30): Insight[] {
+  const title = tieWords(item.title);
+  if (!title.length) return [];
+  const more = tieWords(`${item.summary}\n${item.problem}`).filter((w) => !title.some((t) => t.word === w.word));
+  const tests = [...title, ...more].map((w) => ({ ...w, test: finds(w), inTitle: title.includes(w) }));
+  const pool = insights
     .filter((i) => !i.opportunities.includes(item.id))
     .map((i) => {
       const text = `${i.text}\n${i.topic ?? ""}\n${i.area ?? ""}`.toLowerCase();
-      return { i, hits: words.filter((w) => startsAWord(text, w)).length };
+      return { i, found: tests.filter((t) => t.test(text)) };
+    });
+  const share = new Map(tests.map((t) => [t.word, pool.filter((p) => p.found.includes(t)).length]));
+  const weight = (word: string) => Math.log((pool.length + 1) / (share.get(word)! + 1));
+  const need = Math.min(2, title.length);
+  return pool
+    .map(({ i, found }) => {
+      const hits = found.filter((t) => t.inTitle);
+      const score = found.reduce((s, t) => s + weight(t.word) * (t.inTitle ? 1 : 0.5), 0);
+      return { i, score, close: hits.length >= need || hits.some((t) => share.get(t.word)! <= pool.length / 4) };
     })
-    .filter((x) => x.hits >= need)
-    .sort((a, b) => b.hits - a.hits || a.i.order - b.i.order)
+    .filter((x) => x.close)
+    .sort((a, b) => b.score - a.score || a.i.order - b.i.order)
     .slice(0, limit)
     .map((x) => x.i);
 }
 
-const insightLine = (i: Insight) => `- ${i.text || "(no words)"}${i.source ? ` (${i.source})` : ""}${i.link ? ` ${i.link}` : ""}`;
+const insightLine = (i: Insight) => `- [id ${i.id}] ${i.text || "(no words)"}${i.source ? ` (${i.source})` : ""}${i.link ? ` ${i.link}` : ""}`;
 
 /**
  * The opportunity as the backlog shows it now, told to its chat each turn: every field it fills, each
@@ -227,11 +265,16 @@ export function backlogChatContext(item: BacklogItem, choices: FillChoices, insi
     lines.join("\n"),
     item.notes.length ? `Its notes:\n${item.notes.map((n) => `- ${n}`).join("\n")}` : "",
     linked.length ? `Insights linked to it (what users said, and what the numbers show):\n${linked.map(insightLine).join("\n")}` : "No insights are linked to it yet.",
-    related.length ? `Other insights in my backlog whose words overlap its title, which may or may not be about it:\n${related.map(insightLine).join("\n")}` : "",
+    related.length ? `Other insights in my backlog whose words overlap it, the closest first, which may or may not be about it:\n${related.map(insightLine).join("\n")}` : "",
+    related.length ? linkHow(item.id) : "",
   ]
     .filter(Boolean)
     .join("\n\n");
 }
+
+/** How the chat links insights, told with those it may link: by id, in the same block as its fill-ins. */
+const linkHow = (id: string) =>
+  `To link insights that are about it, put their ids in a block, alone or with fields: {"type": "update_backlog_item", "id": "${id}", "link_insights": ["<insight id>", ...]}. Link only those that are about this opportunity, not ones that just share a word.`;
 
 /** The opening prompt of an opportunity's fill-in chat, for the opportunity just added. */
 export function backlogChatPrompt(key: string, item: Pick<BacklogItem, "id" | "title">): string {
@@ -245,6 +288,7 @@ export function backlogChatPrompt(key: string, item: Pick<BacklogItem, "id" | "t
     "[orb] action",
     `{"type": "update_backlog_item", "id": "${item.id}", "fields": {"summary": {"value": "...", "source": "..."}, "size": {"value": "M", "source": "..."}}}`,
     "[orb] end",
+    'To link insights my planner lists as maybe about it, add "link_insights" with their ids to a block. Link only those that are about this opportunity.',
     'Put in only the fields you\'re filling, under the names my planner gives them. Each has its value and its source: the link, key or name of what you read, or "you" when I told you in this chat. The product area, work type, size, reach, KPI, confidence and severity each take exactly one of the answers my planner lists for them. Fill only blank fields: change one that\'s already filled only when I tell you to, with source "you".',
     "Then tell me in a sentence or two what you filled in and where each came from, and ask about the blank fields, one or two at a time, those that matter most first (the summary and the user problem, then size and severity). When I answer, fill in what my answer settles in a new block, and ask about what's still blank. If I don't know or want to skip a field, leave it blank and move on. Once nothing's left to ask, say so in a sentence and stop.",
   ].join("\n");

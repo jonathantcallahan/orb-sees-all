@@ -30,7 +30,7 @@ import { doneStaysSince } from "../todayDone";
 import { readingContext } from "../reading";
 import { linkKind } from "../links";
 import { pageText, readableUrl } from "../pageText";
-import { capturedInsight, opportunityForInsight } from "../insights";
+import { capturedInsight, linked, opportunityForInsight } from "../insights";
 import { mergeReads, periods, sourceDue, sourceMetrics, wantedPeriods, type DashboardConfig, type DashboardSource } from "../dashboard";
 import { asUserHasIt, keepDismissed, learningFor, lessonsFor, planLearning } from "../feedback";
 import { codeFor, codeNote, githubReposOf, projectOfTask, resolveCheckout, type CodeSource } from "../code";
@@ -41,7 +41,7 @@ import { sizeFieldSetting, SIZES_READ } from "../sizes";
 import { jiraConnection } from "../jira";
 import { changeIssue, createInSprint, readEpicChildren, readIssueDetail, readIssuesByKey, readSprintEpics } from "../jiraEpics";
 import { issueDescription, newBacklogItem, statusInSprint, type BacklogItem } from "../backlog";
-import { backlogChatContext, backlogChatKey, backlogChatPrompt, backlogOfChat, fillBacklogItem, leftNote, mergeFills, fillSummary, type FillFields, type Filled, type Left } from "../backlogChat";
+import { backlogChatContext, backlogChatKey, backlogChatPrompt, backlogOfChat, fillBacklogItem, leftNote, mergeFills, mergeLinks, fillSummary, type FillFields, type Filled, type Left } from "../backlogChat";
 import { JobQueue } from "./queue";
 import { byRecency, collectTracking, epicItem, projectRepos, recheckGithubItem, type TrackedItem } from "./tracking";
 
@@ -709,6 +709,25 @@ export async function fillOpportunity(id: string, fields: FillFields): Promise<{
   }
   return { filled, left };
 }
+
+/**
+ * Links insights to an opportunity by their ids, and tells the Backlog and Insights areas. Returns how
+ * many it linked (not those already linked) and the ids no insight has.
+ */
+export async function linkInsights(id: string, ids: string[]): Promise<{ linked: number; unknown: string[] }> {
+  if (!ids.length) return { linked: 0, unknown: [] };
+  if (!(await db.getBacklog())[id]) throw new Error("That opportunity is gone");
+  const insights = await db.getInsights();
+  const unknown = ids.filter((i) => !insights[i]);
+  const changed = ids.flatMap((i) => (insights[i] && linked(insights[i], id, true) !== insights[i] ? [linked(insights[i], id, true)] : []));
+  for (const insight of changed) await db.saveInsight(insight);
+  if (changed.length) insightListeners.forEach((l) => l());
+  return { linked: changed.length, unknown };
+}
+
+/** What a chat's links left out, to tell it as it's told about fields it couldn't fill. */
+export const unknownInsights = (unknown: string[]): Left[] =>
+  unknown.length ? [{ key: "link_insights", label: "Insights", value: unknown.join(", "), why: `no insight has ${unknown.length === 1 ? "that id" : "those ids"}` }] : [];
 
 /** The Epics area's reads with an issue as a change left it (see sprintWithChange); those that can't be are read again. */
 async function updateEpicReads(before: JiraIssueChanged["before"], issue: NonNullable<JiraIssueChanged["issue"]>, moved: { epic: boolean; sprint: boolean }) {
@@ -2092,9 +2111,12 @@ async function backlogContextFor(id: string): Promise<string> {
 async function applyBacklogFills(chatKey: string, id: string, before: number): Promise<Left[]> {
   const fresh = parseActions((await chatBlocks(chatKey)).slice(before)).filter((c) => c.action?.type === "update_backlog_item");
   if (!fresh.length) return [];
-  const { filled, left } = await fillOpportunity(id, mergeFills(fresh.map((c) => c.action), id));
-  const result = fillSummary(filled, left);
-  await db.updateSessionLink(chatKey, (link) => ({ applied: { ...(link.applied ?? {}), ...Object.fromEntries(fresh.map((c) => [c.key, { summary: "Filled in the opportunity's fields", result }])) } }));
+  const actions = fresh.map((c) => c.action);
+  const { filled, left: unfilled } = await fillOpportunity(id, mergeFills(actions, id));
+  const links = await linkInsights(id, mergeLinks(actions, id));
+  const left = [...unfilled, ...unknownInsights(links.unknown)];
+  const result = fillSummary(filled, left, links.linked);
+  await db.updateSessionLink(chatKey, (link) => ({ applied: { ...(link.applied ?? {}), ...Object.fromEntries(fresh.map((c) => [c.key, { summary: filled.length || !links.linked ? "Filled in the opportunity's fields" : "Linked insights to the opportunity", result }])) } }));
   return left;
 }
 
