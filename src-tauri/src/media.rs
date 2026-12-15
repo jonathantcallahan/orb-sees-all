@@ -237,6 +237,8 @@ pub async fn now_playing() -> Option<NowPlaying> {
 /// Play or pause, next track or previous track: through Now Playing when that's where the song was
 /// read (`system`), else in the player `app` itself.
 #[tauri::command]
+// Each platform's block returns: the other is compiled out.
+#[allow(clippy::needless_return)]
 pub async fn media_control(app: String, system: bool, action: MediaAction) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -263,6 +265,7 @@ fn is_bundle_id(id: &str) -> bool {
 
 /// Brings the player with this bundle identifier to the front (opening it if it isn't running).
 #[tauri::command]
+#[allow(clippy::needless_return)]
 pub async fn open_player(bundle: String) -> Result<(), String> {
     if !is_bundle_id(&bundle) {
         return Err(format!("Not an app: {bundle}"));

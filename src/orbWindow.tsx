@@ -40,11 +40,15 @@ function FloatingOrb() {
   const size = useWindowSize();
   const press = useRef<{ x: number; y: number } | null>(null);
 
+  // Each time it floats again: its window was hidden in between, which it isn't always told.
+  const [floats, setFloats] = useState(0);
   useEffect(() => {
     invoke<FloatingOrbState | null>("orb_state").then((s) => s && setState(s), () => {});
     const unlisten = listen<FloatingOrbState>("orb-state", (e) => setState(e.payload));
+    const unfloat = listen("orb-float", () => setFloats((n) => n + 1));
     return () => {
       unlisten.then((un) => un());
+      unfloat.then((un) => un());
     };
   }, []);
   // The motes take the app's light or dark colors.
@@ -53,14 +57,15 @@ function FloatingOrb() {
   }, [state?.theme]);
 
   const drawn = state !== null && shown;
-  // The app's window goes once the orb here has drawn: until then both show it, in the same place.
+  // The app's window goes once the orb here has drawn, each time it floats: until then both show
+  // it, in the same place.
   useEffect(() => {
     if (!drawn) return;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => invoke("orb_ready").catch(() => {}));
     });
     return () => cancelAnimationFrame(frame);
-  }, [drawn]);
+  }, [drawn, floats]);
 
   if (!drawn) return null;
   // The orb's box, right of the room the window makes for Current focus.

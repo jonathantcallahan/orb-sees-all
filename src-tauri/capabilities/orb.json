@@ -1,13 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "orb",
-  "description": "The floating orb's window: it hears what to show, and can be dragged",
+  "description": "The floating orb's window: it hears what to show, can be dragged, says when it has drawn and brings the app back, and hears the music for the looks that move with it",
   "windows": [
     "orb"
   ],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "core:window:allow-start-dragging"
+    "core:window:allow-start-dragging",
+    "allow-orb-state",
+    "allow-orb-ready",
+    "allow-leave-orb-mode",
+    "allow-start-listening",
+    "allow-stop-listening"
   ]
 }

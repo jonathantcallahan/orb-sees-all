@@ -12,6 +12,8 @@ use serde_json::Value;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+#[cfg(windows)]
+use tauri::PhysicalPosition;
 
 /// The floating orb's window.
 pub const LABEL: &str = "orb";
@@ -174,11 +176,17 @@ pub async fn enter_orb_mode(app: AppHandle, rect: Rect, state: Value) -> Result<
     let attempt = floating.with(Floating::begin);
     match app.get_webview_window(LABEL) {
         Some(orb) => {
-            // The size first: resizing keeps the bottom left where it was.
+            // Moved onto the app's display first, so its size is taken at that display's scale (on
+            // Windows, a window's points are its own display's); then the size, as resizing keeps
+            // the bottom left where it was; then where it goes.
+            move_orb(&orb, frame, scale);
             let _ = orb.set_size(LogicalSize::new(frame.width, frame.height));
-            let _ = orb.set_position(LogicalPosition::new(frame.x, frame.y));
+            move_orb(&orb, frame, scale);
             let _ = app.emit_to(LABEL, "orb-state", &state);
             let _ = orb.show();
+            // Shown again, it says when it has drawn (see orbWindow.tsx): a hidden window there
+            // isn't always told it was hidden, so being shown again isn't enough.
+            let _ = app.emit_to(LABEL, "orb-float", attempt);
         }
         None => {
             WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("orb.html".into()))
@@ -211,6 +219,18 @@ pub async fn enter_orb_mode(app: AppHandle, rect: Rect, state: Value) -> Result<
         }
     });
     Ok(true)
+}
+
+/// Puts the orb's window at `frame`, in the points of the app's window's display (`scale`). Windows
+/// takes a position in pixels, as its displays' points don't line up when their scales differ.
+fn move_orb(orb: &WebviewWindow, frame: Rect, scale: f64) {
+    #[cfg(windows)]
+    let _ = orb.set_position(PhysicalPosition::new((frame.x * scale).round() as i32, (frame.y * scale).round() as i32));
+    #[cfg(not(windows))]
+    {
+        let _ = scale;
+        let _ = orb.set_position(LogicalPosition::new(frame.x, frame.y));
+    }
 }
 
 /// The floating orb has drawn: the app's window goes, if the orb is still meant to float.

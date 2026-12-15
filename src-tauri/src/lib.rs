@@ -264,7 +264,7 @@ impl Drop for TempFile {
     }
 }
 
-fn with_system_prompt(dir: &PathBuf, args: &mut Vec<String>, text: Option<String>) -> Result<TempFile, String> {
+fn with_system_prompt(dir: &Path, args: &mut Vec<String>, text: Option<String>) -> Result<TempFile, String> {
     let Some(text) = text else { return Ok(TempFile(None)) };
     let file = dir.join(format!("system-prompt-{}-{}.txt", std::process::id(), nanos()));
     std::fs::write(&file, text).map_err(|e| e.to_string())?;
@@ -462,6 +462,14 @@ fn page_script(data_dir: &Path) -> PathBuf {
     data_dir.join(if cfg!(windows) { "publish-backlog-page.cmd" } else { "publish-backlog-page.sh" })
 }
 
+/// What cmd.exe is told to run a .cmd script with `args`: each quoted, and the whole quoted again
+/// with /S, so cmd takes off just those outer quotes and a path with a space stays one argument.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn cmd_script_line(script: &str, args: &[String]) -> String {
+    let quoted: Vec<String> = std::iter::once(script).chain(args.iter().map(String::as_str)).map(|a| format!("\"{a}\"")).collect();
+    format!("/D /S /C \"{}\"", quoted.join(" "))
+}
+
 /// Where the backlog page is written and its publish script goes, and whether there is a script yet.
 #[tauri::command]
 fn backlog_page_script(app: AppHandle) -> Result<(String, String, bool), String> {
@@ -494,15 +502,21 @@ async fn publish_backlog_page(app: AppHandle, html: String, page: Option<String>
     if !script.is_file() {
         return Ok(PagePublished { published: false, site: shown(&site), script: shown(&script), output: String::new() });
     }
-    let program = if cfg!(windows) {
-        Program { path: PathBuf::from("cmd.exe"), leading_args: vec!["/C".into(), shown(&script)] }
-    } else {
-        Program { path: PathBuf::from("/bin/sh"), leading_args: vec![shown(&script)] }
-    };
     let args = vec![shown(&site), page.unwrap_or_default()];
     let path = search_path();
     tauri::async_runtime::spawn_blocking(move || {
-        let child = command(&program, &args, &data_dir, &path, false)
+        // cmd.exe reads its own command line, not args as Rust quotes them: given as it expects, a
+        // path with a space in it (a profile folder like "C:\Users\Ana Lima") stays whole.
+        #[cfg(windows)]
+        let mut run = {
+            use std::os::windows::process::CommandExt;
+            let mut run = command(&Program { path: PathBuf::from("cmd.exe"), leading_args: vec![] }, &[], &data_dir, &path, false);
+            run.raw_arg(cmd_script_line(&shown(&script), &args));
+            run
+        };
+        #[cfg(not(windows))]
+        let mut run = command(&Program { path: PathBuf::from("/bin/sh"), leading_args: vec![shown(&script)] }, &args, &data_dir, &path, false);
+        let child = run
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -1477,5 +1491,40 @@ mod sqlite_tests {
             sqlite3_close(db);
             assert_eq!(attached, SQLITE_ERROR, "built without LIBSQLITE3_FLAGS from .cargo/config.toml");
         }
+    }
+}
+
+#[cfg(test)]
+mod publish_tests {
+    use super::cmd_script_line;
+
+    #[test]
+    fn keeps_a_path_with_a_space_whole_for_cmd() {
+        let line = cmd_script_line(r"C:\Users\Ana Lima\AppData\Roaming\com.orb.app\publish-backlog-page.cmd", &[r"C:\Users\Ana Lima\AppData\Roaming\com.orb.app\pages\backlog".into(), "team-backlog".into()]);
+
+        assert_eq!(
+            line,
+            r#"/D /S /C ""C:\Users\Ana Lima\AppData\Roaming\com.orb.app\publish-backlog-page.cmd" "C:\Users\Ana Lima\AppData\Roaming\com.orb.app\pages\backlog" "team-backlog"""#
+        );
+    }
+}
+
+#[cfg(test)]
+mod command_list_tests {
+    use std::collections::BTreeSet;
+
+    /// The names between two markers, one per line, without module paths, quotes or commas.
+    fn names(source: &str, start: &str, end: &str) -> BTreeSet<String> {
+        let from = source.find(start).expect("start") + start.len();
+        let to = from + source[from..].find(end).expect("end");
+        source[from..to].lines().map(|l| l.trim().trim_end_matches(',').trim_matches('"').rsplit("::").next().unwrap_or("").to_string()).filter(|l| !l.is_empty()).collect()
+    }
+
+    #[test]
+    fn every_command_the_app_has_is_in_the_build_list() {
+        let handled = names(include_str!("lib.rs"), "generate_handler![", "])");
+        let listed = names(include_str!("../build.rs"), "const COMMANDS: &[&str] = &[", "];");
+
+        assert_eq!(handled, listed, "a command missing from build.rs can't be called from any window");
     }
 }

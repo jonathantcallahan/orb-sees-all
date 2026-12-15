@@ -290,7 +290,7 @@ fn recent_sessions(root: &Path, skip_folder: &str, skip_ids: &HashMap<String, u6
             files.push((modified, path, folder.clone()));
         }
     }
-    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.sort_by_key(|f| std::cmp::Reverse(f.0));
     files
         .iter()
         .filter_map(|(_, path, folder)| summarize(path, folder))
