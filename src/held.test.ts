@@ -9,7 +9,7 @@ const now = new Date("2026-12-07T12:00:00Z");
 describe("changes that wait for your OK", () => {
   it("holds what reaches outside Mochi or shapes every later run, and lets small local changes through", () => {
     expect(needsOk(jira)).toBe(true);
-    for (const type of ["add_note", "update_profile", "add_project_context", "add_project_repos", "set_task_plan"])
+    for (const type of ["add_note", "update_profile", "add_project_context", "add_project_repos", "set_task_plan", "send_task_to_backlog", "update_backlog_item"])
       expect(needsOk({ type } as GlobalAction), type).toBe(true);
     expect(needsOk(task)).toBe(false);
     expect(needsOk({ type: "watch_topic", text: "x" } as GlobalAction)).toBe(false);

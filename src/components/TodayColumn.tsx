@@ -7,7 +7,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setTaskState } from "../db";
 import { localDate } from "../scheduler";
-import { dayRange, layoutDay, nowOffset } from "../calendar";
+import { clockMinutes, dayRange, layoutDay, nowOffset } from "../calendar";
 import { breakEventNow, busyTimes, focusCalendar, focusNow, holdDeadZones, isBreakEvent, meetingNow, nowOnCalendar, planDay, spanWithout, trackCalendar, trackDeadZones, useDeadStarts, useKeptBlocks, useTodayTasks, type DayPlan, type TaskSlot } from "../dayPlan";
 import { FocusKind } from "./FocusKind";
 import type { CalendarDay, CalendarEvent } from "../schema";
@@ -23,6 +23,7 @@ import {
   formatRemaining,
   restartPomodoro,
   restartPomodoroBlock,
+  setPomodoroBusy,
   setPomodoroPhase,
   stopPomodoro,
   togglePomodoroPause,
@@ -433,14 +434,18 @@ function useDayPlan(events: CalendarEvent[], states: Map<string, TaskState>, now
   // A dead zone under way stays where it began, rather than shrinking as now moves (see holdDeadZones).
   useEffect(() => trackDeadZones(plan.dead, now.getTime()));
   const held = useDeadStarts();
-  return { ...plan, dead: holdDeadZones(plan.dead, held) };
+  const dead = holdDeadZones(plan.dead, held, plan.slots);
+  // The timer is held through meetings and the dead zones under way, which aren't focus on a task.
+  const busyRaw = JSON.stringify([...busyTimes(events), ...dead.filter(([from]) => from <= now.getTime())]);
+  useEffect(() => setPomodoroBusy(JSON.parse(busyRaw)), [busyRaw]);
+  return { ...plan, dead };
 }
 
 /** Minutes from the top of the calendar to time \`t\`, kept on today (the day it shows). */
 function minutesInDay(t: number, range: DayRange): number {
   const midnight = new Date();
   midnight.setHours(0, 0, 0, 0);
-  return Math.min(Math.max((t - midnight.getTime()) / 60_000 - range.startHour * 60, 0), (range.endHour - range.startHour) * 60);
+  return Math.min(Math.max(clockMinutes(t, midnight) - range.startHour * 60, 0), (range.endHour - range.startHour) * 60);
 }
 
 /** Where a block from \`from\` to \`to\` sits on the calendar, in px, or null when it isn't on today. */
@@ -533,8 +538,9 @@ function PhaseSelect({ phase, running }: { phase: PomodoroPhase | null; running:
  * under a line Pause (Resume while paused), Restart timer (the block it's in, from its full length),
  * Stop and Full screen (see FocusMode) as a row of icons.
  * Stopped, it reads Stopped, and only Start works in its menu. During a meeting (one of \`events\`
- * you haven't declined) it reads In a meeting, and during a break on the calendar (lunch; see
- * isBreakEvent) On a break, with no menu.
+ * you haven't declined) it reads In a meeting, during a break on the calendar (lunch; see
+ * isBreakEvent) On a break, and held through a dead zone, when it carries on (see heldThrough). The
+ * menu's still there then, to stop it, or with Pause to keep it paused after.
  */
 export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
   // Ticking every second here, not in the column, so only the timer redraws.
@@ -557,16 +563,13 @@ export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
     card.style.left = `${left - box.left}px`;
   };
   if (!timer && !stopped) return null;
-  if (meeting || lunch)
-    return (
-      <div className="pomodoro in-meeting">
-        <span className="pomodoro-phase">{meeting ? "In a meeting" : "On a break"}</span>
-      </div>
-    );
-  const play = !timer ? "Start" : timer.paused ? "Resume" : "Pause";
+  const busy = meeting ? "In a meeting" : lunch ? "On a break" : timer?.heldUntil ? `Paused until ${time(timer.heldUntil)}` : null;
+  // Held, it carries on by itself: Pause keeps it paused after.
+  const running = !!timer && (!timer.paused || !!timer.heldUntil);
+  const play = !timer ? "Start" : timer.heldUntil ? "Stay paused after" : timer.paused ? "Resume" : "Pause";
   return (
-    <div ref={row} className={`pomodoro${timer ? ` ${timer.phase}` : ""}${timer?.paused ? " paused" : ""}`} onMouseEnter={place}>
-      <PhaseSelect phase={timer?.phase ?? null} running={!!timer && !timer.paused} />
+    <div ref={row} className={`pomodoro${busy ? " in-meeting" : timer ? ` ${timer.phase}` : ""}${timer?.paused && !busy ? " paused" : ""}`} onMouseEnter={place}>
+      {busy ? <span className="pomodoro-phase">{busy}</span> : <PhaseSelect phase={timer?.phase ?? null} running={!!timer && !timer.paused} />}
       <div ref={menu} className="card menu-card pomodoro-tip small" role="menu" aria-label="Pomodoro timer">
         <button role="menuitem" className="link-button small" disabled={!timer} onClick={restartPomodoro}>
           Restart series
@@ -574,7 +577,7 @@ export function PomodoroTimer({ events }: { events: CalendarEvent[] }) {
         <div className="menu-divider" role="separator" />
         <div className="pomodoro-controls">
           <button role="menuitem" className="link-button small" aria-label={play} title={play} onClick={timer ? togglePomodoroPause : restartPomodoro}>
-            <MediaIcon name={timer && !timer.paused ? "pause" : "play"} />
+            <MediaIcon name={running ? "pause" : "play"} />
           </button>
           <button role="menuitem" className="link-button small" aria-label="Restart timer" title="Restart timer" disabled={!timer} onClick={restartPomodoroBlock}>
             <MediaIcon name="restart" />

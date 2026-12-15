@@ -99,7 +99,7 @@ export const newId = (prefix: string) => `${prefix}:${crypto.randomUUID().replac
 
 /**
  * The backlog's opportunities, its scoring and the insights, with the user's product areas and topics,
- * read once as an area opens (the insights again when a job adds some), and the changes to them: each
+ * read once as an area opens (again when a job adds insights or opportunities), and the changes to them: each
  * made here at once and saved in the background. Opportunities aren't taken out; one that won't be
  * done is marked Won't do.
  */

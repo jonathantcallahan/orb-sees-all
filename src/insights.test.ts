@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BACKLOG_STATUSES, newBacklogItem } from "./backlog";
-import { insightCounts, insightMatches, insightsFor, linked, newInsight, opportunityForInsight, sortInsights, withoutKind, type Insight } from "./insights";
+import { insightCounts, insightMatches, insightsFor, linked, newInsight, opportunityForInsight, sortInsights, unlinkedFrom, withoutKind, type Insight } from "./insights";
 
 const insight = (o: Partial<Insight> & { id: string }): Insight => ({
   text: o.id,
@@ -66,6 +66,13 @@ describe("linking insights and opportunities", () => {
     expect(linked(i, "b:2", true).opportunities).toEqual(["b:1", "b:2"]);
     expect(linked(i, "b:1", false).opportunities).toEqual([]);
     expect(linked(i, "b:1", true)).toBe(i);
+  });
+
+  it("remembers an opportunity the insight was taken off, until it's linked again", () => {
+    const off = linked(insight({ id: "a", opportunities: ["b:1"] }), "b:1", false);
+
+    expect(unlinkedFrom(off, "b:1")).toBe(true);
+    expect(unlinkedFrom(linked(off, "b:1", true), "b:1")).toBe(false);
   });
 
   it("lists an opportunity's insights in the list's order", () => {

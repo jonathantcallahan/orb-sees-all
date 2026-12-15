@@ -531,8 +531,8 @@ export type NextDayEvent = z.infer<typeof NextDayEvent>;
 export const CalendarDay = z.object({
   date: z.string(),
   events: z.array(CalendarEvent),
-  /** The next workday's meetings (Monday's after a Friday), for Tomorrow's tasks. Missing on days read before this was. */
-  next_day: z.object({ date: z.string(), events: z.array(NextDayEvent) }).nullish(),
+  /** The next workday's meetings (Monday's after a Friday), for Tomorrow's tasks. Missing on days read before this was, or when it doesn't read: today's meetings still save. */
+  next_day: z.object({ date: z.string(), events: z.array(NextDayEvent) }).nullish().catch(null),
 });
 export type CalendarDay = z.infer<typeof CalendarDay>;
 
@@ -711,7 +711,11 @@ export const GlobalAction = z.discriminatedUnion("type", [
     fields: z
       .record(z.string(), z.union([z.string(), z.object({ value: z.string().nullish(), source: z.string().nullish() })]).nullish())
       .default({}),
-    link_insights: z.array(z.string()).nullish(),
+    /** One id alone counts as a list, and anything that isn't an id is dropped, so a bad list never costs the block its fill-ins. */
+    link_insights: z
+      .preprocess((v) => (typeof v === "string" ? [v] : v), z.array(z.unknown()).transform((ids) => ids.filter((i): i is string => typeof i === "string")))
+      .nullish()
+      .catch(null),
   }),
 ]);
 export type GlobalAction = z.infer<typeof GlobalAction>;

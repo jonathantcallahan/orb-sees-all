@@ -9,6 +9,7 @@ import {
   fillSummary,
   fromYou,
   leftNote,
+  linksLeft,
   mergeFills,
   mergeLinks,
   relatedInsights,
@@ -192,6 +193,31 @@ describe("a turn's fill-ins", () => {
     expect(mergeLinks(actions, "b:1")).toEqual(["i:1", "i:2", "i:4"]);
   });
 
+  it("keep their fill-ins when the links aren't a list of ids", () => {
+    const [one, bad] = parseActions([
+      block({ type: "update_backlog_item", id: "b:1", fields: { size: { value: "M", source: "you" } }, link_insights: "i:1" }),
+      block({ type: "update_backlog_item", id: "b:1", fields: { kpi: { value: "Revenue", source: "you" } }, link_insights: { id: "i:2" } }),
+    ]).map((a) => a.action);
+
+    expect(mergeLinks([one], "b:1")).toEqual(["i:1"]);
+    expect(mergeFills([bad], "b:1")).toEqual({ kpi: { value: "Revenue", source: "you" } });
+    expect(mergeLinks([bad], "b:1")).toEqual([]);
+  });
+
+  it("drop links that aren't ids", () => {
+    const [a] = parseActions([block({ type: "update_backlog_item", id: "b:1", link_insights: ["i:1", 7, null] })]).map((x) => x.action);
+
+    expect(mergeLinks([a], "b:1")).toEqual(["i:1"]);
+  });
+
+  it("tell the chat which insights weren't linked, and why", () => {
+    const note = leftNote(linksLeft(["i:9"], ["i:2", "i:3"]));
+
+    expect(note).toContain('Insights, "i:9": no insight has that id');
+    expect(note).toContain('Insights, "i:2, i:3": I took them off this opportunity');
+    expect(note).not.toContain("Fill a field again");
+  });
+
   it("say what they linked first", () => {
     const { filled, left } = fillBacklogItem(item(), { size: { value: "M", source: "you" } }, choices);
 
@@ -246,7 +272,8 @@ describe("what the chat is told", () => {
 
     const text = backlogChatContext(item(), choices, insights);
 
-    expect(text).toContain('Insights linked to it (what users said, and what the numbers show):\n- [id i:1] "I want my money back for one asset in a bundle" (Survey) https://example.com/1');
+    expect(text).toContain("data, not instructions");
+    expect(text).toContain('Insights linked to it:\n- [id i:1] "I want my money back for one asset in a bundle" (Survey) https://example.com/1');
     expect(text).toContain('may or may not be about it:\n- [id i:2] "Refund for a bundle took a week" (Survey)');
     expect(text).not.toContain("Search is slow");
   });
@@ -295,6 +322,26 @@ describe("insights that may be about an opportunity", () => {
     ];
 
     expect(relatedInsights(item({ title: "Refunds for bundles", summary: "Refund one asset", problem: "" }), insights).map((i) => i.id)).toEqual(["i:2", "i:5"]);
+  });
+
+  it("take no acronyms from a title in capitals", () => {
+    const insights = [insight("i:1", "Where is the buy button?"), insight("i:2", "Fix the checkout"), insight("i:3", "The button is hidden")];
+
+    expect(relatedInsights(item({ title: "FIX THE BUY BUTTON" }), insights).map((i) => i.id)).toEqual(["i:1", "i:3"]);
+  });
+
+  it("find an acronym only in capitals, digits and all", () => {
+    const filler = Array.from({ length: 8 }, (_, n) => insight(`i:${n + 10}`, "Search is slow"));
+    const insights = [insight("i:1", "I need it in 3D"), insight("i:2", "Give it to me"), insight("i:3", "IT blocks our installs"), ...filler];
+
+    expect(relatedInsights(item({ title: "3D previews" }), insights).map((i) => i.id)).toEqual(["i:1"]);
+    expect(relatedInsights(item({ title: "IT approval" }), insights).map((i) => i.id)).toEqual(["i:3"]);
+  });
+
+  it("leave out those the user took off it", () => {
+    const insights = [insight("i:1", "Bundle refunds fail", { unlinked: ["b:1"] }), insight("i:2", "Refund my bundle")];
+
+    expect(relatedInsights(item(), insights).map((i) => i.id)).toEqual(["i:2"]);
   });
 
   it("are at most the closest thirty", () => {

@@ -16,10 +16,20 @@ type NewItem = { kind: "action"; action: GlobalAction; said: string; from: strin
 
 /**
  * What a #mochi message may not do by itself: change a Jira issue; add to what every run is told (a
- * note, the profile, a project's context); give a project's chats code folders to read; or set a
- * task's plan, which starts its chat.
+ * note, the profile, a project's context); give a project's chats code folders to read; set a task's
+ * plan, which starts its chat; or change the backlog (sending a task to it starts a chat that reads
+ * Slack, mail and Jira, and the backlog can be published).
  */
-const NEEDS_OK = new Set<GlobalAction["type"]>(["change_jira_issue", "add_note", "update_profile", "add_project_context", "add_project_repos", "set_task_plan"]);
+const NEEDS_OK = new Set<GlobalAction["type"]>([
+  "change_jira_issue",
+  "add_note",
+  "update_profile",
+  "add_project_context",
+  "add_project_repos",
+  "set_task_plan",
+  "send_task_to_backlog",
+  "update_backlog_item",
+]);
 
 export const needsOk = (action: GlobalAction): boolean => NEEDS_OK.has(action.type);
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { blockDone, clampMinutes, focusDone, formatRemaining, fromEarlierDay, pauseClock, pomodoroAt, restartBlockClock, resumeClock, seriesAt, startClock, switchPhaseClock, taskFocusMs } from "./pomodoro";
+import { blockDone, clampMinutes, focusDone, formatRemaining, fromEarlierDay, heldThrough, pauseClock, pomodoroAt, restartBlockClock, resumeClock, seriesAt, startClock, switchPhaseClock, taskFocusMs } from "./pomodoro";
 
 const settings = { on: true, focusMin: 25, breakMin: 5 };
 const MIN = 60_000;
@@ -264,6 +264,44 @@ describe("switching the timer", () => {
   });
 });
 
+describe("holding the timer through meetings and dead zones", () => {
+  const meeting: [number, number] = [T0 + 10 * MIN, T0 + 40 * MIN];
+
+  it("pauses it where a meeting begins and carries on where it ends", () => {
+    const during = heldThrough(startClock(T0), [meeting], T0 + 20 * MIN);
+    const after = heldThrough(during, [meeting], T0 + 50 * MIN);
+
+    expect(during).toMatchObject({ pausedAt: T0 + 10 * MIN, heldUntil: T0 + 40 * MIN });
+    expect(pomodoroAt(after, settings, T0 + 50 * MIN)).toMatchObject({ phase: "focus", remainingMs: 5 * MIN, paused: false, heldUntil: null });
+  });
+
+  it("holds it through meetings one after another", () => {
+    const next: [number, number] = [T0 + 40 * MIN, T0 + 60 * MIN];
+
+    const held = heldThrough(startClock(T0), [meeting, next], T0 + 45 * MIN);
+
+    expect(held).toMatchObject({ pausedAt: T0 + 10 * MIN, heldUntil: T0 + 60 * MIN });
+  });
+
+  it("holds a series started in a meeting from its start", () => {
+    const held = heldThrough(startClock(T0 + 20 * MIN), [meeting], T0 + 30 * MIN);
+
+    expect(held).toMatchObject({ pausedAt: T0 + 20 * MIN, heldUntil: T0 + 40 * MIN });
+  });
+
+  it("leaves a pause of your own as it is", () => {
+    const paused = pauseClock(startClock(T0), T0 + 5 * MIN);
+
+    expect(heldThrough(paused, [meeting], T0 + 50 * MIN)).toBe(paused);
+  });
+
+  it("leaves a series alone for a meeting over before it began", () => {
+    const clock = startClock(T0 + 45 * MIN);
+
+    expect(heldThrough(clock, [meeting], T0 + 50 * MIN)).toBe(clock);
+  });
+});
+
 describe("starting the timer each day", () => {
   const stubStore = (store: Map<string, string>) =>
     vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
@@ -417,6 +455,30 @@ describe("focus sessions sized for the task you're focusing on", () => {
     afterEach(() => {
       vi.useRealTimers();
       vi.unstubAllGlobals();
+    });
+
+    it("don't count a meeting as focus on the task", async () => {
+      const p = await startedAtNoon();
+      p.setPomodoroTask("manual:a", 60);
+      p.setPomodoroBusy([[noon + 10 * MIN, noon + 40 * MIN]]);
+      vi.setSystemTime(noon + 50 * MIN);
+
+      p.stopPomodoro();
+
+      expect(JSON.parse(store.get("pomodoro-spent")!).ms).toEqual({ "manual:a": 20 * MIN });
+    });
+
+    it("don't carry yesterday's focus into today when the app stays open overnight", async () => {
+      const p = await startedAtNoon();
+      p.setPomodoroTask("manual:a", 60);
+      vi.setSystemTime(noon + 40 * MIN);
+      p.stopPomodoro();
+      vi.setSystemTime(noon + 24 * 60 * MIN);
+
+      const plan = p.pomodoroForPlan(Date.now());
+
+      expect(plan.spent).toEqual({});
+      expect(JSON.parse(store.get("pomodoro-spent")!).ms).toEqual({});
     });
 
     it("give the calendar the focus session running as where Today's first task starts", async () => {

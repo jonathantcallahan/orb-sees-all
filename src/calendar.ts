@@ -15,6 +15,20 @@ const minutesOfDay = (iso: string) => {
 };
 
 /**
+ * Where \`t\` falls on the day that starts at \`midnight\`, in minutes on the clock, as meetings are
+ * placed: on the days the clocks change, time since midnight is an hour off. Before the day it's 0,
+ * after it the day's end.
+ */
+export function clockMinutes(t: number, midnight: Date): number {
+  const next = new Date(midnight);
+  next.setDate(next.getDate() + 1);
+  if (t < midnight.getTime()) return 0;
+  if (t >= next.getTime()) return 24 * 60;
+  const d = new Date(t);
+  return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 + d.getMilliseconds() / 60_000;
+}
+
+/**
  * 8am to midnight, stretched to fit any meeting that starts earlier.
  * With \`now\`, it starts \`lookBackMin\` before now (an hour unless told otherwise; mid-hour if need
  * be), so earlier meetings are out of view and now is always in it, early in the morning too.

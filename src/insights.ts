@@ -23,6 +23,8 @@ export interface Insight {
   area?: string;
   /** The opportunities it supports, by id. */
   opportunities: string[];
+  /** The opportunities the user took it off, by id: a chat doesn't link it to them again. */
+  unlinked?: string[];
   /** Where it was put in the list: the lowest first. */
   order: number;
   created_at: string;
@@ -114,8 +116,16 @@ export function insightCounts(insights: Insight[]): Map<string, number> {
 export function linked(insight: Insight, opportunity: string, on: boolean): Insight {
   const has = insight.opportunities.includes(opportunity);
   if (has === on) return insight;
-  return { ...insight, opportunities: on ? [...insight.opportunities, opportunity] : insight.opportunities.filter((o) => o !== opportunity) };
+  const unlinked = (insight.unlinked ?? []).filter((o) => o !== opportunity);
+  return {
+    ...insight,
+    opportunities: on ? [...insight.opportunities, opportunity] : insight.opportunities.filter((o) => o !== opportunity),
+    unlinked: on ? unlinked : [...unlinked, opportunity],
+  };
 }
+
+/** Whether the user took the insight off the opportunity. */
+export const unlinkedFrom = (insight: Insight, opportunity: string): boolean => (insight.unlinked ?? []).includes(opportunity);
 
 const sameTitle = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
 

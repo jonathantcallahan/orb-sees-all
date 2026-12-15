@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayRange, layoutDay, nowOffset } from "./calendar";
+import { clockMinutes, dayRange, layoutDay, nowOffset } from "./calendar";
 import { JobQueue } from "./jobs/queue";
 import { claudeSessionUrl, sessionPrompt, taskChatPrompt } from "./openInClaude";
 import { nameFromChannel, projectName } from "./projects";
@@ -940,5 +940,21 @@ describe("a task's status as its plan's steps get blocked", () => {
     // Blocked by hand, with no step blocked before: left as the user set it.
     expect(statusForBlockedSteps(false, false, "blocked")).toBeNull();
     expect(statusForBlockedSteps(true, false, "done")).toBeNull();
+  });
+});
+
+describe("where a time falls on the calendar", () => {
+  it("is its time on the clock, on the days the clocks change too", () => {
+    for (const [month, day] of [[2, 8], [10, 1], [5, 15]]) {
+      const midnight = new Date(2026, month, day);
+
+      expect(clockMinutes(new Date(2026, month, day, 10, 30).getTime(), midnight)).toBe(630);
+    }
+  });
+
+  it("is the day's start before it and its end after it", () => {
+    const midnight = new Date(2026, 5, 15);
+
+    expect([clockMinutes(midnight.getTime() - 60_000, midnight), clockMinutes(new Date(2026, 5, 16, 1).getTime(), midnight)]).toEqual([0, 24 * 60]);
   });
 });

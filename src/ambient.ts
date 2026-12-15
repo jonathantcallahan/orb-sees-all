@@ -5,7 +5,7 @@
  * starts paused, so nothing plays until you ask.
  *
  * A recording is fetched and decoded when it's chosen, and let go when another takes its place (the
- * two crossfade). It plays as a seamless loop: its end is crossfaded into its start (see bakeLoop),
+ * two crossfade) or once it's been paused a couple of minutes (decoded, a loop takes some 40 MB). It plays as a seamless loop: its end is crossfaded into its start (see bakeLoop),
  * so there's no gap or click where it wraps, and it's cut to two minutes at most, to keep what's
  * decoded small. White, pink and brown noise are made the same way from half a minute of noise. A limiter after them
  * keeps the loudest recordings from clipping.
@@ -190,6 +190,10 @@ let master: GainNode | null = null;
 const voices = new Map<string, Voice>();
 let beats: Beats | null = null;
 let suspendTimer: ReturnType<typeof setTimeout> | undefined;
+let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** How long a paused sound stays loaded, to start again at once, before it's let go. */
+const RELEASE_MS = 2 * 60_000;
 
 /** The audio graph, made on the first play (from a click, so it may start): the sound, then a limiter. */
 function graph(): { ctx: AudioContext; master: GainNode } {
@@ -233,13 +237,18 @@ function play() {
   }
   playBeats(c, m, sound && state.failed !== sound.id ? state.beat : null);
   clearTimeout(suspendTimer);
+  clearTimeout(releaseTimer);
   if (state.playing) {
     void c.resume();
     m.gain.setTargetAtTime(MASTER, now, 0.15);
   } else {
     m.gain.setTargetAtTime(0, now, 0.1);
-    // Paused, it stops working once it's faded out; its sound stays loaded to start again at once.
+    // Paused, it stops working once it's faded out; its sound stays loaded for a while to start
+    // again at once, then it's let go and loads again when played.
     suspendTimer = setTimeout(() => !state.playing && void c.suspend(), 1000);
+    releaseTimer = setTimeout(() => {
+      if (!state.playing) for (const [id, voice] of voices) stop(id, voice);
+    }, RELEASE_MS);
   }
 }
 

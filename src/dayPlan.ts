@@ -234,6 +234,18 @@ export function nowOnCalendar(plan: PlanTimes, events: MeetingTimes[], rest: Pla
 export const DAY_END_HOUR = 17;
 
 /** How long, in whole minutes, the tasks laid out in \`plan\` run past \`dayEnd\` (epoch ms): 0 when they're done by then. */
+/** How far ahead Today's tasks are laid out to see how long they run over: a week, so none is left out. */
+const OVERRUN_SPAN_MS = 7 * 86_400_000;
+
+/**
+ * How long Today's tasks, laid out from \`now\` around \`busy\`, run past \`dayEnd\`, in minutes, and when
+ * they're done. Laid out past midnight too: cut there, a day too full to finish would show none.
+ */
+export function todayOverrun(tasks: PlanTask[], busy: [number, number][], now: number, dayEnd: number, timer: PomodoroForPlan): { minutes: number; doneAt: number } {
+  const minutes = pastDayEnd(planDay(tasks, busy, now, now + OVERRUN_SPAN_MS, timer), dayEnd);
+  return { minutes, doneAt: dayEnd + minutes * 60_000 };
+}
+
 export function pastDayEnd(plan: Pick<DayPlan, "slots">, dayEnd: number): number {
   const done = plan.slots.reduce((last, s) => Math.max(last, s.end), -Infinity);
   return Math.max(0, Math.round((done - dayEnd) / 60_000));
@@ -414,8 +426,13 @@ export type DeadStarts = Record<string, number>;
  * The dead zones as laid out, each under way one starting where it was first seen to (see
  * deadStartsSeen), rather than at now: laid out from now, it would shrink as now moves through it.
  */
-export function holdDeadZones(dead: [number, number][], held: DeadStarts): [number, number][] {
-  return dead.map(([from, to]) => [Math.min(from, held[String(to)] ?? from), to]);
+export function holdDeadZones(dead: [number, number][], held: DeadStarts, slots: Pick<TaskSlot, "start" | "end">[] = []): [number, number][] {
+  return dead.map(([from, to]) => {
+    const start = Math.min(from, held[String(to)] ?? from);
+    // Never back over a task's block laid out since: a task added after it began comes first.
+    const after = slots.filter((s) => s.end > start && s.end <= from).reduce((last, s) => Math.max(last, s.end), start);
+    return [after, to];
+  });
 }
 
 /**

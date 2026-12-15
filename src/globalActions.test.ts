@@ -22,6 +22,11 @@ describe("action cards", () => {
     expect(describeAction({ type: "change_jira_issue", key: "PAY-2", epic: "none" }, project, channel, items)).toBe("In Jira, PAY-2: take it out of its epic");
   });
 
+  it("count each insight a backlog change links once", () => {
+    const a = { type: "update_backlog_item", id: "b:1", title: "Refunds", fields: {}, link_insights: ["i:1", "i:1", " "] } as const;
+    expect(describeAction({ ...a, link_insights: [...a.link_insights] }, project, channel, items)).toBe('Link 1 insight on the opportunity "Refunds"');
+  });
+
   it("names a project item from its id, not the chat's words for it", () => {
     const a = { type: "resolve_project_item", project_id: "C1", item_id: "b1", what: "Something else" } as const;
     expect(describeAction(a, project, channel, items)).toBe('Mark "Legal sign-off" done in "Store"');

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { busyMinutes, dayExcess, restMinutes, WORKDAY_MIN, type SessionLengths } from "../capacity";
-import { busyTimes, DAY_END_HOUR, pastDayEnd, planDay, type MeetingTimes, type PlanTask } from "../dayPlan";
+import { busyTimes, DAY_END_HOUR, todayOverrun, type MeetingTimes, type PlanTask } from "../dayPlan";
 import { usePomodoroForPlan } from "../pomodoro";
 import { formatMinutes } from "../tasks";
 import { WarningIcon } from "./common";
@@ -44,16 +44,17 @@ export function TodayExcess({ tasks, events, meetingsKnown }: { tasks: PlanTask[
   const timer = usePomodoroForPlan(now.getTime());
   const midnight = new Date(now).setHours(24, 0, 0, 0);
   const dayEnd = new Date(now).setHours(DAY_END_HOUR, 0, 0, 0);
-  const plan = planDay(tasks, busyTimes(events), now.getTime(), midnight, timer);
-  const excess = pastDayEnd(plan, dayEnd);
+  const { minutes: excess, doneAt } = todayOverrun(tasks, busyTimes(events), now.getTime(), dayEnd, timer);
   if (excess <= 0) return null;
-  // To the same minute as the excess.
-  const done = new Date(dayEnd + excess * 60_000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  // To the same minute as the excess, and the day when it's after today's.
+  const clock = new Date(doneAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const day = doneAt < midnight ? "" : doneAt < midnight + 86_400_000 ? "tomorrow at " : `${new Date(doneAt).toLocaleDateString([], { weekday: "long" })} at `;
+  const done = `${day || "at "}${clock}`;
   const end = new Date(dayEnd).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return (
     <ExcessBadge
       minutes={excess}
-      title={`On the calendar, today's tasks are done at ${done}, ${formatMinutes(excess)} past ${end}.${meetingsKnown ? "" : " Its meetings aren't read yet: refresh the calendar to count them."}`}
+      title={`On the calendar, today's tasks are done ${done}, ${formatMinutes(excess)} past ${end}.${meetingsKnown ? "" : " Its meetings aren't read yet: refresh the calendar to count them."}`}
     />
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakEventNow, busyTimes, deadStartsSeen, holdDeadZones, DEAD_ZONE_FOCUS, focusNow, isBreakEvent, meetingNow, pastDayEnd, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, type PlanTask } from "./dayPlan";
+import { breakEventNow, busyTimes, deadStartsSeen, holdDeadZones, DEAD_ZONE_FOCUS, focusNow, isBreakEvent, meetingNow, pastDayEnd, followCalendar, layoutTasks, nowOnCalendar, planDay, spanWithout, todayOverrun, type PlanTask } from "./dayPlan";
 import type { PomodoroForPlan, PomodoroNow } from "./pomodoro";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 11, h, m).getTime();
@@ -289,7 +289,7 @@ describe("a task finished in its block on the calendar", () => {
 
 describe("what Current focus shows", () => {
   const now = new Date(2026, 11, 14, 13, 0).getTime();
-  const timer: PomodoroNow = { index: 0, session: 0, phase: "focus", lengthMs: 25 * 60_000, remainingMs: 12 * 60_000, paused: false, start: now - 13 * 60_000, end: now + 12 * 60_000 };
+  const timer: PomodoroNow = { index: 0, session: 0, phase: "focus", lengthMs: 25 * 60_000, remainingMs: 12 * 60_000, paused: false, heldUntil: null, start: now - 13 * 60_000, end: now + 12 * 60_000 };
 
   it("counts a task down by the timer while a series runs", () => {
     expect(focusNow({ kind: "task", id: "a", title: "Write notes", until: now + 40 * 60_000 }, timer, now)).toEqual({ name: "Write notes", left: 12 * 60_000, paused: false });
@@ -322,6 +322,14 @@ describe("how long Today's tasks run past the end of the day", () => {
   it("is nothing with no tasks", () => {
     expect(pastDayEnd({ slots: [] }, at(17))).toBe(0);
   });
+
+  it("counts a task that doesn't fit before midnight", () => {
+    const idle: PomodoroForPlan = { spent: {}, task: null, start: null, focusing: false, rest: null, series: null };
+
+    const over = todayOverrun([task("a", 8 * 60)], [], at(18), at(17), idle);
+
+    expect(over).toEqual({ minutes: 9 * 60, doneAt: at(26) });
+  });
 });
 
 describe("a lunch on the calendar", () => {
@@ -345,7 +353,7 @@ describe("a lunch on the calendar", () => {
   });
 
   it("shows in Current focus by its title, counting down to its end whatever the timer", () => {
-    const timer = { index: 0, session: 0, phase: "focus" as const, lengthMs: 25 * 60_000, remainingMs: 7 * 60_000, paused: true, start: at(12), end: at(12, 25) };
+    const timer = { index: 0, session: 0, phase: "focus" as const, lengthMs: 25 * 60_000, remainingMs: 7 * 60_000, paused: true, heldUntil: null, start: at(12), end: at(12, 25) };
 
     expect(focusNow({ kind: "break", long: true, title: "Team lunch", until: at(13) }, timer, at(12, 30))).toEqual({ name: "Team lunch", left: 30 * 60_000, paused: false });
   });
@@ -362,6 +370,12 @@ describe("a dead zone under way", () => {
     const held = { [String(at(15))]: at(14, 40) };
 
     expect(holdDeadZones([[at(14, 47), at(15)]], held)).toEqual([[at(14, 40), at(15)]]);
+  });
+
+  it("starts after a task's block laid out since it began", () => {
+    const held = { [String(at(15))]: at(14, 30) };
+
+    expect(holdDeadZones([[at(14, 50), at(15)]], held, [{ start: at(14, 35), end: at(14, 50) }])).toEqual([[at(14, 50), at(15)]]);
   });
 
   it("isn't held before it begins", () => {

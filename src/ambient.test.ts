@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   BEAT_AMP,
   bakeLoop,
@@ -235,5 +235,61 @@ describe("seamless loops", () => {
     for (let i = 0; i < 100; i++) expect(fadingIn[i] ** 2 + fadingOut[i] ** 2).toBeCloseTo(1, 6);
     expect(fadingIn[0]).toBeLessThan(0.02);
     expect(fadingOut[99]).toBeLessThan(0.02);
+  });
+});
+
+describe("a paused sound", () => {
+  it("is let go after two minutes, and loads again when played", async () => {
+    const sources: { stopped: boolean }[] = [];
+    const param = () => ({ value: 0, setTargetAtTime() {} });
+    const node = () => ({ connect: (n: unknown) => n, disconnect() {}, gain: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), frequency: param(), start() {}, stop() {} });
+    const buffer = (channels: number, length: number, sampleRate: number) => ({ numberOfChannels: channels, length, sampleRate, getChannelData: () => new Float32Array(length) });
+    class FakeContext {
+      currentTime = 0;
+      sampleRate = 44100;
+      destination = {};
+      state = "running";
+      createGain = node;
+      createDynamicsCompressor = node;
+      createOscillator = node;
+      createChannelMerger = node;
+      createBuffer = buffer;
+      createBufferSource = () => {
+        const source = { ...node(), stopped: false, buffer: null, loop: false, stop: () => void (source.stopped = true) };
+        sources.push(source);
+        return source;
+      };
+      decodeAudioData = async () => buffer(2, 44100 * 10, 44100);
+      resume = async () => {};
+      suspend = async () => {};
+    }
+    const fetched = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
+    vi.stubGlobal("AudioContext", FakeContext);
+    vi.stubGlobal("fetch", fetched);
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
+    vi.useFakeTimers();
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+    try {
+      vi.resetModules();
+      const a = await import("./ambient");
+      const recording = AMBIENT_SOUNDS.find((x) => "file" in x)!;
+      a.chooseAmbient(recording.id);
+      await settle();
+      a.toggleAmbient();
+      await vi.advanceTimersByTimeAsync(2 * 60_000 + 2_000);
+      const letGo = sources.every((x) => x.stopped);
+
+      a.toggleAmbient();
+      await settle();
+
+      expect(letGo).toBe(true);
+      expect(fetched).toHaveBeenCalledTimes(2);
+      expect(sources.at(-1)!.stopped).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });

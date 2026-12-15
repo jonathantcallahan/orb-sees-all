@@ -64,6 +64,8 @@ export interface PomodoroClock {
   since?: number;
   /** The task its focus sessions are sized for, from a block on. */
   plan?: FocusPlan;
+  /** While it's held through a meeting or dead zone (see heldThrough): when that ends and it carries on. */
+  heldUntil?: number;
 }
 
 /** The task you're focusing on, which a series' focus sessions are sized for. */
@@ -124,6 +126,8 @@ export interface PomodoroNow {
   lengthMs: number;
   remainingMs: number;
   paused: boolean;
+  /** While it's held through a meeting or dead zone, when it carries on; else null. */
+  heldUntil: number | null;
   /**
    * When it will end if it isn't paused again, and when it began as the calendar shows it: its
    * full length before its end, so a pause moves its start later rather than stretching it.
@@ -184,7 +188,7 @@ export function pomodoroAt(clock: PomodoroClock, settings: PomodoroSettings, now
   const remainingMs = startMs + lengthMs - runningAt(clock, now);
   const session = SERIES.slice(0, index + 1).filter((p) => p === "focus").length - 1;
   const end = now + remainingMs;
-  return { index, session, phase, lengthMs, remainingMs, paused: clock.pausedAt !== null, start: end - lengthMs, end };
+  return { index, session, phase, lengthMs, remainingMs, paused: clock.pausedAt !== null, heldUntil: clock.heldUntil ?? null, start: end - lengthMs, end };
 }
 
 /** The focus the clock has done on its plan's task up to `now`: sessions finished, and with `current` the part done of the one it's in. */
@@ -288,6 +292,35 @@ export const resumeClock = (c: PomodoroClock, now: number): PomodoroClock =>
     ? c
     : { ...c, pausedAt: null, pausedMs: c.pausedMs + (now - c.pausedAt), pauses: [...(c.pauses ?? []), [c.pausedAt, now] as [number, number]].slice(-PAUSES_KEPT) };
 
+/** The clock no longer held: paused, it stays paused until you carry on. */
+const withoutHold = ({ heldUntil: _, ...c }: PomodoroClock): PomodoroClock => c;
+
+/**
+ * The clock held through \`busy\` (meetings and dead zones, [from, to]) up to \`now\`: running into one,
+ * it's paused from where that begins and carries on where it ends (or where the last of several in a
+ * row ends), so that time isn't focus on its task. A pause of your own stays as it is.
+ */
+export function heldThrough(clock: PomodoroClock, busy: [number, number][], now: number): PomodoroClock {
+  let c = clock;
+  for (let step = 0; step < 100; step++) {
+    const until = c.heldUntil;
+    if (until !== undefined) {
+      const after = busy.find(([from, to]) => from <= until && to > until);
+      if (after) c = { ...c, heldUntil: after[1] };
+      else if (until <= now) c = resumeClock(withoutHold(c), until);
+      else return c;
+      continue;
+    }
+    if (c.pausedAt !== null) return c;
+    // Running since it began or last carried on: a meeting over before that doesn't hold it.
+    const runningFrom = Math.max(c.since ?? c.startedAt, ...(c.pauses ?? []).map(([, to]) => to));
+    const next = busy.filter(([from, to]) => to > runningFrom && from < now).sort((a, b) => a[0] - b[0])[0];
+    if (!next) return c;
+    c = { ...pauseClock(c, Math.max(next[0], runningFrom)), heldUntil: next[1] };
+  }
+  return c;
+}
+
 /** Time left as "24:59", or "1:04:59" past an hour. A block's last second reads 0:01, never 0:00. */
 export function formatRemaining(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -321,6 +354,8 @@ const SPENT_KEY = "pomodoro-spent";
 const DONE_KEY = "pomodoro-done";
 
 interface Stored {
+  /** The day it's for (its midnight): a new one starts with no focus done (see newDay). */
+  day: number;
   settings: PomodoroSettings;
   /** The series running, or null: off in Settings, or on but stopped. */
   clock: PomodoroClock | null;
@@ -363,6 +398,7 @@ function load(): Stored {
   const clock = settings.on && !stopped ? read<PomodoroClock>(CLOCK_KEY) : null;
   const spent = read<{ day: number; ms: Record<string, number> }>(SPENT_KEY);
   const s: Stored = {
+    day: startOfToday(),
     settings,
     clock,
     task: settings.on ? localStorage.getItem(TASK_KEY) : null,
@@ -370,18 +406,63 @@ function load(): Stored {
     done: today(read<[number, number][]>(DONE_KEY) ?? []),
     spent: spent?.day === startOfToday() ? spent.ms : {},
   };
-  // Each day it waits for you to start it: on with no series, or one from an earlier day, it's stopped.
+  // Each day it waits for you to start it: on with no series, or one from an earlier day, it's
+  // stopped, and that series' focus was the earlier day's, not today's.
   if (!settings.on || stopped || (clock && !fromEarlierDay(clock, startOfToday()))) return s;
-  const next = ended(s, startOfToday());
+  const next = { ...s, clock: null, task: null, estimate: null };
   write(next);
   return next;
 }
 
+/** A new day: a series still running from the day before stops as of midnight, and none of that day's focus counts as this one's. */
+function newDay(s: Stored, dayStart: number): Stored {
+  const old = !!s.clock && fromEarlierDay(s.clock, dayStart);
+  return { ...s, day: dayStart, spent: {}, done: today(s.done), ...(old ? { clock: null, task: null, estimate: null } : {}) };
+}
+
 let state: Stored | null = null;
 const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((l) => l());
 
-function current() {
-  return (state ??= load());
+/** Today's meetings and dead zones, [from, to], as the calendar has them: the timer is held through each (see heldThrough). */
+let busy: [number, number][] = [];
+let busyRaw = "[]";
+
+/**
+ * The timer as of now: on a new day it starts over (see newDay), and a series that's run into a
+ * meeting or dead zone is held through it. A change is saved, and told just after (not while
+ * whoever asked is drawing).
+ */
+function current(): Stored {
+  let s = (state ??= load());
+  if (s.day !== startOfToday()) s = newDay(s, startOfToday());
+  const clock = s.clock && heldThrough(s.clock, busy, Date.now());
+  if (clock !== s.clock) s = { ...s, clock };
+  if (s === state) return s;
+  state = s;
+  write(s);
+  queueMicrotask(notify);
+  return s;
+}
+
+let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Brings the timer up to now, then waits for its next change: where it's held until, or the next meeting or dead zone while it runs. */
+function settle() {
+  const s = current();
+  clearTimeout(settleTimer);
+  const now = Date.now();
+  const at = s.clock?.heldUntil ?? (s.clock && s.clock.pausedAt === null ? Math.min(...busy.map(([from]) => from).filter((from) => from > now)) : Infinity);
+  if (Number.isFinite(at)) settleTimer = setTimeout(settle, Math.min(at - now + 50, 2 ** 31 - 1));
+}
+
+/** Tells the timer today's meetings and dead zones, as the calendar has them now. */
+export function setPomodoroBusy(spans: [number, number][]) {
+  const raw = JSON.stringify(spans);
+  if (raw === busyRaw) return;
+  busyRaw = raw;
+  busy = spans;
+  settle();
 }
 
 function write(next: Stored) {
@@ -434,18 +515,12 @@ const planFor = (s: Pick<Stored, "task" | "estimate">, spent: Record<string, num
 /** Stopped, with the series set aside: its task goes back to Today's tasks. */
 const ended = (s: Stored, now: number): Stored => ({ ...s, clock: null, task: null, estimate: null, spent: spentWith(s, now), done: setAside(s, now) });
 
-/** Stops a series once its day is over, as of midnight, so the next day waits for you to start the timer. */
-function endOldSeries() {
-  const s = current();
-  if (s.clock && fromEarlierDay(s.clock, startOfToday())) save(ended(s, startOfToday()));
-}
-
-/** Checks for a new day every half minute while anything shows the timer (by the wall clock, so sleep doesn't fool it). */
+/** Checks for a new day, and a meeting starting or ending, every half minute while anything shows the timer (by the wall clock, so sleep doesn't fool it). */
 let dayCheck: ReturnType<typeof setInterval> | undefined;
 
 const subscribe = (l: () => void) => {
   listeners.add(l);
-  dayCheck ??= setInterval(endOldSeries, 30_000);
+  dayCheck ??= setInterval(settle, 30_000);
   return () => {
     listeners.delete(l);
     if (listeners.size) return;
@@ -469,6 +544,7 @@ export function setPomodoroSettings(change: Partial<PomodoroSettings>) {
   const nextClock = !next.on || !settings.on ? null : clock && lengthsChanged ? withPlan(startClock(now), planFor(s, spent, 0)) : clock;
   const kept = nextClock === clock;
   save({
+    day: s.day,
     settings: next,
     clock: nextClock,
     task: next.on ? s.task : null,
@@ -483,7 +559,9 @@ export function togglePomodoroPause() {
   const s = current();
   if (!s.clock) return;
   const now = Date.now();
-  save({ ...s, clock: s.clock.pausedAt === null ? pauseClock(s.clock, now) : resumeClock(s.clock, now) });
+  // Held through a meeting, Pause keeps it paused after.
+  const clock = s.clock.heldUntil !== undefined ? withoutHold(s.clock) : s.clock.pausedAt === null ? pauseClock(s.clock, now) : resumeClock(s.clock, now);
+  save({ ...s, clock });
 }
 
 /**
@@ -552,7 +630,9 @@ export function setPomodoroTask(id: string | null, estimateMin: number | null = 
   const t = pomodoroAt(s.clock, s.settings, now);
   const focus = t.phase === "focus";
   const clock = clockAtBlock(t.index, s.settings, now, planFor(next, spent, 0), focus ? 0 : t.lengthMs - t.remainingMs);
-  save({ ...next, clock: s.clock.pausedAt === null ? clock : pauseClock(clock, now), spent, done: focus ? setAside(s, now) : s.done });
+  // Paused stays paused; held, it's held again for the rest of the meeting (see heldThrough).
+  const running = s.clock.pausedAt === null || s.clock.heldUntil !== undefined;
+  save({ ...next, clock: running ? clock : pauseClock(clock, now), spent, done: focus ? setAside(s, now) : s.done });
 }
 
 /** On but stopped from its menu. */
