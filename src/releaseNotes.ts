@@ -11,6 +11,25 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.9.0",
+    date: "2026-12-15",
+    notes: [
+      "Demian is now Mochi. Your tasks, settings and connections carry over. On a Mac that updates from 0.8.0, the app keeps its old name in Applications: with Mochi closed, you can rename Demian to Mochi there.",
+      "Today's tasks go on the calendar around your meetings, each for its time estimate (half an hour without one), which you can pick from its card. Time before a meeting that's too short for a task shows as a dead zone, for messages and planning, and a task you finish keeps its block.",
+      "Today holds what fits in the day, and the rest goes to Tomorrow's tasks (Monday's from Friday to Sunday). After Today's title, a small badge says how long its tasks run past 5 PM.",
+      "The pomodoro timer sizes its focus sessions for the task you're focusing on and puts its breaks on the calendar. Current focus, above the calendar, shows what's on now, with a countdown and the timer's controls. The timer pauses itself through meetings and dead zones, so they don't count as focus, and starts each day afresh.",
+      "Focus mode fills the window with the timer, the task and its focus dots. Lost focus keeps a tally of its own after the tasks you've finished today.",
+      "Click the orb to float it alone on the desktop, with Current focus beside it. Click it again to bring Mochi back.",
+      "Ambient sound, from the badge at the bottom right or in Settings: looping recordings of the ocean, wind, a fireplace, a café or an airplane cabin, or white, pink or brown noise, with binaural beats under it if you like.",
+      "The Epics area is now called Sprint. Its Names view groups the epics by who has each. Open an issue's details from its name to change its status or chat about it, and add an opportunity to the sprint from its details.",
+      "Backlog, Insights and Dashboard are new areas, off until you turn them on in Settings › Features, where every area but Updates and Tasks is now under Danger zone (the areas you had stay on). Backlog keeps product opportunities to score and review, each with a chat that fills in its fields and links the insights about it. N adds one, and a task's chat can send its task there. Insights keeps what users said and what the numbers show. Dashboard charts your numbers by week.",
+      "Share the backlog, in Settings: Mochi adds suggestions a Slack form posts to a channel as Not reviewed, and can publish a read-only page of the backlog with a publish script of your own.",
+      "Chats: Claude's mark after a chat's title opens it in Claude Code, under the name Mochi gives it. Chats know the repositories of their projects' pull requests, and can hand over edits to a Google Doc as suggestions. Claude's replies are set in Atkinson Hyperlegible Next.",
+      "When one of Claude's connectors is signed out, Mochi says so at the bottom left, and the next refresh reads what was missed. A signed-out Google Calendar no longer clears today's meetings.",
+      "Security: changes a #mochi message asks for to Jira, the backlog or what every chat is told wait for your OK. Chats can use only connector tools and read-only tools, and each of Mochi's windows can use only what it needs.",
+    ],
+  },
+  {
     version: "0.8.0",
     date: "2026-11-25",
     notes: [
