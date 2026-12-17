@@ -9,7 +9,7 @@ import { backlogOn, epicsOn, projectsOn, tasksOn, updatesOn, watchedTopicsOn } f
 import { PROJECT_ACTIONS, TASK_ACTIONS } from "./openInClaude";
 import * as db from "./db";
 import { setStandingNotes } from "./claude";
-import { addOpportunity, assessPendingTasks, changeJiraIssue, checkBlocker, continueTaskSession, fillOpportunity, linkInsights, linkProjectDoc, refreshAdhoc, refreshAll, refreshCalendar, refreshProject, refreshReading, startBacklogChat, watchFromText } from "./jobs";
+import { addOpportunity, retitleOpportunity, assessPendingTasks, changeJiraIssue, checkBlocker, continueTaskSession, fillOpportunity, linkInsights, linkProjectDoc, refreshAdhoc, refreshAll, refreshCalendar, refreshProject, refreshReading, startBacklogChat, watchFromText } from "./jobs";
 import { epicKeyFrom, primaryChannel, projectContext, projectName } from "./projects";
 import { blockerKey } from "./tasks";
 import { setUserProfile } from "./prompts";
@@ -588,9 +588,11 @@ async function apply(a: GlobalAction): Promise<string> {
       const title = (task?.title ?? a.title ?? "").trim();
       const item = await addOpportunity({ title, summary: a.summary?.trim() ?? "", problem: a.problem?.trim() ?? "", notes: task?.link ? [`From the task: ${task.link}`] : [] });
       await db.setTaskState(id, { dismissed: true });
-      // Mochi fills in what it can, as for one added in the Backlog area, and asks about the rest.
+      // As for one added in the Backlog area: its title written the way the backlog's read, and Mochi
+      // fills in what it can and asks about the rest.
+      quiet(retitleOpportunity(item.id));
       quiet(startBacklogChat(item.id, item.title, () => {}));
-      return `Added to the opportunity backlog as "${title}", and taken off the task list.`;
+      return `Added "${title}" to the opportunity backlog, and taken off the task list.`;
     }
     case "update_backlog_item": {
       if (!a.id) throw new Error("It doesn't say which opportunity");

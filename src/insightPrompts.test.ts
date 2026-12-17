@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { insightPlacePrompt, insightsFromLinkPrompt } from "./prompts";
-import { InsightPlace } from "./schema";
+import { insightPlacePrompt, insightsFromLinkPrompt, opportunityTitlePrompt } from "./prompts";
+import { InsightPlace, OpportunityTitle } from "./schema";
 
 describe("suggesting an insight's topic, area and opportunities", () => {
   it("gives its words as data, with its source and the user's lists", () => {
@@ -43,5 +43,28 @@ describe("finding insights at a link", () => {
 
   it("asks for a doc or thread to be read with the tools given when there's no page", () => {
     expect(insightsFromLinkPrompt({ url: "https://docs.google.com/document/d/x", page: null, ...lists })).toContain("Read it with the tools you have");
+  });
+});
+
+describe("writing a new opportunity's title", () => {
+  it("gives the typed title, its summary and the backlog's titles to match", () => {
+    const prompt = opportunityTitlePrompt({ title: "Add a way to save searches", summary: "Alerts on new results.", examples: ["Show Delivery Dates", "Package Signing"] });
+
+    expect(prompt).toContain('"Add a way to save searches"');
+    expect(prompt).toContain('Its summary: "Alerts on new results."');
+    expect(prompt).toContain("- Show Delivery Dates\n- Package Signing");
+    expect(prompt).toContain("their casing included");
+  });
+
+  it("asks only for the rule when the backlog has no other titles", () => {
+    const prompt = opportunityTitlePrompt({ title: "Saved searches", summary: "", examples: [] });
+
+    expect(prompt).not.toContain("Titles of other opportunities");
+    expect(prompt).not.toContain("their casing included");
+    expect(prompt).not.toContain("Its summary");
+  });
+
+  it("reads a reply with no title as none", () => {
+    expect([OpportunityTitle.parse({ title: null }).title, OpportunityTitle.parse({}).title, OpportunityTitle.parse({ title: 3 }).title]).toEqual([null, undefined, null]);
   });
 });

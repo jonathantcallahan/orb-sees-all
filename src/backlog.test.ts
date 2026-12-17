@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backlogScore, DEFAULT_SCORING, inAnswers, inArea, parseChoices, inFilter, jiraLinksIn, matchesSearch, titlesFirst, maxScore, newBacklogItem, parseScoring, sortBacklog, withNoteList, withCurrentAnswers, withSummary, stillNeeds, issueDescription, statusInSprint, type BacklogItem } from "./backlog";
+import { backlogScore, DEFAULT_SCORING, inAnswers, inArea, parseChoices, inFilter, jiraLinksIn, matchesSearch, titlesFirst, maxScore, newBacklogItem, parseScoring, sortBacklog, withNoteList, withCurrentAnswers, withSummary, stillNeeds, issueDescription, statusInSprint, titleExamples, retitledItem, TYPED_TITLE_NOTE, type BacklogItem } from "./backlog";
 
 const item = (o: Partial<BacklogItem> & { id: string }): BacklogItem => ({
   title: o.id,
@@ -327,5 +327,71 @@ describe("an opportunity added to a sprint", () => {
     const statuses = ["Not reviewed", "Review again later", "On roadmap", "Won't do", "Done"].map(statusInSprint);
 
     expect(statuses).toEqual(["On roadmap", "On roadmap", "On roadmap", "Won't do", "Done"]);
+  });
+});
+
+describe("the titles a new opportunity's is written like", () => {
+  it("are the others' short titles, the newest first, each once", () => {
+    const items = [
+      item({ id: "a", title: "Saved searches", created_at: "2026-12-01T00:00:00Z" }),
+      item({ id: "b", title: "Show delivery dates", created_at: "2026-12-03T00:00:00Z" }),
+      item({ id: "c", title: "Saved searches", created_at: "2026-12-02T00:00:00Z" }),
+      item({ id: "new", title: "Add a way to save a search and get told when new results show up", created_at: "2026-12-04T00:00:00Z" }),
+    ];
+
+    expect(titleExamples(items, "new")).toEqual(["Show delivery dates", "Saved searches"]);
+  });
+
+  it("leave out long ones, questions and blanks", () => {
+    const items = [
+      item({ id: "a", title: "Add a tooltip on each card that shows the publisher's full disclosure text on hover" }),
+      item({ id: "b", title: "Are we signing packages?" }),
+      item({ id: "c", title: "  " }),
+      item({ id: "d", title: "Package signing" }),
+    ];
+
+    expect(titleExamples(items, "x")).toEqual(["Package signing"]);
+  });
+});
+
+describe("an opportunity with its title written for it", () => {
+  const typed = "Add a way to save a search and get told when new results show up";
+
+  it("takes the new title and keeps the typed one as a note", () => {
+    const next = retitledItem(item({ id: "a", title: typed, notes: ["From the task: https://x"] }), typed, "Saved searches with alerts");
+
+    expect(next?.title).toBe("Saved searches with alerts");
+    expect(next?.notes).toEqual(["From the task: https://x", `${TYPED_TITLE_NOTE}${typed}`]);
+  });
+
+  it("adds no note when the new title is no shorter", () => {
+    const next = retitledItem(item({ id: "a", title: "search by publisher" }), "search by publisher", "Search by Publisher");
+
+    expect(next?.title).toBe("Search by Publisher");
+    expect(next?.notes).toEqual([]);
+  });
+
+  it("drops quotes and a closing full stop from the new title", () => {
+    const next = retitledItem(item({ id: "a", title: typed }), typed, '"Saved searches with alerts."');
+
+    expect(next?.title).toBe("Saved searches with alerts");
+  });
+
+  it("changes nothing when there's no new title or it's the same", () => {
+    const it_ = item({ id: "a", title: "Saved searches" });
+
+    expect([retitledItem(it_, "Saved searches", null), retitledItem(it_, "Saved searches", " "), retitledItem(it_, "Saved searches", "Saved searches")]).toEqual([null, null, null]);
+  });
+
+  it("leaves a title the user changed since alone", () => {
+    const next = retitledItem(item({ id: "a", title: "My own title" }), typed, "Saved searches with alerts");
+
+    expect(next).toBeNull();
+  });
+
+  it("leaves one far too long alone", () => {
+    const next = retitledItem(item({ id: "a", title: typed }), typed, "x".repeat(121));
+
+    expect(next).toBeNull();
   });
 });

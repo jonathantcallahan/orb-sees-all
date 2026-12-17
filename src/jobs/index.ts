@@ -20,11 +20,11 @@ import { actionDocsVersion, sprintChatPrompt, globalActionDocs, globalChatPrompt
 import { TITLE_RULE } from "../baseLessons";
 import { asksAboutDocs, googleDocId, parseDocEdit, planSuggestions, type DocEdit } from "../docEdits";
 import { askToRestate, changedParts, codeRequests, connectSession, sentHashes, turnNote, type TurnPart, currentSessionSteps, latestNotes, listSessions, linkSession, parseActions, parseTaskLinks, withChatLinks, withEdit, ORB_NOTE, sendDestination, sendProblem, ticketFailure, type PendingSend, type PlanStep, type SessionLink, type SessionProgress, type StepProgress } from "../sessions";
-import { adhocPrompt, assessPrompt, backlogSuggestionsPrompt, tddDraftPrompt, calendarPrompt, checkBlockerPrompt, checkTaskPrompt, sendReplyPrompt, type CheckTaskInput, readingPrompt, sameWorkPrompt, sessionScanPrompt, shortenTitlesPrompt, selfDmActionsPrompt, selfDmPrompt, selfDmReplyPrompt, watchedEntryPrompt, watchedTopicPrompt, discoveryPrompt, planPrompt, projectPrompt, type PlanPromptInput } from "../prompts";
+import { adhocPrompt, assessPrompt, backlogSuggestionsPrompt, opportunityTitlePrompt, tddDraftPrompt, calendarPrompt, checkBlockerPrompt, checkTaskPrompt, sendReplyPrompt, type CheckTaskInput, readingPrompt, sameWorkPrompt, sessionScanPrompt, shortenTitlesPrompt, selfDmActionsPrompt, selfDmPrompt, selfDmReplyPrompt, watchedEntryPrompt, watchedTopicPrompt, discoveryPrompt, planPrompt, projectPrompt, type PlanPromptInput } from "../prompts";
 import { localDate, nextWorkday, shouldRunMorning } from "../scheduler";
 import { actionsFromPlan, openOutcomes, stillWatched, WATCH_CHAT } from "../watched";
 import { afterMissedRead, parseSelfDmState, SELF_DM_TRIES, selfDmEvery, selfDmOldest, selfDmReplies, takeFromPoll, unreadReason, type SelfDmOutcome } from "../selfDm";
-import { AdhocSnapshot, BacklogSuggestions, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, IssueDetail, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker, type NewOpportunity } from "../schema";
+import { AdhocSnapshot, BacklogSuggestions, OpportunityTitle, DashboardRead, Distilled, InsightPlace, InsightsFound, EpicChildren, SprintEpics, SPRINT_CHOICES, isSprintChoice, type SprintChoice, EpicCreated, InitiativeApplied, IssueDetail, ItemCreated, SprintAdded, StoryApplied, BlockerCheck, CalendarDay, JiraIssueChanged, TaskCheck, DailyReading, Discovery, DocRead, ManualAssessmentBatch, ProjectEpic, ProjectRefresh, RequirementsRead, TddDraft, LearnedRole, GlobalAction, SameWork, SessionScan, SelfDmActions, SelfDmPoll, SelfDmReplied, SentMessage, ShortTitles, WatchedCheck, WatchedEntry, StepRecheck, TaskPlan, type Blocker, type NewOpportunity } from "../schema";
 import { blockerKey, keepDoneInToday, longTitled, sinceWhen, stateOf, stillOpen, workedOn } from "../tasks";
 import { doneStaysSince } from "../todayDone";
 import { readingContext } from "../reading";
@@ -41,7 +41,7 @@ import { childrenWithChange, EPICS_PROJECT_SETTING, keepsLastRead, SPRINT_WORD, 
 import { sizeFieldSetting, SIZES_READ } from "../sizes";
 import { jiraConnection } from "../jira";
 import { changeIssue, createInSprint, readEpicChildren, readIssueDetail, readIssuesByKey, readSprintEpics } from "../jiraEpics";
-import { issueDescription, newBacklogItem, statusInSprint, type BacklogItem } from "../backlog";
+import { issueDescription, newBacklogItem, retitledItem, statusInSprint, titleExamples, type BacklogItem } from "../backlog";
 import { backlogChatContext, backlogChatKey, backlogChatPrompt, backlogOfChat, fillBacklogItem, leftNote, LINKS_KEY, linksLeft, mergeFills, mergeLinks, fillSummary, type FillFields, type Filled, type Left } from "../backlogChat";
 import { JobQueue } from "./queue";
 import { byRecency, collectTracking, epicItem, projectRepos, recheckGithubItem, type TrackedItem } from "./tracking";
@@ -972,6 +972,37 @@ export async function addOpportunity(fields: Pick<BacklogItem, "title" | "summar
   await db.saveBacklogItem(item);
   insightListeners.forEach((l) => l());
   return item;
+}
+
+/**
+ * Writes a new opportunity's title the way the backlog's titles read (OPPORTUNITY_TITLE_RULE), as a
+ * task the user adds gets a short title written for it: one quick call with no tools, outside the
+ * queue, its progress in the bottom bar. Only a title still as it was typed is changed, and the typed
+ * text stays as a note when the new title is shorter (see retitledItem).
+ */
+export function retitleOpportunity(id: string): Promise<void> {
+  return track(
+    `retitle:${id}`,
+    async (status) => {
+      status("Writing the new opportunity's title");
+      const items = await db.getBacklog();
+      const typed = items[id]?.title.trim();
+      if (!typed) return;
+      const { data } = await runClaude({
+        prompt: opportunityTitlePrompt({ title: typed, summary: items[id].summary.trim(), examples: titleExamples(Object.values(items), id) }),
+        schema: OpportunityTitle,
+        tools: [],
+        model: "sonnet",
+        maxTurns: 2,
+      });
+      const now = (await db.getBacklog())[id];
+      const next = now ? retitledItem(now, typed, data.title) : null;
+      if (!next) return;
+      await db.saveBacklogItem(next);
+      backlogListeners.forEach((l) => l(next));
+    },
+    false,
+  );
 }
 
 /**

@@ -1035,6 +1035,9 @@ export type JiraIssueChanged = z.infer<typeof JiraIssueChanged>;
 /** New, short titles for long-titled tasks, by task id. */
 export const ShortTitles = z.object({ titles: z.array(z.object({ id: z.string(), title: z.string() })).default([]) });
 
+/** A new opportunity's title as the backlog's titles read; null when it already does. */
+export const OpportunityTitle = z.object({ title: z.string().nullish().catch(null) });
+
 /** A watched topic as the user wrote it, read into its fields: a title, details and outcomes. */
 export const WatchedEntry = z.object({
   topic: z.string(),

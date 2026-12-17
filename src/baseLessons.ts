@@ -59,6 +59,10 @@ export const STEP_RULE =
 /** The longest a task title should be, in characters, matching TITLE_RULE. */
 export const TITLE_MAX = 55;
 
+/** How an opportunity in the backlog is named: as a roadmap names a change, not as a task or a note. */
+export const OPPORTUNITY_TITLE_RULE =
+  'An opportunity\'s title names the change it would make, the way a roadmap or a feature list does: a few words, at most about 8 (roughly 50 characters), saying what changes and where, like "Saved searches with alerts", "Show delivery dates at checkout" or "Fix duplicate charges on retry". Never a question, a note to self, a to-do about it ("Ticket for…", "Look into…", "Plan the … epic") or a full sentence: who asked, why, how it should work and other details go in its summary, never the title.';
+
 /**
  * When two tasks are the same work, so one should fold into the other instead of both staying on
  * the list. One definition for every place that judges it: refreshes, the double check, the chat,

@@ -31,7 +31,7 @@ import { insightCounts, insightMatches, insightsFor, linked, newInsight, type In
 import { jiraConnection } from "../jira";
 import { appKey } from "../appKeys";
 import { isWindows } from "../platform";
-import { addOpportunityToSprint, backlogItemChanged, dataVersion, insightsAdded, sprintAddKey, stopTaskSession } from "../jobs";
+import { addOpportunityToSprint, backlogItemChanged, dataVersion, insightsAdded, retitleOpportunity, sprintAddKey, stopTaskSession } from "../jobs";
 import { backlogChatKey } from "../backlogChat";
 import { cloudJiraLink } from "../projects";
 import { showDetailTab } from "../viewMode";
@@ -247,8 +247,11 @@ export function BacklogArea() {
     const item = { ...newBacklogItem(data.items, new Date(), newId("b")), title };
     setAdded([item.id, ...added]);
     select(item.id);
-    // Once it's saved, so the chat's first turn finds it.
-    store.addItem(item).then(() => chatAbout(item.id), () => {});
+    // Once it's saved, so the chat's first turn finds it. The chat starts from the title as typed.
+    store.addItem(item).then(() => {
+      chatAbout(item.id);
+      retitleOpportunity(item.id).catch(() => {});
+    }, () => {});
   };
 
   const filters = [

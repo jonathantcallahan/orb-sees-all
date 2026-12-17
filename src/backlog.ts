@@ -7,6 +7,7 @@
  */
 
 import { matchesWords, searchWords } from "./search";
+import { TITLE_MAX } from "./baseLessons";
 
 /** The kinds of work an opportunity can be, for splitting a sprint's capacity between them. */
 export const WORK_TYPES = ["Feature", "Maintenance", "TechDebt", "Discovery"];
@@ -340,6 +341,35 @@ export function newBacklogItem(items: BacklogItem[], now: Date, id: string): Bac
   const at = now.toISOString();
   const top = items.reduce((min, i) => Math.min(min, i.order), 0);
   return { id, title: "", summary: "", notes: [], problem: "", status: BACKLOG_STATUSES[0], answers: {}, order: top - 1, created_at: at, updated_at: at };
+}
+
+/**
+ * Other opportunities' titles for a new one's to be written like: those short enough to be titles and
+ * not questions, the newest first, each once.
+ */
+export function titleExamples(items: BacklogItem[], except: string, max = 40): string[] {
+  const titles = [...items]
+    .filter((i) => i.id !== except)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((i) => i.title.trim())
+    .filter((t) => t && t.length <= TITLE_MAX && !t.endsWith("?"));
+  return [...new Set(titles)].slice(0, max);
+}
+
+/** Where the title an opportunity was typed with is kept, once a shorter one is written for it. */
+export const TYPED_TITLE_NOTE = "As first written: ";
+
+/**
+ * An opportunity with the title written for it in place of the one it was typed with, which it keeps
+ * as a note when the new title is shorter, so nothing typed is lost. Null when there's nothing to
+ * change: no new title, the same one, one far too long, or a title the user has changed since.
+ */
+export function retitledItem(item: BacklogItem, typed: string, title: string | null | undefined): BacklogItem | null {
+  const was = typed.trim();
+  const next = (title ?? "").trim().replace(/\s+/g, " ").replace(/^["“]+|["”]+$/g, "").replace(/(?<!\.)\.$/, "").trim();
+  if (!next || next === was || next.length > 120 || item.title.trim() !== was) return null;
+  const keep = next.length < was.length && !item.notes.some((n) => n.includes(was));
+  return { ...item, title: next, notes: keep ? [...item.notes, `${TYPED_TITLE_NOTE}${was}`] : item.notes };
 }
 
 /**

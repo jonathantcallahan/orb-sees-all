@@ -1,4 +1,4 @@
-import { ATLASSIAN_RULE, baseSection, PLAN_RULES, SAME_WORK_RULE, STEP_RULE, steRule, TASK_RULES, TITLE_RULE, WRITING_RULES } from "./baseLessons";
+import { ATLASSIAN_RULE, baseSection, OPPORTUNITY_TITLE_RULE, PLAN_RULES, SAME_WORK_RULE, STEP_RULE, steRule, TASK_RULES, TITLE_RULE, WRITING_RULES } from "./baseLessons";
 import { sizeFieldJql } from "./sizes";
 import type { scanEntry } from "./sessionScan";
 import type { IndexEntry } from "./taskIndex";
@@ -723,7 +723,7 @@ Pick the one topic it's about, by name, or null if none fits: ${p.topics.length 
 Pick the product area it's about, by name, or null if none fits or it's about the product in general: ${p.areas.length ? p.areas.map((a) => JSON.stringify(a)).join(", ") : "(none yet, so null)"}.
 Pick the opportunities below it is clear evidence for (the user problem it shows is one the opportunity solves), by id, or [] when none clearly fits. Don't stretch.
 ${p.opportunities.map((o) => `  - ${o.id}: ${o.title}${o.summary ? ` (${o.summary})` : ""}`).join("\n")}
-If none of them fits and the insight clearly asks for something (a feature, a change) or reports a bug, propose one in new_opportunity: a short title in the style of those above, what it is in a sentence (summary), the user problem it would solve (problem), and kind "request" or "bug". Otherwise new_opportunity is null: not for praise, general remarks, or numbers that ask for nothing.
+If none of them fits and the insight clearly asks for something (a feature, a change) or reports a bug, propose one in new_opportunity: a title in the style of those above (${OPPORTUNITY_TITLE_RULE}), what it is in a sentence (summary), the user problem it would solve (problem), and kind "request" or "bug". Otherwise new_opportunity is null: not for praise, general remarks, or numbers that ask for nothing.
 
 ${JSON_ONLY} Shape: {"topic": string|null, "area": string|null, "opportunities": [string], "new_opportunity": {"title": string, "summary": string, "problem": string, "kind": "request"|"bug"}|null}.`;
 }
@@ -802,7 +802,7 @@ For each:
 - area: the product area of these it's about, by name, or null if none fits or it's about the product in general: ${p.areas.length ? p.areas.map((a) => JSON.stringify(a)).join(", ") : "(none yet, so null)"}.
 - opportunities: the ids of the opportunities below it is clear evidence for (the user problem it shows is one the opportunity solves), or [] when none clearly fits. Don't stretch.
 ${p.opportunities.map((o) => `  - ${o.id}: ${o.title}${o.summary ? ` (${o.summary})` : ""}`).join("\n")}
-- new_opportunity: when none of those fits and the insight clearly asks for something (a feature, a change) or reports a bug, a new one for it: a short title in the style of those above, what it is in a sentence (summary), the user problem it would solve (problem), and kind "request" or "bug". Insights asking for the same new thing get the same title. Otherwise null: not for praise, general remarks, or numbers that ask for nothing.
+- new_opportunity: when none of those fits and the insight clearly asks for something (a feature, a change) or reports a bug, a new one for it: a title in the style of those above (${OPPORTUNITY_TITLE_RULE}), what it is in a sentence (summary), the user problem it would solve (problem), and kind "request" or "bug". Insights asking for the same new thing get the same title. Otherwise null: not for praise, general remarks, or numbers that ask for nothing.
 
 ${JSON_ONLY} Shape: {"insights": [{"text": string, "source": string, "link": string|null, "topic": string|null, "area": string|null, "opportunities": [string], "new_opportunity": {"title": string, "summary": string, "problem": string, "kind": "request"|"bug"}|null}], "error": string|null}. error is null unless nothing could be read.`;
 }
@@ -815,6 +815,19 @@ ${tasks.map((t) => JSON.stringify(t)).join("\n")}
 Write a new title for each, in the user's terms, keeping what the task is. ${TITLE_RULE} The full original text is kept with the task, so nothing in it is lost.
 
 ${JSON_ONLY} Shape: {"titles": [{"id": string, "title": string}]}, one per task above.`;
+}
+
+/**
+ * A new opportunity's title, written the way the backlog's titles read: the user's own text, typed in
+ * the Backlog area or carried over from a task, with others' titles to match.
+ */
+export function opportunityTitlePrompt(p: { title: string; summary: string; examples: string[] }): string {
+  return `The user added an opportunity to their product backlog, titled as they typed it:
+${JSON.stringify(p.title)}${p.summary ? `\nIts summary: ${JSON.stringify(p.summary)}` : ""}
+${p.examples.length ? `\nTitles of other opportunities in the backlog:\n${p.examples.map((t) => `- ${t}`).join("\n")}\n` : ""}
+Write its title the way the backlog's titles read, in the user's terms, keeping what it is. ${OPPORTUNITY_TITLE_RULE}${p.examples.length ? " Write it as most of the titles above are written, their casing included." : ""} The text as typed is kept with the opportunity, so nothing in it is lost. When its title already reads that way, title is null.
+
+${JSON_ONLY} Shape: {"title": string|null}`;
 }
 
 /** Checks one watched topic: where it stands now, and whether each open outcome's event has happened. */
@@ -890,7 +903,7 @@ For each message that suggests a backlog item, give:
 - ts: its Message TS.
 - link: its permalink, or null if the read gave none.
 - by: who suggested it: the person the form names as submitting it, else the message's author. Their name, not a user id.
-- title: what they called it, as written (short).
+- title: what they suggested, named as an opportunity in the backlog: ${OPPORTUNITY_TITLE_RULE}
 - summary: what it is, in their words; "" if they didn't say.
 - problem: the user problem it solves, in their words; "" if they didn't say.
 Skip messages that don't suggest an item (questions, chat, notices), and any whose ts isn't newer than ${oldest}.
