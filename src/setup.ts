@@ -51,8 +51,8 @@ export const CONNECTORS: { id: string; label: string; purpose: string; required:
   { id: "sheets", label: "Google Sheets", purpose: "Reading sheets linked in your work", required: false, server: "claude.ai Google Sheets" },
   { id: "slides", label: "Google Slides", purpose: "Reading decks linked in your work", required: false, server: "claude.ai Google Slides" },
   { id: "claude_docs", label: "Claude Docs", purpose: "Reading docs people share from Claude", required: false, server: "claude.ai Claude Docs" },
-  { id: "zoom", label: "Zoom", purpose: "Meeting summaries", required: false, server: "claude.ai Zoom for Claude" },
-  { id: "granola", label: "Granola", purpose: "Meeting notes, for project updates", required: false, server: "claude.ai Granola" },
+  { id: "zoom", label: "Zoom", purpose: "Meeting summaries, and your action items in them", required: false, server: "claude.ai Zoom for Claude" },
+  { id: "granola", label: "Granola", purpose: "Meeting notes, for project updates and your action items", required: false, server: "claude.ai Granola" },
   { id: "amplitude", label: "Amplitude", purpose: "Product analytics for planning", required: false, server: "claude.ai Amplitude" },
   { id: "jira", label: "Atlassian Rovo", purpose: "Jira tickets and epics, and requirements docs in Confluence", required: false, server: "claude.ai Atlassian Rovo" },
 ];

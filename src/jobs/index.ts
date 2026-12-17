@@ -31,6 +31,7 @@ import { readingContext } from "../reading";
 import { linkKind } from "../links";
 import { pageText, readableUrl } from "../pageText";
 import { capturedInsight, linked, opportunityForInsight, unlinkedFrom } from "../insights";
+import { MEETINGS_BACK_DAYS, MEETINGS_READ_SETTING, parseMeetingsRead, withMeetingsRead } from "../meetingTasks";
 import { mergeReads, periods, sourceDue, sourceMetrics, wantedPeriods, type DashboardConfig, type DashboardSource } from "../dashboard";
 import { asUserHasIt, keepDismissed, learningFor, lessonsFor, planLearning } from "../feedback";
 import { codeFor, codeNote, githubReposOf, projectOfTask, resolveCheckout, type CodeSource } from "../code";
@@ -852,6 +853,9 @@ export async function refreshAdhoc(): Promise<void> {
       // Tasks the user has worked on stay tasks when the refresh sorts quick replies into the inbox.
       const worked = open.map((t) => t.id).filter((id) => workedOn(id, states, plans, descriptions, priorities));
       const projects = withProjects ? (await db.listProjects()).filter((p) => !p.hidden) : [];
+      // Meetings since a few days ago are read for your action items, each once (see meetingTasks).
+      const meetingsRead = parseMeetingsRead(await db.getSetting(MEETINGS_READ_SETTING));
+      const meetingsSince = localDate(new Date(startedAt.getTime() - MEETINGS_BACK_DAYS * 86_400_000));
       const { data, costUsd, signedOut } = await runClaude({
         onStatus: status,
         prompt: adhocPrompt({
@@ -866,13 +870,15 @@ export async function refreshAdhoc(): Promise<void> {
           projectChannels: projects.flatMap((p) => activeChannels(p).map((c) => c.name)),
           lastRefreshedAt: previous.refreshed_at,
           now: startedAt,
+          meetings: { since: meetingsSince, read: Object.keys(meetingsRead) },
         }),
         schema: AdhocSnapshot,
-        tools: [...TOOLS.slackRead, ...TOOLS.gmailRead],
+        tools: [...TOOLS.slackRead, ...TOOLS.gmailRead, ...TOOLS.granolaRead, ...TOOLS.zoomRead],
         model: await model(),
-        // Reading every DM and mention thread, plus skimming wider channels for news.
-        maxTurns: 100,
+        // Reading every DM and mention thread and the day's meeting notes, plus skimming wider channels for news.
+        maxTurns: 120,
       });
+      await db.setSetting(MEETINGS_READ_SETTING, JSON.stringify(withMeetingsRead(meetingsRead, data.meetings_read, startedAt)));
       // A task you finished stays in Today until you move it out, even once the refresh stops listing it.
       const tasks = keepDoneInToday(previous.tasks, data.tasks, await db.getTaskStates(), localDate(new Date()), doneStaysSince());
       // A carried-over reply comes back without its text (it isn't asked for again): it keeps the one it had.

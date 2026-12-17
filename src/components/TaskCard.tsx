@@ -37,7 +37,8 @@ export interface CardTask {
   chosenEstimate?: number | null;
   requester?: string | null;
   follow_up?: FollowUp | null;
-  source: "manual" | "slack" | "email" | "project" | "meeting" | "watched";
+  /** "meeting" is a meeting's prep; "meeting_notes" an action item from a meeting's notes. */
+  source: "manual" | "slack" | "email" | "project" | "meeting" | "meeting_notes" | "watched";
   status: TaskStatus;
   /** YYYY-MM-DD the task was planned for, if it's in Today. */
   todayOn: string | null;
@@ -59,7 +60,7 @@ export interface CardTask {
   done: boolean;
 }
 
-const SOURCE_LABEL = { manual: null, slack: "Slack", email: "Email", project: null, meeting: "Meeting prep", watched: null } as const;
+const SOURCE_LABEL = { manual: null, slack: "Slack", email: "Email", project: null, meeting: "Meeting prep", meeting_notes: "Meeting", watched: null } as const;
 
 /** A task's description, in full: one card is open at a time, so there's room for all of it. */
 function Description({ text }: { text: string }) {
@@ -2305,7 +2306,9 @@ export function TaskCard({
         ? `the "${task.project.name}" project's Slack channel${task.blocking ? " (this task is blocking the project)" : ""}`
         : task.source === "meeting"
           ? "preparation for a meeting on the user's calendar"
-          : task.source;
+          : task.source === "meeting_notes"
+            ? "an action item for the user in a meeting's notes"
+            : task.source;
   const runPlan = (descriptionText: string | null = description ?? null) => {
     planTask({
       id: task.id,
@@ -2336,7 +2339,15 @@ export function TaskCard({
   };
   const links = collectLinks(
     [
-      { url: task.link, title: task.requester ? `${task.requester.split(" ")[0]}'s ${task.source === "email" ? "email" : "message"}` : "Original message" },
+      {
+        url: task.link,
+        title:
+          task.source === "meeting_notes"
+            ? "Meeting notes"
+            : task.requester
+              ? `${task.requester.split(" ")[0]}'s ${task.source === "email" ? "email" : "message"}`
+              : "Original message",
+      },
       // The same task's other sources (a later message, another channel, a merged task).
       ...(task.aliasLinks ?? []).map((url) => ({ url, title: null })),
       ...(plan?.plan.sources ?? []).map((src) => ({ url: src.link, title: src.title })),

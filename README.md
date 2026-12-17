@@ -1,6 +1,6 @@
 # Mochi
 
-A desktop app for macOS and Windows that pulls your day together from Slack, Gmail, Google Calendar, Google Drive, Zoom and Jira. Each project gets a status, blockers and your tasks. It also keeps a task list built from DMs, mentions and email, plus today's meetings with prep. Every weekday morning it refreshes itself.
+A desktop app for macOS and Windows that pulls your day together from Slack, Gmail, Google Calendar, Google Drive, Zoom and Jira. Each project gets a status, blockers and your tasks. It also keeps a task list built from DMs, mentions, email and your action items in meeting notes, plus today's meetings with prep. Every weekday morning it refreshes itself.
 
 The app has no API keys or OAuth apps of its own. It runs [Claude Code](https://docs.claude.com/en/docs/claude-code) headless (`claude -p`) and uses the connectors on your claude.ai account. Those jobs can only read. The one exception is Slack: the app posts a message there only after you write it and click **Send**.
 
@@ -78,7 +78,8 @@ On first launch, Mochi walks you through three steps, checking each as you go. E
    | Google Drive | Finding docs, and creating the ones you approve | Optional |
    | Google Docs, Sheets and Slides | Reading files linked in your work | Optional |
    | Claude Docs | Reading docs people share from Claude | Optional |
-   | Zoom | Meeting summaries | Optional |
+   | Zoom | Meeting summaries, and your action items in them | Optional |
+   | Granola | Meeting notes, for project updates and your action items | Optional |
    | Atlassian Rovo | Jira tickets and epics, filing the tickets you approve, and requirements docs in Confluence | Optional; Projects needs it |
 
    Without Atlassian Rovo, Claude simply has no Jira or Confluence. Mochi reads them only through JQL and CQL searches: Rovo's own search, which spends your organization's Rovo credits, is turned off in its runs.

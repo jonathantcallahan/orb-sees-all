@@ -446,7 +446,8 @@ export type Discovery = z.infer<typeof Discovery>;
 export const AdhocTask = Task.extend({
   /** The id of an existing open task (any source) that this is the same work as; see taskIndex.ts. */
   refines: z.string().nullish(),
-  source: z.enum(["slack", "email"]),
+  /** Where it came from: a Slack message, an email, or an action item in a meeting's notes. */
+  source: z.enum(["slack", "email", "meeting_notes"]),
   requester: z.string().nullish(),
   description: z.string().nullish(),
   follow_up: FollowUp.nullish(),
@@ -491,6 +492,8 @@ export const AdhocSnapshot = z.object({
   tasks: z.array(AdhocTask),
   replies: z.array(QuickReply).default([]),
   news: z.array(NewsItem).default([]),
+  /** The meetings whose notes it read for the user's action items, by id ("granola:<id>", "zoom:<id>"): see meetingTasks. */
+  meetings_read: z.array(z.string()).catch([]).default([]),
 });
 export type AdhocSnapshot = z.infer<typeof AdhocSnapshot>;
 
